@@ -1,8 +1,8 @@
 // Một lệnh chạy tất cả:  npm start   (hoặc bấm đúp CHAY.bat)
-// 1) cài thư viện (có % tiến độ)  2) deploy contract nếu chưa có / contract đã đổi  3) mở game (vite).
+// 1) cài thư viện (có % tiến độ)  2) DEPLOY LẠI contract từ đầu MỖI LẦN chạy (contract mới hoàn toàn, ghi đè src/config/deployment.json)  3) mở game (vite).
+// Muốn chạy mà KHÔNG deploy lại (dùng contract đang có):  CHAY.bat keep   hoặc   npm start -- --keep
 import fs from "fs";
 import path from "path";
-import { srcHash } from "./srchash.mjs";
 import readline from "readline";
 import { spawn } from "child_process";
 
@@ -61,11 +61,11 @@ async function ensureKey() {
   fs.writeFileSync(".env", cur.replace(/^\s*(?:export\s+)?PRIVATE_KEY\s*=.*$/gm, "").trim() + (cur.trim() ? "\n" : "") + `PRIVATE_KEY=${k}\n`);
 }
 
-async function deployIfNeeded() {
+const KEEP = process.argv.slice(2).some((a) => /^(--?keep|keep)$/i.test(a));
+async function deployFresh() {
   const dep = JSON.parse(fs.readFileSync("src/config/deployment.json", "utf8"));
-  const hash = srcHash();
-  if (dep.address && dep.srcHash === hash) { console.log(`✓ Contract already deployed: ${dep.address}`); return; }
-  console.log(dep.address ? "↻ Contract changed — it must be redeployed." : "→ No contract yet — deploying to Sepolia.");
+  if (KEEP && dep.address) { console.log(`✓ --keep: reusing the existing contract ${dep.address} (no redeploy).`); return; }
+  console.log(dep.address ? `↻ Redeploying a brand-new contract set (old game ${dep.address} is replaced; its rooms are abandoned).` : "→ No contract yet — deploying to Sepolia.");
   await ensureKey();
   console.log("⛓ Compile + deploy… (a few dozen seconds)");
   const code = await exec("node", ["scripts/deploy.mjs"], { env: { ...process.env, PRIVATE_KEY: keyFromEnv() } });
@@ -73,6 +73,6 @@ async function deployIfNeeded() {
 }
 
 await install();
-await deployIfNeeded();
+await deployFresh();
 console.log("\n▶ Open the game at http://localhost:3000 (MetaMask on Sepolia required). Stop: Ctrl+C\n");
 await exec(npm, ["run", "dev", "--", "--open"]);

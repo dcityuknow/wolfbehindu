@@ -35,20 +35,21 @@ function compile(entries) {
   for (const [file] of entries) sources[file] = { content: fs.readFileSync(file, "utf8") };
   const input = {
     language: "Solidity", sources,
-    settings: { evmVersion: "cancun", viaIR: true, optimizer: { enabled: true, runs: 100 }, outputSelection: { "*": { "*": ["abi", "evm.bytecode.object"] } } },
+    settings: { evmVersion: "cancun", viaIR: true, optimizer: { enabled: true, runs: 100 }, outputSelection: { "*": { "*": ["abi", "evm.bytecode.object", "evm.deployedBytecode.object"] } } },
   };
   const out = JSON.parse(solc.compile(JSON.stringify(input), { import: findImport }));
   const errs = (out.errors || []).filter((e) => e.severity === "error");
   if (errs.length) return { errs };
   const res = {};
-  for (const [file, name] of entries) { const c = out.contracts[file][name]; res[name] = { abi: c.abi, bytecode: "0x" + c.evm.bytecode.object }; }
+  for (const [file, name] of entries) { const c = out.contracts[file][name]; res[name] = { abi: c.abi, bytecode: "0x" + c.evm.bytecode.object, runtime: c.evm.deployedBytecode.object.length / 2 }; }
   return { res };
 }
 
 console.log("⚙ Compiling core contracts (game, StakeVault, leaderboard)…");
 const core = compile(CORE);
 if (core.errs) { core.errs.forEach((e) => console.error(e.formattedMessage)); process.exit(1); }
-for (const [, name] of CORE) console.log(`  ✓ ${name}: ${(core.res[name].bytecode.length - 2) / 2} bytes${name === "SpaceImpostorFHE" && (core.res[name].bytecode.length - 2) / 2 > 24576 ? "  ⚠ over the 24,576-byte limit!" : ""}`);
+// Giới hạn 24.576 byte (EIP-170) áp cho MÃ CHẠY (runtime) sau deploy, không phải mã khởi tạo (đã gồm constructor) → đo runtime.
+for (const [, name] of CORE) { const r = core.res[name].runtime, left = 24576 - r; console.log(`  ✓ ${name}: runtime ${r} bytes (init ${(core.res[name].bytecode.length - 2) / 2})${left < 0 ? "  ✗ OVER the 24,576-byte limit — deploy will fail!" : left < 400 ? `  ⚠ only ${left} bytes left under the 24,576 limit` : ""}`); if (left < 0) process.exit(1); }
 const mods = {};   // key -> { name, abi, bytecode }
 for (const [file, name, key] of OPTIONAL) {
   const r = compile([[file, name]]);
@@ -71,6 +72,8 @@ if (!process.env.PRIVATE_KEY) { console.error("Missing PRIVATE_KEY in .env"); pr
 const provider = new ethers.JsonRpcProvider(process.env.RPC_URL || "https://ethereum-sepolia-rpc.publicnode.com");
 const wallet = new ethers.Wallet(process.env.PRIVATE_KEY, provider);
 console.log("Deploying from", wallet.address);
+{ const bal = await provider.getBalance(wallet.address); console.log("Wallet balance:", ethers.formatEther(bal), "Sepolia ETH (a full redeploy costs a few hundredths of an ETH)");
+  if (bal === 0n) { console.error("✗ This wallet has 0 Sepolia ETH — fund it from a Sepolia faucet, then run again."); process.exit(1); } }
 const token = (process.env.STAKE_TOKEN || DEFAULT_CUSDT).trim();
 if (!ethers.isAddress(token)) { console.error("STAKE_TOKEN is not a valid address"); process.exit(1); }
 const staking = token.toLowerCase() !== ethers.ZeroAddress;
