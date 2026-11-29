@@ -144,3 +144,11 @@ Only 3 guns + grenades (`GUNS`, `GRENADE`, `SWAP` in `src/config.ts`). Third per
 - **Video mở đầu: máy bay → trực thăng Sikorsky MH-60 Black Hawk cỡ lớn** (voxel, theo ảnh minh họa): thân olive, "US ARMY" + sao, rotor 4 cánh quay + cánh quạt đuôi, 2 cửa trượt hai bên hông (không còn ramp sau). Lính xếp hai hàng trước cửa hông bên mình rồi bước ra nhảy (`cinePath.ts`: `DZ`, `DOOR_X`, `SIDE`; `cine3d.ts`: `doors`, `rotorMain`, `rotorTail`). Phân cảnh 2: 0–2.4s trong khoang, sau đó máy quay RA NGOÀI quay toàn cảnh trực thăng thấy từng lính nhảy (2.4–6.4s phải-trước lia ra hông · 6.4–9.2s trên cao phía sau · 9.2s+ lao theo người nhảy cuối).
 
 - **Trực thăng Black Hawk dựng lại bằng voxel mịn** (`world/blackhawk.ts`, ô 0.15 m sinh bằng code, ~66k tam giác, đổ bóng AO từng đỉnh): thân bo tròn camo olive/xanh rêu/be, kính chắn gió + cửa sổ, 2 động cơ có lưới hút gió + ống xả, tháp cảm biến dưới mũi, cần cắt dây, rotor 4 cánh sọc trắng + cánh quạt đuôi, vây đứng + cánh ổn định, bánh đáp có giảm chấn, súng máy hai cửa hông, chữ "US ARMY" + sao tròn. Dựng lazy ở `cineBegin()`.
+
+## v28.2 — CHAY.bat luôn deploy lại
+- `CHAY.bat` / `npm start` giờ **deploy lại bộ contract mới hoàn toàn mỗi lần chạy** và ghi đè `src/config/deployment.json` (ván cũ trên contract cũ bị bỏ). Cần ví test trong `.env` có ETH Sepolia (script in số dư; 0 ETH thì dừng).
+- Chạy mà không deploy lại: `CHAY.bat keep` hoặc `npm start -- --keep`.
+- `deploy.mjs` đo kích thước **runtime** (giới hạn EIP-170 24.576 B) thay vì mã khởi tạo; game hiện 24.423 B → chỉ còn dư 153 B, thêm code vào contract sẽ vượt và không deploy được.
+
+## v28.3 — Dù bung vẫn trong bão
+- Cảnh nhảy dù (`world/cine3d.ts`, phân cảnh 4): trước đây khi dù bung mưa tắt dần sau ~1–3 s, trời chuyển sang ánh vàng quang đãng và gió/sấm im bặt. Giờ mưa, ánh sáng bão, sương mù và âm thanh gió/sấm GIỮ NGUYÊN suốt lúc dù mở, chỉ dịu đi cùng lúc màn hình tối dần ở cuối cảnh (cả nhánh dù tự bung / rơi lỗi).
