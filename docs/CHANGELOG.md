@@ -152,3 +152,7 @@ Only 3 guns + grenades (`GUNS`, `GRENADE`, `SWAP` in `src/config.ts`). Third per
 
 ## v28.3 — Dù bung vẫn trong bão
 - Cảnh nhảy dù (`world/cine3d.ts`, phân cảnh 4): trước đây khi dù bung mưa tắt dần sau ~1–3 s, trời chuyển sang ánh vàng quang đãng và gió/sấm im bặt. Giờ mưa, ánh sáng bão, sương mù và âm thanh gió/sấm GIỮ NGUYÊN suốt lúc dù mở, chỉ dịu đi cùng lúc màn hình tối dần ở cuối cảnh (cả nhánh dù tự bung / rơi lỗi).
+
+- **Tay cầm súng:** bàn tay giờ xoay ở cổ tay (`gripHand` trong `world/gunpose.ts`) để 4 ngón xếp thành các dải ngang chồng lên nhau, vòng qua báng (tay phải) / ốp tay (tay trái) như ảnh mẫu — trước đây trục xếp ngón đứng thẳng nên ngón chạy dọc cánh tay như nắm đấm đấm tới. Nạp đạn / đổi súng / lựu đạn thì nhả cổ tay về mặc định.
+
+- **Đầu kiểu Roblox cho cả 11 nước:** trước chỉ lính Mỹ. Giờ mọi nước dùng đầu bo tròn mịn + mặt Roblox (mắt, lông mày màu tóc, miệng cong) + tóc, mỗi nước giữ mũ riêng: VN mũ cối (sao) · RU ushanka (sao) · NG / ID / IN mũ nồi (huy hiệu) · BD / KR mũ lưỡi trai · PH mũ tai bèo · CN / UA mũ sắt rằn ri (sao / cờ UA). Bộ kính bảo hộ + kính râm + tai nghe vẫn chỉ của lính Mỹ. Code: `world/robloxHead.ts` (`addHat`, `addHair`, `badgeAt`), bật bằng `head: "roblox"` trong `CH` (`world/soldier.ts`).

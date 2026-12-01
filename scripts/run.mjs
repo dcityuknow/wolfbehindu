@@ -1,10 +1,11 @@
 // Một lệnh chạy tất cả:  npm start   (hoặc bấm đúp CHAY.bat)
-// 1) cài thư viện (có % tiến độ)  2) DEPLOY LẠI contract từ đầu MỖI LẦN chạy (contract mới hoàn toàn, ghi đè src/config/deployment.json)  3) mở game (vite).
-// Muốn chạy mà KHÔNG deploy lại (dùng contract đang có):  CHAY.bat keep   hoặc   npm start -- --keep
+// 1) cài thư viện (có % tiến độ)  2) chỉ DEPLOY khi chưa có contract HOẶC mã contract (contracts/**/*.sol) đã đổi so với lần deploy trước  3) mở game (vite).
+// Muốn ép deploy contract mới hoàn toàn:  CHAY.bat fresh   hoặc   npm start -- --fresh
 import fs from "fs";
 import path from "path";
 import readline from "readline";
 import { spawn } from "child_process";
+import { srcHash } from "./srchash.mjs";
 
 const win = process.platform === "win32";
 const npm = win ? "npm.cmd" : "npm";
@@ -61,11 +62,11 @@ async function ensureKey() {
   fs.writeFileSync(".env", cur.replace(/^\s*(?:export\s+)?PRIVATE_KEY\s*=.*$/gm, "").trim() + (cur.trim() ? "\n" : "") + `PRIVATE_KEY=${k}\n`);
 }
 
-const KEEP = process.argv.slice(2).some((a) => /^(--?keep|keep)$/i.test(a));
+const FRESH = process.argv.slice(2).some((a) => /^(--?fresh|fresh)$/i.test(a));
 async function deployFresh() {
   const dep = JSON.parse(fs.readFileSync("src/config/deployment.json", "utf8"));
-  if (KEEP && dep.address) { console.log(`✓ --keep: reusing the existing contract ${dep.address} (no redeploy).`); return; }
-  console.log(dep.address ? `↻ Redeploying a brand-new contract set (old game ${dep.address} is replaced; its rooms are abandoned).` : "→ No contract yet — deploying to Sepolia.");
+  if (!FRESH && dep.address && dep.srcHash === srcHash()) { console.log(`✓ Contract unchanged (${dep.address}) — reusing it, no redeploy. (Force a new one: CHAY.bat fresh)`); return; }
+  console.log(!dep.address ? "→ No contract yet — deploying to Sepolia." : FRESH ? `↻ --fresh: redeploying a brand-new contract set (old game ${dep.address} is replaced).` : "↻ Contract source changed since the last deploy — redeploying.");
   await ensureKey();
   console.log("⛓ Compile + deploy… (a few dozen seconds)");
   const code = await exec("node", ["scripts/deploy.mjs"], { env: { ...process.env, PRIVATE_KEY: keyFromEnv() } });
