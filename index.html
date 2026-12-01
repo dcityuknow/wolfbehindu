@@ -1,9 +1,43 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style id="bootcss">
+html,body{margin:0;background:#12151c}
+#boot{position:fixed;inset:0;z-index:2147483647;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:34px;background:#12151c;opacity:1;transition:opacity .45s ease;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#boot.out{opacity:0;pointer-events:none}
+#boot.off{display:none}
+#boot .bt{font-size:42px;font-weight:700;letter-spacing:.5px;color:#9097ab}
+#boot svg{width:200px;height:198px;overflow:visible}
+#boot .zb{fill:#262a37}
+#boot .zt{fill:none;stroke:#fff;stroke-width:48;stroke-linecap:butt;stroke-linejoin:round;stroke-dasharray:400;stroke-dashoffset:400;filter:drop-shadow(0 0 7px rgba(255,255,255,.8));animation:ztrail 2.8s cubic-bezier(.45,.05,.55,.95) infinite}
+#boot .zd{fill:#fff;offset-path:path("M148 118 H380 L370 165 L200 300 L160 331 H392");offset-rotate:0deg;offset-distance:0%;opacity:0;filter:drop-shadow(0 0 6px #fff) drop-shadow(0 0 16px #bcc8ff);animation:zdot 2.8s cubic-bezier(.45,.05,.55,.95) infinite}
+@keyframes ztrail{0%{stroke-dashoffset:400;opacity:1}68%{stroke-dashoffset:0;opacity:1}86%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}
+@keyframes zdot{0%{offset-distance:0%;opacity:1}68%{offset-distance:100%;opacity:1}72%{offset-distance:100%;opacity:0}100%{offset-distance:100%;opacity:0}}
+body.booting>*:not(#boot):not(script){visibility:hidden}
+</style>
 <title>Lost Island · The Spy Among Us</title>
 <!-- Zama Relayer SDK is loaded from the CDN (WASM + WebWorker are hard to bundle) -> window.relayerSDK -->
-<script src="https://cdn.zama.org/relayer-sdk-js/0.4.5/relayer-sdk-js.umd.cjs"></script>
-</head><body>
+<script defer src="https://cdn.zama.org/relayer-sdk-js/0.4.5/relayer-sdk-js.umd.cjs"></script>
+</head><body class="booting">
+<div id="boot" role="status" aria-live="polite"><div class="bt" id="bootT">Loading…</div>
+<svg viewBox="135 93 265 262"><defs><clipPath id="zc"><polygon id="zp" points="145,98 388,98 388,190 215,313 393,313 393,349 140,349 140,313 388,139 145,139"/></clipPath></defs>
+<use href="#zp" class="zb"/><g clip-path="url(#zc)"><path class="zt" pathLength="400" d="M148 118 H380 L370 165 L200 300 L160 331 H392"/></g>
+<circle class="zd" r="9" cx="0" cy="0"/></svg></div>
+<script>
+/* Màn Loading dùng chung: bootLoad(true) hiện ngay, bootLoad(false) mờ dần rồi ẩn. */
+(function(){
+  var T={vi:"Đang tải…",en:"Loading…",ru:"Загрузка…",ng:"Dey load…",bn:"লোড হচ্ছে…",id:"Memuat…",hi:"लोड हो रहा है…",zh:"加载中…",fil:"Naglo-load…",uk:"Завантаження…",ko:"로딩 중…"},l="en";
+  try{l=localStorage.getItem("si_lang")||(navigator.language||"en").slice(0,2).toLowerCase()}catch(e){}
+  document.getElementById("bootT").textContent=T[l]||T.en;
+  var b=document.getElementById("boot"),to=0;
+  window.bootLoad=function(on){
+    clearTimeout(to);
+    if(on){b.className="";document.body.classList.add("booting");return}
+    b.className="out";document.body.classList.remove("booting");
+    to=setTimeout(function(){b.className="off"},500);
+  };
+})();
+</script>
+
 <canvas id="c"></canvas><div id="fx"></div>
 <div id="hud" style="display:none">
  <div id="hudR"><div id="top"><div id="role">Role: ?</div><div id="tk">Tasks: 0/3</div><div id="rd">Round 1</div></div>
