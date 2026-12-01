@@ -4,6 +4,7 @@ import { attachGun, type GunRig } from "../world/guns";
 import { curlArm, poseFull } from "../world/gunpose";
 import type { Entity } from "../types";
 import { COLORS, SQUAD, NAMES, type GunId } from "../config";
+import { cloudTexture } from "../world/cloudTex";
 
 /**
  * Sân khấu 3D cho phần intro (thay cho trailer SVG 2D cũ).
@@ -108,8 +109,8 @@ export function buildWorld(scene: THREE.Scene) {
   palm(-9.5, -0.5, 5.2, 0.8); palm(10, -1, 4.6, -0.7); palm(-16, -2, 5.8, 0.5); palm(15, 1.5, 5, -0.4);
   box(1.4, 0.8, 1.1, 0x7d7a72, -6.2, 0.4, -0.6, 0.4); box(0.9, 0.5, 0.8, 0x8a867d, -5.4, 0.25, 0.1, -0.3); box(1.2, 0.7, 1.0, 0x7d7a72, 7.2, 0.35, -0.4, 0.2);
   // mây hoàng hôn
-  const clouds: THREE.Mesh[] = [];
-  for (let k = 0; k < 6; k++) { const c = new THREE.Mesh(new THREE.BoxGeometry(18 + (k % 3) * 8, 2.4, 6), new THREE.MeshBasicMaterial({ color: k & 1 ? 0xf3c7a6 : 0xd9a89a, fog: false })); c.position.set(-80 + k * 32, 26 + (k % 3) * 5, -150 - (k % 2) * 30); scene.add(c); clouds.push(c); }
+  const clouds: THREE.Sprite[] = [];
+  for (let k = 0; k < 6; k++) { const c = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudTexture(), color: k & 1 ? 0xf3c7a6 : 0xd9a89a, fog: false, transparent: true, depthWrite: false })); c.scale.set(50 + (k % 3) * 16, 20 + (k % 3) * 4, 1); c.position.set(-80 + k * 32, 26 + (k % 3) * 5, -150 - (k % 2) * 30); scene.add(c); clouds.push(c); }
   // ánh sáng
   const hemi = new THREE.HemisphereLight(0xffe2c0, 0x7a6a50, 1.15); scene.add(hemi);
   const key = new THREE.DirectionalLight(0xfff0dd, 2.4); key.position.set(-5, 7, 9); key.target.position.set(0, 1, 0);

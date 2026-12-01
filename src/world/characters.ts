@@ -1,7 +1,7 @@
 import { t } from "../i18n";
 import * as THREE from "three";
 import { scene } from "./scene";
-import { WALLS } from "./map";
+import { wallsNear } from "./map";
 import { walkable, canStep, groundAt, swimmable } from "./island";
 import { randomNavPoint } from "./nav";
 import { buildSoldier, defOf } from "./soldier";
@@ -52,7 +52,7 @@ export function spawnAll() {
 }
 /** Đẩy thực thể ra khỏi tường/đồ vật (vòng tròn bán kính .5 vs hộp AABB), rồi giữ trong địa hình: không lội xuống biển/ao, không trèo vách cao hơn 1 khối (trừ khi đang nhảy). */
 export function collide(e: Entity) {
-  for (const [cx, cz, w, d] of WALLS) {
+  for (const [cx, cz, w, d] of wallsNear(e.x, e.z)) {
     const nx = Math.max(cx - w / 2, Math.min(e.x, cx + w / 2)), nz = Math.max(cz - d / 2, Math.min(e.z, cz + d / 2));
     let dx = e.x - nx, dz = e.z - nz, l = Math.hypot(dx, dz);
     if (l < 0.5) { if (l < 1e-4) { dx = 1; dz = 0; l = 1; } e.x += (dx / l) * (0.5 - l); e.z += (dz / l) * (0.5 - l); }

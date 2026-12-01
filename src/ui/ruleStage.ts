@@ -48,7 +48,7 @@ function applyLook(E: Env, L: Look) {
   u.top.value.setHex(L.sky[0]); u.mid.value.setHex(L.sky[1]); u.hor.value.setHex(L.sky[2]); E.w.sun.visible = L.sun;
   E.w.hemi.intensity = L.hemi; E.w.hemi.color.setHex(L.hemiC); E.w.key.intensity = L.key; E.w.key.color.setHex(L.keyC); E.w.rim.intensity = L.rim;
   E.scene.fog = L.fog ? new THREE.Fog(L.fog[0], L.fog[1], L.fog[2]) : null;
-  E.w.clouds.forEach((c, k) => { c.visible = !!L.cloud; if (L.cloud) (c.material as THREE.MeshBasicMaterial).color.setHex(L.cloud[k & 1]); });
+  E.w.clouds.forEach((c, k) => { c.visible = !!L.cloud; if (L.cloud) (c.material as THREE.SpriteMaterial).color.setHex(L.cloud[k & 1]); });
 }
 
 /* ───────────── đạo cụ / tư thế dùng chung ───────────── */

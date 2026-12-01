@@ -14,6 +14,8 @@ import * as THREE from "three";
 import { UI, TASKS } from "../story";
 import { onKillSeen, onUnseenDeath } from "./hostile";
 import { groundAt } from "../world/island";
+import { doorNear, toggleDoor } from "../world/nddoors";
+import { locale } from "../i18n";
 
 export const shake = { v: 0 };
 const near = (o: { x: number; z: number }, r: number) => Math.hypot(o.x - me().x, o.z - me().z) < r;
@@ -45,6 +47,7 @@ export function friendlyKill(t: { i: number }) {
 }
 export function interact() {
   if (G.phase !== "play" || G.mini || me().seat >= 0) return;
+  { const m = me(), dr = doorNear(m.x, m.z, m.y); if (dr) return void toggleDoor(dr); }   // cửa hông nhà thờ: bấm E khi đứng gần để mở / đóng
   if (atCamp()) return void trySit();      // ngồi vào ghế quanh lửa trại = gọi họp / tham gia họp
   if (G.call) return;                      // đang có cuộc họp: chỉ còn việc chạy tới lửa trại
   if (visibleBody()) { G.bodyKnown = true; return void toast(UI.bodyHint); }   // phải tự chạy tới lửa trại mới gọi được họp
@@ -57,12 +60,17 @@ export function interact() {
   const vi = ventNear();
   if (G.role === 1 && !G.ghost && vi >= 0) { const n = VENTS[(vi + 1) % VENTS.length], m = me(); m.x = n[0]; m.z = n[1] + 1.5; m.y = groundAt(m.x, m.z); m.vy = 0; m.px = NaN; toast(UI.ventToast); return; }
 }
+function doorPrompt() {
+  const d = doorNear(me().x, me().z, me().y); if (!d) return "";
+  return locale.lang === "vi" ? (d.open ? "[E] Đóng cửa" : "[E] Mở cửa") : d.open ? "[E] Close door" : "[E] Open door";
+}
 export function refreshPrompt() {
   let p = "";
   if (G.phase === "play" && !G.mini) {
     if (me().seat >= 0) p = UI.seated;
     else if (atCamp()) p = G.call ? UI.sitJoin : UI.sitCall;
     else if (G.call) p = "";
+    else if (doorNear(me().x, me().z, me().y)) p = doorPrompt();
     else if (visibleBody()) p = UI.bodyPrompt;
     else if (stationNear()) p = TASKS[stationNear()!.type].prompt;
     else if (G.role === 1 && !G.ghost && ventNear() >= 0) p = UI.vent;

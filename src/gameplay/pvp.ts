@@ -8,6 +8,7 @@ import { NO_TARGET, TASKS_PER_PLAYER } from "../config";
 import * as E from "./pvpExtras";
 import { sfx } from "../audio";
 import { ensurePvpSession } from "../web3/operator";
+import * as U from "../ui/pvpUi";
 
 /**
  * PvP "encrypted table": 3-7 real players, the CHAIN is the shared world.
@@ -40,57 +41,73 @@ export function initPvp() {
     const b = (e.target as HTMLElement).closest<HTMLElement>("[data-act]");
     if (b && !b.hasAttribute("disabled")) void run(b.dataset.act!, b);
   });
+  root.addEventListener("input", (e) => {   // keep the "Entry X cUSDT" label on the staked Quick Match tile in sync
+    const t = e.target as HTMLInputElement;
+    if (t.id === "pvStake") document.querySelectorAll("[data-stakelbl]").forEach((el) => (el.textContent = t.value || "0"));
+  });
   const m = /[?&]room=(\d+)/.exec(location.search);
   if (m) { void open(); setTimeout(() => { const i = document.getElementById("pvJoinId") as HTMLInputElement | null; if (i) i.value = m[1]; }, 50); }
 }
 export async function open() {
   $("#pvp").style.display = "flex"; $("#menu").style.display = "none";
   toastHook.fn = log;
-  body().innerHTML = `<h2>👥 Encrypted table (PvP)</h2><p class="dim">Connecting your wallet…</p><pre id="pvlog" class="pvlog"></pre>`;
-  try { await connect(); ctx.opGame = null; await home(); } catch (e: any) { body().innerHTML = `<h2>👥 Encrypted table (PvP)</h2><p class="bad">✗ ${esc(String(e.message || e))}</p><button data-act="close" class="g">Back</button><pre id="pvlog" class="pvlog"></pre>`; }
+  body().innerHTML = `<section class="card">${U.cardHead(U.ico("lock", "#5666f0", "lg"), "Encrypted table (PvP)", "Connecting your wallet…")}</section>${logBox()}`;
+  try { await connect(); ctx.opGame = null; await home(); } catch (e: any) { body().innerHTML = `<section class="card">${U.cardHead(U.ico("skull", "#ff6b6b", "lg"), "Couldn't connect", "")}<p class="bad">✗ ${esc(String(e.message || e))}</p><div class="pv-btnrow"><button data-act="close" class="g">← Back to menu</button></div></section>${logBox()}`; }
 }
 
 /* ───────────────────────────── screens ───────────────────────────── */
+const logBox = (keep = "") => `<div class="pv-log"><span>📡 Activity</span><pre id="pvlog" class="pvlog">${esc(keep)}</pre></div>`;
+const MAXP = 7;
+
 async function home() {
   S.inRoom = false; clearInterval(S.timer);
   const staking = P.stakingEnabled();
+  const stakeCard = staking
+    ? `<section class="pv-card">${U.cardHead(U.ico("coins", "#ffd24d"), `${U.stepBadge(1)} Entry stake`, "cUSDT each player pays · 0 = free room")}
+        <div class="pv-stakein"><input id="pvStake" type="number" min="0" step="any" value="1" aria-label="Entry stake in cUSDT"><span>cUSDT</span></div>
+        <div class="pv-presets">${[0, 1, 5, 10, 50].map((n) => `<button class="g" data-act="stake:${n}">${n === 0 ? "Free" : n}</button>`).join("")}</div>
+        <div class="pv-note gold">${U.iconSvg("lock")}<span>Stakes move as <b>ERC-7984 encrypted transfers</b> into a vault: nobody sees balances or the pot. The winning side shares it.</span></div>
+        <div class="pv-bal"><button class="g" data-act="bal">🔓 Show my balance</button><span id="pvBal" class="dim"></span></div></section>`
+    : `<section class="pv-card pv-off">${U.cardHead(U.ico("coins", "#7c89d6"), `${U.stepBadge(1)} Entry stake`, "Not available on this deployment")}
+        <div class="pv-note">${U.iconSvg("lock")}<span>Staking is off (no cUSDT / vault configured): free rooms only.</span></div></section>`;
+  const quickCard = `<section class="pv-card">${U.cardHead(U.ico("bolt", "#ffd24d"), `${U.stepBadge(2)} Quick Match`, "Jump into the fullest public lobby with the same entry fee, or open a new one. Start it at 3+ players (the host, or anyone after 2 minutes).")}
+      <div class="pv-modes">
+        <button class="pv-mode" data-act="quick0"><span class="m1">${U.iconSvg("bolt")} Quick Match — free</span><span class="m2">No stake · just play</span></button>
+        ${staking ? `<button class="pv-mode stk" data-act="quick1"><span class="m1">${U.iconSvg("coins")} Quick Match — staked</span><span class="m2">Entry <b data-stakelbl>1</b> cUSDT · winners share the pot</span></button>` : ""}
+      </div>
+      <div class="pv-open"><h4>Open lobbies</h4><div id="pvOpen" class="pv-rooms"><div class="pv-empty">Looking for open lobbies…</div></div></div></section>`;
   body().innerHTML = `
-  <h2>👥 Encrypted table (PvP)</h2>
-  <p class="dim">3 to 7 real players. One of you is a secret <b>spy</b> — dealt by the Zama coprocessor, readable only by its owner. Tasks, kills and votes happen on-chain as ciphertext.</p>
-  ${staking ? `<div class="card"><h3>💰 Entry stake</h3><label class="dim">cUSDT each player pays (0 = free room). Used by Quick Match and Create.</label>
-     <input id="pvStake" type="number" min="0" step="any" value="1">
-     <p class="dim">Stakes move as <b>ERC-7984 encrypted transfers</b> into a vault: nobody sees balances or the pot. The winning side shares it.</p>
-     <button class="g" data-act="bal">Show my cUSDT balance (decrypt)</button> <span id="pvBal"></span></div>` : `<p class="dim">Staking is off on this deployment (no cUSDT / vault configured): free rooms only.</p>`}
-  <div class="card"><h3>⚡ Quick Match</h3>
-    <p class="dim">Jump into the fullest public lobby with the same entry fee, or open a new one. Start it at 3+ players (the host, or anyone after 2 minutes).</p>
-    <button class="big" data-act="quick0">⚡ Quick Match — free</button>
-    ${staking ? `<button class="big" data-act="quick1">⚡ Quick Match — with the stake above</button>` : ""}
-    <div id="pvOpen" class="dim">Looking for open lobbies…</div></div>
-  <div class="rg two">
-   <div class="card"><h3>Create a private room</h3>
-     <label class="dim"><input id="pvPublic" type="checkbox"> also list it in Quick Match</label>
-     <button class="big" data-act="create0">Create free room</button>
-     ${staking ? `<button class="big" data-act="create1">Create staked room</button>` : ""}
-     <p class="dim">Share the room link or its ID with your friends.</p>
-   </div>
-   <div class="card"><h3>Join a room</h3>
-     <input id="pvJoinId" type="number" min="1" placeholder="Room ID">
-     <button class="big" data-act="join">Join room</button>
-     <p class="dim">Staked rooms ask you to approve the vault as cUSDT operator first.</p>
-   </div>
+  <div class="pv-top"><button class="g" data-act="close">← Back to menu</button><span class="sp"></span><button class="g" data-act="board">🏆 Leaderboard</button></div>
+  <section class="pv-hero"><div><h2>Encrypted <em>table</em> · PvP</h2>
+    <p class="lead">3 to 7 real players. One of you is a secret <b>spy</b> — dealt by the Zama coprocessor, readable only by its owner. Tasks, kills and votes happen on-chain as ciphertext.</p>
+    <div class="pv-chips">${U.chip(`${U.iconSvg("lock")} Roles hidden by FHE`)}${U.chip(`${U.iconSvg("ballot")} Secret votes`)}${U.chip(`${U.iconSvg("coins")} Private stakes`, "gold")}</div></div>${U.heroArt()}</section>
+  <div class="pv-grid pv-g-12">${stakeCard}${quickCard}</div>
+  <div class="pv-grid pv-g-2">
+   <section class="pv-card">${U.cardHead(U.ico("key", "#9fb0ff"), "Create a private room", "Invite friends with a room ID or link.")}
+     <label class="pv-switch"><input id="pvPublic" type="checkbox"><i></i><span>Also list it in Quick Match</span></label>
+     <div class="pv-btnrow col"><button class="big" data-act="create0">Create free room</button>${staking ? `<button class="big go" data-act="create1">Create staked room</button>` : ""}</div>
+     <p class="dim" style="margin-top:10px">Share the room link or its ID with your friends.</p></section>
+   <section class="pv-card">${U.cardHead(U.ico("ticket", "#6be39a"), "Join a room", "Got an invite? Type the room ID.")}
+     <input id="pvJoinId" type="number" min="1" placeholder="Room ID, e.g. 5" aria-label="Room ID">
+     <div class="pv-btnrow col"><button class="big" data-act="join">Join room</button></div>
+     <p class="dim" style="margin-top:10px">Staked rooms ask you to approve the vault as cUSDT operator first.</p></section>
   </div>
-  <button class="g" data-act="board">🏆 Leaderboard</button> <button data-act="close" class="g">← Back to menu</button><pre id="pvlog" class="pvlog"></pre>`;
+  ${U.howItWorks()}${logBox()}`;
   void P.openRooms().then((rs) => {
     const el = document.getElementById("pvOpen"); if (!el) return;
-    el.innerHTML = rs.length ? rs.slice(0, 6).map((r) => `<div class="seat">Room #${r.id} · ${r.players}/7 players · ${r.stake > 0n ? "stake " + fmt(r.stake) + " cUSDT" : "free"} <button class="g" data-act="joinopen:${r.id}:${r.stake}">Join</button></div>`).join("") : "No open lobby right now — Quick Match will open one.";
-  }).catch(() => { const el = document.getElementById("pvOpen"); if (el) el.textContent = ""; });
+    el.innerHTML = rs.length
+      ? rs.slice(0, 6).map((r) => `<div class="pv-room"><span class="rid">#${r.id}</span><span>${U.dots(r.players, MAXP)} <small class="dim pv-cnt">${r.players}/${MAXP}</small></span><span class="fee${r.stake > 0n ? " paid" : ""}">${r.stake > 0n ? fmt(r.stake) + " cUSDT" : "Free"}</span><button data-act="joinopen:${r.id}:${r.stake}">Join</button></div>`).join("")
+      : `<div class="pv-empty">No open lobby right now — Quick Match will open one.</div>`;
+  }).catch(() => { const el = document.getElementById("pvOpen"); if (el) el.innerHTML = `<div class="pv-empty">Couldn't load lobbies. Quick Match still works.</div>`; });
 }
 
 async function showBoard() {
   S.inRoom = false; clearInterval(S.timer);
-  body().innerHTML = `<h2>🏆 Leaderboard</h2><p class="dim">Loading…</p><pre id="pvlog" class="pvlog"></pre>`;
+  const head = (inner: string) => `<div class="pv-top"><button class="g" data-act="leave">← Back</button></div>
+    <div class="pv-ch" style="margin-bottom:18px">${U.ico("trophy", "#ffd24d", "lg")}<div class="pv-ct"><h3 style="font-size:26px">Leaderboard</h3><p>Results verified on-chain with KMS signatures</p></div></div>${inner}${logBox()}`;
+  body().innerHTML = head(`<p class="dim">Loading…</p>`);
   let html = ""; try { html = await E.boardHtml(); } catch (e: any) { html = `<p class="bad">✗ ${esc(String(e.shortMessage || e.message || e))}</p>`; }
-  body().innerHTML = `<h2>🏆 Leaderboard</h2>${html}<br><button class="g" data-act="leave">← Back</button><pre id="pvlog" class="pvlog"></pre>`;
+  body().innerHTML = head(html);
 }
 
 async function enter(id: bigint) {
@@ -130,95 +147,151 @@ async function loadStatuses() {
   } catch { /* not allowed yet / relayer busy: try again next poll */ }
 }
 
-const playerList = (v: View, pick?: { name: string; selfToo?: boolean; aliveOnly?: boolean }) =>
-  v.wallets.map((w, i) => {
+/** Radio-style avatar tiles for choosing a player (secret action target / vote). Same input names as before: tgt, vote. */
+const picker = (v: View, o: { name: string; selfToo?: boolean; aliveOnly?: boolean }) =>
+  `<div class="pv-pick">${v.wallets.map((w, i) => {
     const me = i === S.slot, out = v.ejected[i], dead = S.statuses[i] === 0;
-    const tags = [me ? "you" : "", out ? "out" : dead ? "dead" : ""].filter(Boolean).map((t) => `<em>${t}</em>`).join(" ");
-    const dis = pick && ((me && !pick.selfToo) || (pick.aliveOnly && (out || dead)));
-    return pick
-      ? `<label class="seat${dis ? " off" : ""}"><input type="radio" name="${pick.name}" value="${i}" ${dis ? "disabled" : ""}> <b>Player ${i + 1}</b> <code>${short(w)}</code> ${tags}</label>`
-      : `<div class="seat${out || dead ? " off" : ""}"><b>Player ${i + 1}</b> <code>${short(w)}</code> ${tags}</div>`;
-  }).join("");
+    const dis = (me && !o.selfToo) || (o.aliveOnly && (out || dead));
+    const tags = [me ? `<em>you</em>` : "", out ? `<em class="bad">out</em>` : dead ? `<em class="bad">dead</em>` : ""].join("");
+    return `<label class="pv-pk${dis ? " off" : ""}"><input type="radio" name="${o.name}" value="${i}" ${dis ? "disabled" : ""}>${U.avatar(i, out || dead, "pv-av sm")}<span class="t"><b>Player ${i + 1}${tags}</b><code>${short(w)}</code></span></label>`;
+  }).join("")}</div>`;
 const picked = (name: string): number | null => { const r = document.querySelector<HTMLInputElement>(`input[name=${name}]:checked`); return r ? Number(r.value) : null; };
+
+const roster = (v: View) => `<div class="pv-roster">${v.wallets.map((w, i) => {
+  const me = i === S.slot, out = v.ejected[i], dead = S.statuses[i] === 0;
+  const tags = [me ? `<em class="you">YOU</em>` : "", out ? `<em class="bad">OUT</em>` : dead ? `<em class="bad">DEAD</em>` : ""].join(" ");
+  return `<div class="pv-seat${out || dead ? " off" : ""}">${U.avatar(i, out || dead, "pv-av sm")}<span class="t"><b>Player ${i + 1}</b><code>${short(w)}</code></span>${tags}</div>`;
+}).join("")}</div>`;
 
 function render() {
   const v = S.v; if (!v) return;
   const link = `${location.origin}${location.pathname}?room=${ctx.roomId}`;
-  const stakeTxt = v.stake > 0n ? `💰 stake <b>${fmt(v.stake)} cUSDT</b> per player (encrypted transfers)` : "free room";
+  const stakeChip = v.stake > 0n ? U.chip(`${U.iconSvg("coins")} ${fmt(v.stake)} cUSDT / player`, "gold") : U.chip("Free room", "green");
+  const top = `<div class="pv-top"><button class="g" data-act="leave">← Leave table</button>${v.phase === PH.Cancelled ? "" : U.stepper(v.phase)}<span class="sp"></span>${U.chip("Room #" + ctx.roomId)}${stakeChip}</div>`;
   let main = "";
   const pending = v.pendingKind !== PK.None
-    ? `<div class="card warn"><h3>A decryption proof is waiting</h3><p>The KMS has to sign a public value before the game can go on. Anyone can submit it.</p><button class="big" data-act="finishPending">Fetch KMS proof &amp; submit</button></div>` : "";
+    ? `<div class="card warn">${U.cardHead(U.ico("scroll", "#ffd24d"), "A decryption proof is waiting", "The KMS has to sign a public value before the game can go on. Anyone can submit it.")}<button class="big" data-act="finishPending">Fetch KMS proof &amp; submit</button></div>` : "";
 
   if (v.phase === PH.Lobby) {
     const isHost = v.wallets[0] === ctx.account.toLowerCase(), can = v.humanCount >= 3;
     const mayStart = isHost || (v.isPublic && Date.now() / 1e3 >= v.createdAt + 120 && S.slot >= 0);
-    main = `<div class="card"><h3>Lobby · ${v.humanCount}/7 players</h3>${playerList(v)}
-      <p class="dim">Share this link: <input readonly value="${esc(link)}" onclick="this.select()"></p>
-      ${v.isPublic ? `<p class="dim">⚡ Public lobby (Quick Match). ${isHost ? "" : "Anyone in it can start the game 2 minutes after it opened."}</p>` : ""}
-      ${mayStart ? `<button class="big" data-act="start" ${can ? "" : "disabled"}>${can ? "Start the game (deal encrypted roles)" : "Need at least 3 players"}</button>
-        ${isHost && v.stake > 0n ? `<button class="g" data-act="cancel">Cancel room (refunds)</button>` : ""}` : ""}
-      ${!mayStart ? `<p class="dim">Waiting for the host to start…</p>` : ""}
-      ${v.stake > 0n && !isHost ? `<button class="g" data-act="cancel">Cancel (only after 24h)</button>` : ""}</div>${E.chatCard(v, S.slot)}`;
+    const slots = Array.from({ length: MAXP }, (_, i) => i < v.wallets.length
+      ? `<div class="pv-slot${i === S.slot ? " me" : ""}">${U.avatar(i)}<div class="nm">Player ${i + 1}${i === 0 ? `<em class="host">HOST</em>` : ""}${i === S.slot ? `<em class="you">YOU</em>` : ""}</div><code>${short(v.wallets[i])}</code></div>`
+      : `<div class="pv-slot empty${i < 3 ? " need" : ""}"><span class="plus">+</span><small>${i < 3 ? "Needed to start" : "Waiting for friends…"}</small></div>`).join("");
+    main = `<div class="pv-grid pv-g-lobby pv-lobby">
+      <div class="pv-stack">
+        <section class="pv-card">${U.cardHead(U.ico("users", "#9fb0ff"), "Players", "3 to 7 players. The spy is chosen when the host starts.", U.chip(`${v.humanCount} / ${MAXP}`, can ? "green" : "gold"))}
+          <div class="pv-slots">${slots}</div>
+          <div class="pv-meter"><div class="lbl"><span>${can ? "Ready to start" : `Waiting for ${3 - v.humanCount} more player${3 - v.humanCount === 1 ? "" : "s"}`}</span><span>minimum 3</span></div>
+            <div class="pv-bar${can ? "" : " warn"}"><i style="width:${Math.round((v.humanCount / MAXP) * 100)}%"></i><u style="left:${(3 / MAXP) * 100}%"></u></div></div></section>
+        ${E.chatCard(v, S.slot)}
+      </div>
+      <section class="pv-card">
+        <div class="pv-code"><div class="l">ROOM CODE</div><div class="c">${ctx.roomId}</div>
+          <div class="btns"><button class="g" data-act="copycode">📋 Copy ID</button><button class="g" data-act="copylink">🔗 Copy invite link</button></div></div>
+        <p class="dim" style="text-align:center;margin-top:10px">Send the ID or link to friends. They open <b>Join a room</b> and enter it.</p>
+        <ul class="pv-info"><li>Players<b>${v.humanCount} / ${MAXP}</b></li><li>Entry stake<b${v.stake > 0n ? ` class="gold"` : ""}>${v.stake > 0n ? fmt(v.stake) + " cUSDT" : "Free"}</b></li><li>Visibility<b>${v.isPublic ? "⚡ Public (Quick Match)" : "🔒 Private"}</b></li></ul>
+        <div class="pv-link"><input readonly value="${esc(link)}" onclick="this.select()" aria-label="Invite link"></div>
+        <div class="pv-btnrow col" style="margin-top:14px">
+          ${mayStart ? `<button class="big go" data-act="start" ${can ? "" : "disabled"}>${can ? "▶ Start the game" : "Need at least 3 players"}</button><p class="dim" style="text-align:center">Deals the encrypted roles with FHE.</p>` : `<div class="pv-note">${U.iconSvg("users")}<span>Waiting for the host to start…${v.isPublic ? " Anyone in a public lobby can start it 2 minutes after it opened." : ""}</span></div>`}
+          ${isHost && v.stake > 0n ? `<button class="g" data-act="cancel">Cancel room (refunds)</button>` : ""}
+          ${v.stake > 0n && !isHost ? `<button class="g" data-act="cancel">Cancel (only after 24h)</button>` : ""}
+        </div>
+      </section></div>`;
   } else if (v.phase === PH.Playing) {
     const dead = S.myStatus === 0, tasks = getN("tasks"), acted = getN("acted") >= v.round;
-    main = `<div class="rg two">
-      <div class="card"><h3>Round ${v.round}</h3>
-        <p>Your secret role: ${S.role === null ? `<i>decrypting…</i>` : S.role === 1 ? `<b class="bad">🕵️ SPY</b> — nobody else can see this` : `<b class="ok">🪖 Commando</b> — nobody else can see this`}</p>
-        <p>Your status: ${S.myStatus === null ? "…" : dead ? `<b class="bad">☠ dead</b> (only you can see it until a meeting)` : `<b class="ok">alive</b>`}</p>
-        <button class="big" data-act="task" ${tasks >= TASKS_PER_PLAYER ? "disabled" : ""}>🔧 Do a task (${tasks}/${TASKS_PER_PLAYER})</button>
-        <p class="dim">Everyone, spy included, does the same 3 tasks. Only commandos advance the encrypted progress.</p></div>
-      <div class="card"><h3>Secret action <small>(once per round)</small></h3>
-        <p class="dim">EVERY player sends this. If you are the spy it kills the target; if not, it does nothing. The chain cannot tell which — so sending it never exposes you.</p>
-        ${playerList(v, { name: "tgt", aliveOnly: false })}
-        <button class="big r" data-act="act" ${acted ? "disabled" : ""}>${acted ? "Already sent this round" : "🔐 Send encrypted action"}</button></div>
-      <div class="card"><h3>Table</h3>${playerList(v)}
-        <button data-act="meeting">🚨 Call a meeting</button><button class="g" data-act="check">🏁 Check mission</button>
-        ${dead ? `<button class="r" data-act="death">☠ Prove my death (KMS)</button>` : ""}</div>${E.bountyCard(v, S.slot)}</div>${pending}${E.willCard(v, S.slot)}${E.bribeCard(v, S.slot)}${E.chatCard(v, S.slot)}`;
+    const roleTxt = S.role === null ? `<span class="dim">Decrypting your role…</span>` : S.role === 1 ? `<p>You are the <b class="bad">SPY</b>.<br><span class="dim">Nobody else can see this.</span></p>` : `<p>You are a <b class="ok">Commando</b>.<br><span class="dim">Nobody else can see this.</span></p>`;
+    const stat = S.myStatus === null ? `<span class="pv-stat wait">Checking status…</span>` : dead ? `<span class="pv-stat dead">Dead — only you know until a meeting</span>` : `<span class="pv-stat alive">Alive</span>`;
+    main = `<div class="pv-grid pv-g-3">
+      <div class="pv-stack">
+        <section class="card">${U.cardHead(U.ico("lock", "#5666f0"), "Your secret role", `Round ${v.round}`)}<div class="pv-role">${U.roleCard(S.role)}${roleTxt}${stat}</div></section>
+        <section class="card">${U.cardHead(U.ico("wrench", "#6be39a"), "Tasks", "Same 3 tasks for everyone")}
+          <div class="pv-big"><span>Your progress</span><b>${tasks}/${TASKS_PER_PLAYER}</b></div>${U.pips(tasks, TASKS_PER_PLAYER)}
+          <button class="big go" data-act="task" ${tasks >= TASKS_PER_PLAYER ? "disabled" : ""}>🔧 Do a task</button>
+          <p class="dim" style="margin-top:10px">Spy included, everyone does the same 3. Only commandos advance the encrypted progress.</p></section>
+      </div>
+      <section class="card">${U.cardHead(U.ico("dagger", "#ff6b6b"), "Secret action", "Once per round")}
+        <div class="pv-note vio">${U.iconSvg("lock")}<span><b>EVERY</b> player sends this. If you are the spy it kills the target; if not, it does nothing. The chain cannot tell which — so sending it never exposes you.</span></div>
+        ${picker(v, { name: "tgt", aliveOnly: false })}
+        <button class="big r" style="margin-top:14px" data-act="act" ${acted ? "disabled" : ""}>${acted ? "✓ Already sent this round" : "🔐 Send encrypted action"}</button></section>
+      <div class="pv-stack">
+        <section class="card">${U.cardHead(U.ico("users", "#9fb0ff"), "Table", `${v.humanCount} players`)}${roster(v)}
+          <div class="pv-btnrow col"><button class="r" data-act="meeting">🚨 Call a meeting</button><button class="g" data-act="check">🏁 Check mission</button>
+            ${dead ? `<button class="r" data-act="death">☠ Prove my death (KMS)</button>` : ""}</div></section>
+        ${E.bountyCard(v, S.slot)}
+      </div></div>
+      <div class="pv-stack">${pending}${E.willCard(v, S.slot)}${E.bribeCard(v, S.slot)}${E.chatCard(v, S.slot)}</div>`;
   } else if (v.phase === PH.Voting) {
     const over = Date.now() / 1e3 >= v.voteDeadline, voted = getN("voted") >= v.round, ready = over || v.votesCast >= v.humanCount;
-    main = `<div class="card"><h3>🗳 Secret vote · ${v.votesCast}/${v.humanCount} voted ${over ? "· time is up" : `· ${Math.max(0, v.voteDeadline - Math.floor(Date.now() / 1e3))}s left`}</h3>
-      <p class="dim">Alive/dead is now readable by the room. Your ballot is encrypted: nobody — not even validators — sees who you vote for. Dead players' ballots weigh 0.</p>
-      ${playerList(v, { name: "vote", selfToo: true, aliveOnly: true })}
-      <button class="big" data-act="vote" ${voted || S.myStatus === 0 ? "disabled" : ""}>${voted ? "Vote sent" : S.myStatus === 0 ? "Dead players cannot vote" : "🔐 Cast encrypted vote"}</button>
-      <button class="g" data-act="skip" ${voted || S.myStatus === 0 ? "disabled" : ""}>Skip (nobody ejected)</button>
-      <button class="big" data-act="tally" ${ready ? "" : "disabled"}>Close vote &amp; count (FHE → KMS proof)</button></div>${pending}${E.willCard(v, S.slot)}${E.bribeCard(v, S.slot)}${E.chatCard(v, S.slot)}`;
+    const left = Math.max(0, v.voteDeadline - Math.floor(Date.now() / 1e3)), canVote = !voted && S.myStatus !== 0;
+    main = `<div class="pv-grid pv-g-lobby">
+      <section class="card">${U.cardHead(U.ico("ballot", "#c77dff"), "Secret vote", `Round ${v.round} · who is the spy?`, `<span class="pv-timer">${over ? "time is up" : "⏱ " + left + "s"}</span>`)}
+        <div class="pv-note vio">${U.iconSvg("lock")}<span>Alive/dead is now readable by the room. Your ballot is encrypted: nobody — not even validators — sees who you vote for. Dead players' ballots weigh 0.</span></div>
+        ${picker(v, { name: "vote", selfToo: true, aliveOnly: true })}
+        <div class="pv-btnrow"><button class="big" data-act="vote" ${canVote ? "" : "disabled"}>${voted ? "✓ Vote sent" : S.myStatus === 0 ? "Dead players cannot vote" : "🔐 Cast encrypted vote"}</button>
+          <button class="g" data-act="skip" ${canVote ? "" : "disabled"}>Skip (nobody ejected)</button></div></section>
+      <div class="pv-stack">
+        <section class="card">${U.cardHead(U.ico("scroll", "#ffd24d"), "Counting", "Tallied under FHE, then proven by the KMS")}
+          <div class="pv-meter" style="margin-top:0"><div class="lbl"><span>Ballots in</span><span>${v.votesCast} / ${v.humanCount}</span></div><div class="pv-bar"><i style="width:${Math.round((v.votesCast / Math.max(1, v.humanCount)) * 100)}%"></i></div></div>
+          <button class="big go" style="margin-top:14px" data-act="tally" ${ready ? "" : "disabled"}>Close vote &amp; count</button>
+          <p class="dim" style="margin-top:8px">${ready ? "Everyone has voted or time is up." : "Opens when everyone has voted or time is up."}</p></section>
+        <section class="card">${U.cardHead(U.ico("users", "#9fb0ff"), "Table")}${roster(v)}</section>
+      </div></div>
+      <div class="pv-stack">${pending}${E.willCard(v, S.slot)}${E.bribeCard(v, S.slot)}${E.chatCard(v, S.slot)}</div>`;
   } else if (v.phase === PH.Tallying) {
-    main = `<div class="card"><h3>Counting…</h3><p>The encrypted tally is waiting for its KMS-signed result.</p><button class="big" data-act="finishPending">Fetch KMS proof &amp; submit</button></div>${E.bribeCard(v, S.slot)}${E.chatCard(v, S.slot)}`;
+    main = `<div class="pv-stack"><section class="card">${U.cardHead(U.ico("scroll", "#ffd24d", "lg"), "Counting…", "The encrypted tally is waiting for its KMS-signed result.")}<button class="big" data-act="finishPending">Fetch KMS proof &amp; submit</button></section>${E.bribeCard(v, S.slot)}${E.chatCard(v, S.slot)}</div>`;
   } else if (v.phase === PH.Finished) {
     const crewWon = v.winner === 1, stakeOn = v.stake > 0n;
-    main = `<div class="card"><h3>${crewWon ? "🪖 Commandos win" : v.winner === 2 ? "🕵️ The spy wins" : "Game over"}</h3>
-      <p>The winner was decided by <b>KMS-signed</b> decryptions checked by the contract. Unlock every role to audit the deal:</p>
-      <button class="big" data-act="reveal">🔓 Unlock all roles</button>
-      ${S.roles ? `<div>${v.wallets.map((w, i) => `<div class="seat"><b>Player ${i + 1}</b> <code>${short(w)}</code> ${S.roles![i] === 1 ? `<b class="bad">🕵️ SPY</b>` : "🪖"}</div>`).join("")}</div>` : ""}
-      <hr><h3>${stakeOn ? "💰 Pot &amp; leaderboard" : "🏆 Leaderboard"}</h3>
-      ${!v.settled ? `<p>Step 1: verify the roles on-chain. This fixes the winners${stakeOn ? ", unlocks the payouts" : ""} and adds the game to the leaderboard.</p><button class="big" data-act="settle">Settle the game</button>`
-        : stakeOn ? (S.winner ? (S.claimed ? `<p class="ok">✓ You claimed your share (encrypted transfer).</p>` : `<p class="ok">You are on the winning side (${v.winnersCount} winners).</p><button class="big" data-act="payout">Claim my share</button>`)
-          : `<p class="dim">Settled: ${v.winnersCount} winner(s). You were not one of them.</p>`)
-        : `<p class="ok">✓ Settled: ${v.winnersCount} winner(s). The game is on the leaderboard.</p>`}
-      ${stakeOn ? `<button class="g" data-act="bal">Show my cUSDT balance</button> <span id="pvBal"></span>${E.potCard(v)}` : ""}
-      <button class="g" data-act="board">🏆 Open the leaderboard</button></div>${E.willCard(v, S.slot)}`;
+    const done = (b: boolean) => (b ? "done" : "now");
+    const claimStep = !v.settled ? `<p class="dim">Available after the game is settled.</p>`
+      : S.winner ? (S.claimed ? `<p class="ok">✓ You claimed your share (encrypted transfer).</p>` : `<p class="ok">You are on the winning side (${v.winnersCount} winners).</p><button class="big go" data-act="payout" style="margin-top:8px">Claim my share</button>`)
+        : `<p class="dim">Settled: ${v.winnersCount} winner(s). You were not one of them.</p>`;
+    main = `<section class="pv-win ${crewWon ? "crew" : v.winner === 2 ? "spy" : ""}">${U.ico(crewWon ? "trophy" : v.winner === 2 ? "skull" : "flag", crewWon ? "#6be39a" : v.winner === 2 ? "#ff6b6b" : "#9fb0ff", "lg")}
+        <div><h2>${crewWon ? "🪖 Commandos win" : v.winner === 2 ? "🕵️ The spy wins" : "Game over"}</h2><p>The winner was decided by <b>KMS-signed</b> decryptions checked by the contract.</p></div></section>
+      <div class="pv-grid pv-g-lobby">
+        <section class="card">${U.cardHead(U.ico("lock", "#5666f0"), "Audit the deal", "Unlock every role to check nobody cheated.")}
+          ${S.roles ? "" : `<button class="big" data-act="reveal">🔓 Unlock all roles</button>`}
+          ${S.roles ? `<div class="pv-rolegrid">${v.wallets.map((w, i) => `<div class="pv-rg${S.roles![i] === 1 ? " spy" : ""}">${U.avatar(i)}<b style="font-size:13px">Player ${i + 1}</b><div class="tag ${S.roles![i] === 1 ? "bad" : "ok"}">${S.roles![i] === 1 ? "🕵️ SPY" : "🪖 COMMANDO"}</div><code>${short(w)}</code></div>`).join("")}</div>` : ""}</section>
+        <section class="card">${U.cardHead(U.ico(stakeOn ? "coin" : "trophy", "#ffd24d"), stakeOn ? "Pot & leaderboard" : "Leaderboard", stakeOn ? "Settle, then claim your share" : "Settle to add the game to the board")}
+          <ul class="pv-flow">
+            <li class="${done(v.settled)}"><i>${v.settled ? "✓" : "1"}</i><div><h4>Settle the game</h4>${v.settled ? `<p class="ok">✓ Settled: ${v.winnersCount} winner(s).</p>` : `<p class="dim">Verify the roles on-chain. This fixes the winners${stakeOn ? ", unlocks the payouts" : ""} and adds the game to the leaderboard.</p><button class="big" style="margin-top:8px" data-act="settle">Settle the game</button>`}</div></li>
+            ${stakeOn ? `<li class="${done(S.claimed)}"><i>${S.claimed ? "✓" : "2"}</i><div><h4>Claim your share</h4>${claimStep}</div></li>` : ""}
+          </ul>
+          ${stakeOn ? `<div class="pv-bal"><button class="g" data-act="bal">Show my cUSDT balance</button><span id="pvBal" class="dim"></span></div>${E.potCard(v)}` : ""}
+          <div class="pv-btnrow"><button class="g" data-act="board">🏆 Open the leaderboard</button></div></section>
+      </div>
+      <div class="pv-stack">${E.willCard(v, S.slot)}</div>`;
   } else if (v.phase === PH.Cancelled) {
-    main = `<div class="card"><h3>Room cancelled</h3>${S.claimed ? `<p class="ok">✓ Refund claimed.</p>` : `<button class="big" data-act="refund">Claim my refund (exactly what I paid)</button>`}
-      <button class="g" data-act="bal">Show my cUSDT balance</button> <span id="pvBal"></span></div>`;
+    main = `<section class="card">${U.cardHead(U.ico("flag", "#ff6b6b", "lg"), "Room cancelled", "Nothing is lost: stakes are returned in full.")}
+      ${S.claimed ? `<p class="ok">✓ Refund claimed.</p>` : `<button class="big" data-act="refund">Claim my refund (exactly what I paid)</button>`}
+      <div class="pv-bal"><button class="g" data-act="bal">Show my cUSDT balance</button><span id="pvBal" class="dim"></span></div></section>`;
   }
   const stalled = v.stake > 0n && [PH.Playing, PH.Voting, PH.Tallying].includes(v.phase);
   const keepLog = document.getElementById("pvlog")?.textContent ?? "";
   const keepVote = picked("vote"), keepTgt = picked("tgt");
   const keepIn: Record<string, string> = {}; document.querySelectorAll<HTMLInputElement>("#pvp input[id^=pv],#pvp select[id^=pv]").forEach((i) => { if (i.type !== "checkbox") keepIn[i.id] = i.value; });
   const focusId = (document.activeElement as HTMLElement | null)?.id ?? "";
-  body().innerHTML = `<h2>👥 Room #${ctx.roomId} <small>${stakeTxt}</small></h2>${main}
-    ${stalled ? `<button class="g" data-act="abort">Abort stalled game (after 2 days) &amp; refund</button>` : ""}
-    <button class="g" data-act="leave">← Leave table</button><pre id="pvlog" class="pvlog">${esc(keepLog)}</pre>`;
+  body().innerHTML = `${top}${main}
+    ${stalled ? `<div class="pv-btnrow end" style="margin-top:16px"><button class="g" data-act="abort">Abort stalled game (after 2 days) &amp; refund</button></div>` : ""}${logBox(keepLog)}`;
   for (const [n, val] of [["vote", keepVote], ["tgt", keepTgt]] as const) if (val !== null) { const r = document.querySelector<HTMLInputElement>(`input[name=${n}][value="${val}"]`); if (r) r.checked = true; }
   for (const [id, val] of Object.entries(keepIn)) { const el = document.getElementById(id) as HTMLInputElement | null; if (el && val !== "") el.value = val; }
   if (focusId) { const f = document.getElementById(focusId) as HTMLInputElement | null; if (f && "value" in f) { f.focus(); try { f.setSelectionRange(f.value.length, f.value.length); } catch { /* select / number inputs */ } } }
 }
+
+const copy = async (txt: string, what: string) => {
+  try { await navigator.clipboard.writeText(txt); }
+  catch { const t = document.createElement("textarea"); t.value = txt; document.body.appendChild(t); t.select(); try { document.execCommand("copy"); } catch { /* ignore */ } t.remove(); }
+  toast(`📋 ${what} copied`);
+};
 
 /* ───────────────────────────── actions ───────────────────────────── */
 async function run(act: string, btn: HTMLElement) {
   if (act === "close") { $("#pvp").style.display = "none"; $("#menu").style.display = "flex"; clearInterval(S.timer); return; }
   if (act === "leave") { await home(); return; }
   if (act === "board") { await showBoard(); return; }
+  if (act === "copycode") { await copy(String(ctx.roomId), "Room ID"); return; }
+  if (act === "copylink") { await copy(`${location.origin}${location.pathname}?room=${ctx.roomId}`, "Invite link"); return; }
+  if (act.startsWith("stake:")) { const i = document.getElementById("pvStake") as HTMLInputElement | null; if (i) { i.value = act.slice(6); i.dispatchEvent(new Event("input", { bubbles: true })); } return; }
   if (act === "mine") { const el = document.getElementById("pvMine"); try { if (el) el.textContent = await E.myWinnings(); } catch (e: any) { toast("✗ " + String(e.shortMessage || e.message || e).slice(0, 90)); } return; }
   if (S.busy) return;
   S.busy = true; btn.setAttribute("disabled", "");
@@ -288,3 +361,6 @@ async function finishPending(v: View) {
   else if (v.pendingKind === PK.Tally) await chain.tx("Submit decryption proof", () => chain.actGame().finalizeTally(ctx.roomId, a, p));
   else if (v.pendingKind === PK.Death) await chain.tx("Submit death proof", () => chain.actGame().submitDeathProof(ctx.roomId, a, p));
 }
+
+/** Test/preview hook (tools/preview): lets a harness drive the screens with mock data, no wallet or chain. */
+export const __preview = { S, render, home, showBoard, setRoom: (id: bigint) => { ctx.roomId = id; S.inRoom = true; } };

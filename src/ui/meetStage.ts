@@ -33,7 +33,16 @@ const EMO: Record<Emo, { p: Partial<P>; arm: Arm; gain: number; icon: string }> 
 };
 
 /* ───── bộ mặt tham số phủ lên mặt voxel (mặt nhìn +z; đơn vị PX, y=0 là cằm, 8 là đỉnh đầu) ───── */
-function buildFace(neck: THREE.Group, skin: number, hair: number) {
+function buildFace(neck: THREE.Group, skin: number, hair: number, ex?: (o: import("../world/robloxHead").ExprOpt) => void) {
+  if (ex) {   // đầu Roblox: lái mắt/mày/miệng của CHÍNH đầu đó (không phủ lớp mặt voxel nên chỉ có một miệng)
+    return {
+      root: new THREE.Group(),
+      set(p: P, mouthOpen: number, blink: boolean, t: number) {
+        const op = Math.max(0, Math.min(1, mouthOpen));
+        ex({ eo: blink ? 0.06 : Math.max(0.06, Math.min(1.5, p.eo)), gx: p.px, gy: p.py, bl: p.bl, br: p.br, ba: p.ba, open: op > 0.08 ? op : 0, w: p.mw * 0.85, curve: 0.2 + p.mc * 1.2, sweat: p.sweat > 0.5 ? 1 : 0, vein: p.vein > 0.5 ? 1 : 0, t });
+      },
+    };
+  }
   const z0 = 4 * PX + 0.0015, mk = (c: number) => new THREE.MeshBasicMaterial({ color: c });
   const part = (c: number, w: number, h: number, dz: number, y = 0, x = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w * PX, h * PX, 0.5 * PX), mk(c)); m.position.set(x * PX, y * PX, z0 + dz * PX); neck.add(m); return m; };
   const root = new THREE.Group(); neck.add(root);
@@ -107,7 +116,7 @@ function makeTile(i: number): Tile {
   const embers = new THREE.Points(gm, new THREE.PointsMaterial({ color: 0xffa24a, size: 0.02, transparent: true, opacity: 0.9, depthWrite: false })); scene.add(embers);
   scene.add(s.g);
   const neck = s.head;
-  const face = buildFace(neck as THREE.Group, def.skin, def.hair);
+  const face = buildFace(neck as THREE.Group, def.skin, def.hair, s.expr);
   for (const a of [s.armL, s.armR]) { a.rotation.order = "YXZ"; }
   const cam = new THREE.PerspectiveCamera(30, 1.6, 0.1, 20); cam.position.set(0, 23.6 * PX, 2.75); cam.lookAt(0, 23.6 * PX, 0);
   const el = document.createElement("div"); el.className = "mt"; el.dataset.i = String(i); el.style.setProperty("--c", "#" + COLORS[i].toString(16).padStart(6, "0"));

@@ -1,7 +1,7 @@
 import { t } from "../i18n";
 import * as THREE from "three";
 import { camera, scene, canvasEl } from "./scene";
-import { wallMeshes } from "./map";
+import { wallMeshes, intersectWalls } from "./map";
 import { me } from "./characters";
 import { G } from "../state";
 import { SQUAD, GUNS, GRENADE } from "../config";
@@ -207,7 +207,7 @@ export function updateCamera(dt: number, t: number, shake: number) {
       const p = Math.min(1.45, rig.pitch + extra), cp = Math.cos(p), l = CL.set(Math.sin(rig.yaw) * cp, -Math.sin(p), Math.cos(rig.yaw) * cp);
       let d = rig.dist;
       ray.set(tgt.set(ox, py, oz), CB.copy(l).negate()); ray.far = d + 0.4;           // camera không xuyên tường
-      const hit = ray.intersectObjects(wallMeshes)[0]; if (hit) d = Math.max(1.6, hit.distance - 0.35);
+      const hit = intersectWalls(ray)[0]; if (hit) d = Math.max(1.6, hit.distance - 0.35);
       const th = terrainRay(ox, py, oz, -l.x, -l.y, -l.z, d + 0.4, 0.3); if (th >= 0) d = Math.max(1.2, Math.min(d, th - 0.35));   // camera không chui vào đồi
       return { d, p };
     };

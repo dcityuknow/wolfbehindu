@@ -246,6 +246,8 @@ export function updateDayCycle(dt: number) {
 
   // ── vòm trời + sương mù (lúc đang ở dưới nước, water.ts đè màu sương sau bước này) ──
   skyU.hor.value.copy(K.hor); skyU.mid.value.copy(K.mid); skyU.top.value.copy(K.top);
+  skyU.fogCol.value.copy(DAY.fog); skyU.sunDir.value.copy(sunRaw); skyU.sunCol.value.copy(K.sunC).lerp(_c.setHex(0xff9a5a), 0.5 * (1 - clamp(sinT, 0, 1)));   // hướng + màu quầng nắng / mây ăn nắng (cam lúc bình minh, hoàng hôn)
+  skyU.uSunI.value = clamp(K.sun * 0.9, 0, 1) * ss(-0.05, 0.12, sinT); skyU.cloudCol.value.copy(DAY.tint).lerp(_c.setHex(0xfff0e0), 0.12 * (1 - K.night));
   (scene.background as THREE.Color).copy(DAY.fog); (scene.fog as THREE.FogExp2).color.copy(DAY.fog);
 
   // ── mặt trời (quả cầu + quầng) ──
@@ -305,7 +307,7 @@ function updateBadge(dt: number) {
   if (!badge) {
     const hud = document.getElementById("hud"); if (!hud) return;
     badge = document.createElement("div"); badge.id = "dayclock";
-    badge.style.cssText = "position:absolute;left:12px;top:214px;background:#0009;color:#fff;border-radius:8px;padding:3px 10px;font:700 13px system-ui,sans-serif;pointer-events:none;z-index:1";
+    badge.style.cssText = "position:absolute;left:calc(12px / var(--hud,1.4));top:calc(214px / var(--hud,1.4));background:#0009;color:#fff;border-radius:8px;padding:3px 10px;font:700 13px system-ui,sans-serif;pointer-events:none;z-index:1;zoom:var(--hud,1.4)";
     hud.appendChild(badge);
   }
   badgeT -= dt; if (badgeT > 0) return; badgeT = 0.5;

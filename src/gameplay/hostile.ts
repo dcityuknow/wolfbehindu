@@ -7,7 +7,7 @@ import { throwBotGrenade } from "./combat";
 import { walkTo } from "./walk";
 import { losBlocked, walkable, groundAt } from "../world/island";
 import { camera } from "../world/scene";
-import { wallMeshes, WALLS } from "../world/map";
+import { wallMeshes, WALLS, intersectWalls } from "../world/map";
 import { tracer } from "../world/fx";
 import { sfx } from "../audio";
 import { GUNS, COMBAT, BOT_SPEED, type GunDef, type GunId } from "../config";
@@ -202,7 +202,7 @@ const rc = new THREE.Raycaster(), A = new THREE.Vector3(), B = new THREE.Vector3
 function clear(e: Entity, p: Entity) {
   A.set(e.x, e.y + 1.3, e.z); B.set(p.x, p.y + 1.2, p.z); const d = A.distanceTo(B); B.sub(A).normalize();
   if (losBlocked(A.x, A.y, A.z, A.x + B.x * d, A.y + B.y * d, A.z + B.z * d)) return false;   // đồi/núi chắn
-  rc.set(A, B); rc.far = d; return rc.intersectObjects(wallMeshes, false).length === 0;
+  rc.set(A, B); rc.far = d; return intersectWalls(rc).length === 0;
 }
 const gunOf = (e: Entity): GunDef => { const r = e.g.userData.gunRig as GunRig; return GUNS.find((g) => g.id === r.cur) ?? GUNS[1]; };
 

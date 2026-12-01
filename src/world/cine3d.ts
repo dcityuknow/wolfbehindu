@@ -14,6 +14,7 @@ import { cineSfx } from "../audio";
 import { say, voicePreload, voiceStop } from "../voice";
 import { N, EXT, DEP_ORDER, T_DEP, PLANE_YAW, SEAT, planeAt, toWorld, RANK, TJ, DZ, LAND, stateOf, smooth, lerp, storm, DIVE, DEP, ALERT_LEAD, diveReset } from "./cinePath";
 import { CALLSIGNS } from "../story";
+import { cloudTexture } from "./cloudTex";
 
 /**
  * Cảnh mở đầu 3D voxel — 5 phân cảnh khớp kịch bản 60 giây (CUTSCENE trong story.ts):
@@ -54,7 +55,7 @@ const DAWN: Look = { top: 0x4a78b4, mid: 0xf2a679, hor: 0xffd9a3, fog: 0xf0cfa4,
 const INTERIOR0: Look = { ...NIGHT0, hemi: 0.22, hemiC: 0x4f8294, sun: 0, fogD: 0.002 };   // trong khoang: tối, ánh teal nhẹ, đèn đỏ/xanh làm chủ đạo (Chiaroscuro)
 const GREY0: Look = { top: 0x34445a, mid: 0x62788e, hor: 0xa3b4c0, fog: 0x8798a6, fogD: 0.0055, hemi: 0.95, hemiC: 0xb8cadb, sun: 0.4, sunC: 0xcfd9e2, cloud: 0x7b8a99, stars: 0, orb: 0 };   // bình minh xám lạnh trên biển
 /** Ánh sáng cú máy bung dù: bão xé mây, mặt trời thấp (golden hour) chiếu ngược từ phía sau nhân vật → viền sáng (rim light) quanh người + dù; trời trên cao xanh thẫm, chân trời cam. */
-const BREAK0: Look = { top: 0x182544, mid: 0x6f6385, hor: 0xffb070, fog: 0xe8a070, fogD: 0.0036, hemi: 1.0, hemiC: 0x9fb8ff, sun: 3.6, sunC: 0xffa75a, cloud: 0x6a5468, stars: 0, orb: 1 };
+const BREAK0: Look = { top: 0x182544, mid: 0x6f6385, hor: 0xffb070, fog: 0xe8a070, fogD: 0.0017, hemi: 1.0, hemiC: 0x9fb8ff, sun: 3.6, sunC: 0xffa75a, cloud: 0x6a5468, stars: 0, orb: 1 };
 const FOREST_LOW0: Look = { top: 0x16302b, mid: 0x24493f, hor: 0x4a6b5c, fog: 0x2c4a40, fogD: 0.016, hemi: 0.75, hemiC: 0x8fd0b4, sun: 1.7, sunC: 0xe6f4c8, cloud: 0x24493f, stars: 0, orb: 0 };    // rừng ẩm xanh rêu, tia nắng xuyên kẽ lá
 const FOREST_HIGH0: Look = { ...FOREST_LOW0, top: 0x3c6a6a, mid: 0x6a9b8a, hor: 0xb9d6b8, fog: 0x7fa593, fogD: 0.0045, hemi: 0.95 };
 /** Các bộ ánh sáng đang dùng. Mỗi lần phim bắt đầu, buildLooks() dựng lại từ GIỜ THẬT của người chơi (daycycle.realLook): trưa thì bão là mây xám nhưng vẫn sáng, đêm thì bão tối đen,
@@ -77,7 +78,7 @@ function buildLooks() {
     hemi: lerp(STORM0.hemi, r.hemi * 0.62, d), hemiC: mixHex(STORM0.hemiC, r.hemiC, d * 0.5), sun: lerp(STORM0.sun, r.sun * 0.14, d), sunC: STORM0.sunC, cloud: scaleHex(STORM0.cloud, lerp(1, 2.4, d)), stars: 0, orb: 0 };
   const gf = lerp(0.22, 1, d);   // trời xám sau bão: tối theo giờ
   GREY = { top: scaleHex(GREY0.top, gf), mid: scaleHex(GREY0.mid, gf), hor: scaleHex(GREY0.hor, gf), fog: scaleHex(GREY0.fog, gf), fogD: GREY0.fogD, hemi: r.hemi * 0.6, hemiC: mixHex(GREY0.hemiC, r.hemiC, 0.4), sun: r.sun * 0.125, sunC: mixHex(GREY0.sunC, r.sunC, 0.5), cloud: scaleHex(GREY0.cloud, gf), stars: 0, orb: 0 };
-  BREAK = { ...NIGHT, fogD: BREAK0.fogD, hemi: r.hemi * 0.9, sun: Math.max(r.sun * 1.12, 1.9), orb: 1 };   // mây xé ra → đúng trời hiện tại (nắng / hoàng hôn / trăng), ngược sáng làm viền sáng quanh người
+  BREAK = { ...NIGHT, fogD: Math.min(BREAK0.fogD, 0.0017), hemi: r.hemi * 0.9, sun: Math.max(r.sun * 1.12, 1.9), orb: 1 };   // mây xé ra → đúng trời hiện tại (nắng / hoàng hôn / trăng), ngược sáng làm viền sáng quanh người
   const forest = (high: boolean): Look => ({ ...NIGHT, fog: mixHex(r.fog, scaleHex(high ? FOREST_HIGH0.fog : FOREST_LOW0.fog, lerp(0.3, 1, d)), 0.45), fogD: high ? FOREST_HIGH0.fogD : FOREST_LOW0.fogD,
     hemi: Math.max(r.hemi * (high ? 0.6 : 0.48), 0.5), hemiC: mixHex(r.hemiC, FOREST_LOW0.hemiC, 0.35 * d), sun: r.sun * 0.53, stars: 0, orb: 0 });
   FOREST_LOW = forest(false); FOREST_HIGH = forest(true);
@@ -142,6 +143,7 @@ let tablet: THREE.Mesh, led: THREE.Mesh;   // máy tính bảng bản đồ số
  *  giọt mồ hôi, nước mắt, gân xanh ở cơ hàm, cơ hàm bạnh ra; kèm tai nghe, mic, bộ đàm trước ngực có đèn LED.
  */
 interface Face {
+  ex?: (o: import("./robloxHead").ExprOpt) => void;   // đầu Roblox: lái mặt của chính đầu đó, KHÔNG vẽ lớp mặt voxel đè lên
   w: THREE.Mesh[]; pu: THREE.Mesh[]; lid: THREE.Mesh[]; br: THREE.Mesh[]; ledM: THREE.MeshBasicMaterial;
   mi: THREE.Mesh[]; mt: THREE.Mesh[]; sw: THREE.Mesh[]; tear: THREE.Mesh; wet: THREE.Mesh[]; vein: THREE.Group[]; jaw: THREE.Mesh[];
 }
@@ -157,10 +159,11 @@ const fm = new Map<number, THREE.MeshStandardMaterial>();
 const fmat = (c: number) => { let m = fm.get(c); if (!m) { m = new THREE.MeshStandardMaterial({ color: c, roughness: 1, metalness: 0 }); fm.set(c, m); } return m; };
 const MOUTH_LIP = new THREE.MeshStandardMaterial({ color: 0x6a2a28, roughness: 1 }), MOUTH_IN = new THREE.MeshStandardMaterial({ color: 0x2a0a0a, roughness: 1 }), TEETH_A = new THREE.MeshStandardMaterial({ color: 0xf2eee2, roughness: 0.8 }), TEETH_B = new THREE.MeshStandardMaterial({ color: 0xd9d3c4, roughness: 0.8 });
 const ZF = 4 * PX + 0.004, MCOL = [-3, -2, -1, 0, 1, 2, 3], DEF_OPT: FaceOpt = { blink: 0, squint: 0, gaze: 0, gazeY: 0, brow: 0.15, lift: 0, asym: 0, wide: 0, pupil: 1, mouth: 0, curve: 0, skew: 0, gap: 0, mw: 2, teeth: 0, sweat: 0, tear: 0, vein: 0, jaw: 0 };
-function buildFace(g: THREE.Group, skin: number, hair: number): Face {
+function buildFace(g: THREE.Group, skin: number, hair: number, ex?: Face["ex"]): Face {
   const P = PX, zf = ZF, wetM = new THREE.MeshBasicMaterial({ color: 0xcfe9ff, transparent: true, opacity: 0.55, depthWrite: false }), dropM = new THREE.MeshBasicMaterial({ color: 0xbfe4ff });
   const put = (w: number, h: number, c: number | THREE.Material, x: number, y: number, z: number, parent: THREE.Object3D = g) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w * P, h * P, 0.006), typeof c === "number" ? fmat(c) : c); m.position.set(x * P, y * P, z); parent.add(m); return m; };
-  const F = { w: [], pu: [], lid: [], br: [], mouth: null as any, ledM: new THREE.MeshBasicMaterial({ color: 0x20ff60 }), mi: [], mt: [], sw: [], tear: null as any, wet: [], vein: [], jaw: [] } as Face;
+  const F = { ex, w: [], pu: [], lid: [], br: [], mouth: null as any, ledM: new THREE.MeshBasicMaterial({ color: 0x20ff60 }), mi: [], mt: [], sw: [], tear: null as any, wet: [], vein: [], jaw: [] } as Face;
+  if (!ex) {   // đầu voxel cũ: mắt/mày/miệng/mồ hôi phủ lên mặt
   for (const sx of [-1, 1]) {
     F.w.push(put(2.3, 1.5, 0xf4f4f0, sx * 2, 27.5, zf)); F.pu.push(put(1.1, 1.2, 0x1b1410, sx * 2, 27.5, zf + 0.003));
     F.lid.push(put(2.5, 1.7, skin, sx * 2, 27.5, zf + 0.006)); F.br.push(put(2.9, 0.65, hair, sx * 2.3, 28.75, zf + 0.004));
@@ -174,14 +177,23 @@ function buildFace(g: THREE.Group, skin: number, hair: number): Face {
   for (const x of MCOL) { F.mi.push(put(1, 1, MOUTH_LIP, x, 25.5, zf + 0.002)); F.mt.push(put(1, 1, x & 1 ? TEETH_A : TEETH_B, x, 25.5, zf + 0.0035)); F.mt[F.mt.length - 1].visible = false; }
   for (const [x, y] of [[-3.75, 28.7], [3.75, 28.9], [3.7, 27.4]]) { const m = put(0.6, 1, dropM, x, y, zf + 0.004); m.visible = false; F.sw.push(m); }
   F.tear = put(0.6, 1, dropM, -2, 26.5, zf + 0.008); F.tear.visible = false;
+  }
   const dk = 0x1c1f22, box = (w: number, h: number, d: number, c: number | THREE.Material, x: number, y: number, z: number) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w * P, h * P, d * P), typeof c === "number" ? fmat(c) : c); m.position.set(x * P, y * P, z * P); g.add(m); return m; };
-  box(1.2, 2.6, 2.2, dk, 4.9, 27.5, 0.2); box(0.5, 0.5, 0.5, F.ledM, 5.6, 28.4, 0.2);              // tai nghe + đèn tai
-  box(0.5, 0.5, 4.4, dk, 4.5, 25.9, 2.3); box(1.5, 1.1, 1.1, dk, 3.2, 25.4, 4.4);                  // mic gập sát má tới gần miệng
+  if (!ex) { box(1.2, 2.6, 2.2, dk, 4.9, 27.5, 0.2); box(0.5, 0.5, 0.5, F.ledM, 5.6, 28.4, 0.2);              // tai nghe + đèn tai
+  box(0.5, 0.5, 4.4, dk, 4.5, 25.9, 2.3); box(1.5, 1.1, 1.1, dk, 3.2, 25.4, 4.4); }                  // mic gập sát má tới gần miệng (đầu Roblox có tai nghe + mic riêng)
   box(2.4, 3.4, 1.3, 0x23282b, -3, 21, 2.7); box(0.45, 6, 0.45, dk, -3.4, 25.5, 2.5); box(0.7, 0.7, 0.4, F.ledM, -2.6, 22.3, 3.5);   // bộ đàm trước ngực + ăng-ten + LED
   return F;
 }
 function faceUpdate(F: Face, o: FaceOpt, g: number) {
   const P = PX, cover = Math.min(1, Math.max(o.blink, o.squint)), ck = S.clock;
+  if (F.ex) {   // đầu Roblox: đổi tham số cine → tham số mặt của đầu (miệng/mắt/mày/mồ hôi do chính đầu vẽ)
+    const talk = o.mouth > 0.05 ? 0.5 + 2.6 * o.mouth : 0, gap = Math.max(o.gap, talk), mw = Math.max(o.mw, talk ? 2 + 1.6 * o.mouth : 0);
+    F.ex({ eo: cover > 0.97 ? 0.06 : (1 - cover) * (1 + 0.5 * o.wide), gx: o.gaze, gy: o.gazeY, pupil: o.pupil, bl: (o.lift + 0.25 * o.wide - o.asym * 0.3) * 1.6, br: (o.lift + 0.25 * o.wide + o.asym * 0.5) * 1.6, ba: o.brow,
+      open: gap > 0.45 ? gap / 3.4 : 0, w: mw * 0.9, curve: 0.2 + o.curve * 1.4, skew: o.skew, teeth: o.teeth, sweat: o.sweat, tear: o.tear, vein: o.vein, t: ck + g * 0.13 });
+    const glitch = VO.glitch > 0 && Math.random() > 0.45, spk = talk > 0 && VO.speaker >= 0;
+    F.ledM.color.setHex(glitch ? 0xff2020 : spk ? 0x7ff4ff : Math.sin(ck * 3 + g) > 0.6 ? 0x20ff60 : 0x0a3014);
+    return;
+  }
   for (let k = 0; k < 2; k++) {
     const sx = k ? 1 : -1, lid = F.lid[k], pu = F.pu[k], w = F.w[k];
     w.scale.set(1 + 0.12 * o.wide, 1 + 0.5 * o.wide, 1); w.position.y = (27.5 + 0.12 * o.wide) * P;
@@ -217,8 +229,8 @@ function faceOf(i: number, b: number, t: number, c: number, ct: number, mode: st
   else if (b === 1) { o.brow = 0.35; o.squint = 0.1; if (i === 1) { o.brow = 0.6; o.lift = 0.1; } }
   else if (b === 2) { o.squint = 0.45; o.brow = -0.2; o.mouth = Math.max(talk, 0.35 + 0.5 * Math.abs(Math.sin(c * 7 + i * 1.7))); if (i === 2 && ct > 22) { o.squint = 0; o.brow = -0.7; o.lift = 0.5; o.mouth = 1; o.gaze = Math.sin(c * 9); } }
   else if (b === 3) { o.squint = 0.3; o.brow = -0.15; const u = t - EXT;   // u = giây tính từ lúc đồng hồ độ cao báo đỏ
-    if (i === 0) { const k = smooth(3.8, 6.5, u); o.blink = Math.max(bl, k); o.squint = 0; o.brow = lerp(-0.45, 0, k); o.mouth = u < 2.4 ? 0.55 : 0.18 * k; o.gaze = u < 2.4 ? Math.sin(c * 12) * 0.5 : 0;
-      const pn = DIVE.armed && !DIVE.ok ? smooth(-ALERT_LEAD, 0, u) : 0;   // hoảng loạn khi đồng hồ báo đỏ mà chưa bung dù
+    if (i === 0) { const k = smooth(3.8, 6.5, u); o.blink = Math.max(bl, k); o.squint = 0; o.brow = lerp(-0.45, 0, k); o.mouth = u < (DIVE.uo ?? 2.4) ? 0.55 : 0.18 * k; o.gaze = u < (DIVE.uo ?? 2.4) ? Math.sin(c * 12) * 0.5 : 0;
+      const pn = DIVE.armed && preOpen() ? smooth(-ALERT_LEAD, 0, u) : 0;   // hoảng loạn khi đồng hồ báo đỏ mà chưa bung dù
       if (pn > 0) { o.wide = 0.8 * pn; o.pupil = 1 - 0.35 * pn; o.brow = -0.6 * pn; o.lift = 0.4 * pn; o.sweat = pn; o.gap = 1.2 * pn; o.mw = 2.2; }
       if (DIVE.fail && mode === "fall") { o.wide = 1; o.pupil = 0.55; o.brow = -0.8; o.lift = 0.5; o.gap = 3.2 + Math.sin(c * 20) * 0.4; o.mw = 2.4; o.teeth = 1; o.sweat = 1; o.blink = 0; o.squint = 0; o.mouth = 0; } } }
   else if (i === 0) { o.blink = 1; o.mouth = 0.22; o.brow = 0; }
@@ -265,7 +277,7 @@ function cabinFace(o: FaceOpt, i: number, t: number, c: number) {
   }
 }
 
-interface Pack { lidG: THREE.Group; body: THREE.Mesh }
+import { buildParaPack, type Pack } from "./parapack";   // ba lô dù mịn kiểu ảnh mẫu
 interface Fx { g: THREE.Group; pilot: THREE.Group; bridle: THREE.Mesh; ring: THREE.Mesh; puffs: THREE.Mesh[]; drops: THREE.Mesh[]; puffM: THREE.MeshBasicMaterial; dropM: THREE.MeshBasicMaterial; ringM: THREE.MeshBasicMaterial }
 interface Rig { face: Face; rig: THREE.Group; s: ReturnType<typeof buildSoldier>; chute: THREE.Group; gun: GunRig; pack: Pack; fx: Fx }
 let knuckM: THREE.MeshStandardMaterial, photo: THREE.Group, photoTex: THREE.CanvasTexture;   // bàn tay bấu ghế trắng bệch (Echo) · tấm ảnh gia đình Foxtrot cầm trên tay
@@ -303,18 +315,6 @@ const makeChute = (_c: number) => {
   bx(g, 0.5, 0.42, 0.5, 0, -0.9, 0.5, bag); bx(g, 0.04, 1.0, 0.04, 0, -0.2, 0.5, rib);                                      // túi dù phụ treo giữa các dây
   return g;
 };
-/** Ba lô dù sau lưng (mọi lính): thân ba lô + nắp bật mở được + dây đeo vai/ngực. Nắp bật ra, ba lô xẹp xuống khi dù bung. */
-function buildPack(s: THREE.Group): Pack {
-  const olive = mt(0x58613c, 0.92, 0.05), dark = mt(0x1f2418, 0.95, 0.05), tan = mt(0x8a7d52, 0.9, 0.05);
-  const g = new THREE.Group(); g.position.set(0, 1.02, -0.25); s.add(g);
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.58, 0.2), olive); g.add(body);
-  const lidG = new THREE.Group(); lidG.position.set(0, 0.3, -0.1); g.add(lidG);
-  const lid = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.035, 0.22), tan); lid.position.set(0, 0, 0.11); lidG.add(lid);
-  bx(g, 0.38, 0.5, 0.05, 0, 0, 0.125, dark); bx(g, 0.5, 0.05, 0.22, 0, -0.08, 0, dark);   // tấm lưng + dây thắt ngang ba lô
-  for (const sx of [-1, 1]) { bx(s, 0.07, 0.035, 0.36, sx * 0.13, 1.355, -0.04, dark); bx(s, 0.07, 0.52, 0.03, sx * 0.13, 1.08, 0.125, dark); }   // dây đeo vai + dây trước ngực
-  bx(s, 0.34, 0.03, 0.03, 0, 1.15, 0.14, dark);
-  return { lidG, body };
-}
 /** Hiệu ứng dù bung: dù phụ (kéo dù chính ra), dây nối, vòng khí, khói/bụi bung ra từ ba lô, nước mưa văng khỏi tán dù. Tất cả là hàm thuần của ou (giây kể từ lúc bung). */
 const FXR = (() => { let sd = 11; return () => ((sd = (sd * 16807) % 2147483647) / 2147483647); })();
 const PUFF = Array.from({ length: 16 }, () => { const a = FXR() * 6.283, e = FXR() * 1.2 - 0.3; return { dx: Math.cos(a) * Math.cos(e), dy: Math.sin(e) + 0.4, dz: Math.sin(a) * Math.cos(e), k: 0.5 + 0.5 * FXR(), s: 0.35 + 0.35 * FXR() }; });
@@ -355,9 +355,9 @@ function buildRigs() {
     const HIP: Record<string, { p: [number, number, number]; s: number }> = { rifle: { p: [-0.4, 0.8, -0.1], s: 0.85 }, sniper: { p: [0.4, 0.78, -0.1], s: 0.72 } };
     for (const t of ["rifle", "sniper"] as const) { const sl = gun.slung[t]!, h = HIP[t]; sl.position.set(...h.p); sl.scale.setScalar(h.s); sl.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, -1, 0.04).normalize()); }
     for (const t of Object.keys(gun.slung) as GunId[]) gun.slung[t]!.visible = true;
-    const pack = buildPack(s.g), fx = buildFx();
+    const pack = buildParaPack(s.g), fx = buildFx();
     const rig = new THREE.Group(), chute = makeChute(COLORS[i]); chute.visible = false; rig.add(s.g, chute, fx.g); root.add(rig);
-    rigs.push({ rig, s, chute, gun, pack, fx, face: buildFace(s.g, defOf(SQUAD[i]).skin, defOf(SQUAD[i]).hair) });
+    rigs.push({ rig, s, chute, gun, pack, fx, face: buildFace(s.g, defOf(SQUAD[i]).skin, defOf(SQUAD[i]).hair, s.expr) });
   }
   { // Echo (id 4): bàn tay bấu mép ghế — hộp da nhợt đè lên bàn tay, đổi từ màu da sang trắng bệch theo độ siết
     knuckM = new THREE.MeshStandardMaterial({ color: 0xf0c9a2, roughness: 0.9 });
@@ -379,11 +379,11 @@ function buildRigs() {
   led = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.03), mb(0xff2020)); led.position.set(0.1, 1.12, 0.14); rigs[6].s.g.add(led);
 }
 /* mây bão, sao, mưa */
-const cloudMat = new THREE.MeshStandardMaterial({ color: 0x2a3558, roughness: 1, flatShading: true });
+const cloudMat = new THREE.SpriteMaterial({ map: cloudTexture(), color: 0x2a3558, transparent: true, depthWrite: false, fog: false, opacity: 0.96 });   // mây bông mềm (sprite), không còn khối hộp
 const clouds = new THREE.Group();
 { let sd = 7; const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
   for (let c = 0; c < 90; c++) { const cl = new THREE.Group(); cl.position.set(-330 + rnd() * 560, 60 + rnd() * 640, -200 + rnd() * 400);
-    for (let b = 0; b < 5; b++) bx(cl, 10 + rnd() * 12, 3 + rnd() * 3, 8 + rnd() * 8, (rnd() - 0.5) * 16, (rnd() - 0.5) * 3, (rnd() - 0.5) * 12, cloudMat); clouds.add(cl); }
+    for (let b = 0; b < 4; b++) { const sp = new THREE.Sprite(cloudMat); const w = 34 + rnd() * 36; sp.scale.set(w, w * (0.4 + rnd() * 0.14), 1); sp.position.set((rnd() - 0.5) * 30, (rnd() - 0.5) * 5, (rnd() - 0.5) * 22); cl.add(sp); } clouds.add(cl); }
   root.add(clouds); }
 const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 2.2, sizeAttenuation: false, transparent: true, fog: false, depthWrite: false });
 const stars = (() => { const p: number[] = []; for (let i = 0; i < 380; i++) { const a = Math.random() * 6.283, e = 0.08 + Math.random() * 1.4, r = 380; p.push(Math.cos(a) * Math.cos(e) * r, Math.sin(e) * r, Math.sin(a) * Math.cos(e) * r); }
@@ -538,15 +538,18 @@ export function cineEnd() {
   CINE.hero = false; hemi.groundColor.setHex(env.hg); cineLight.distance = 10;
   ovDead?.classList.remove("on"); diveReset(); clearFx();
 }
-/** Người chơi bấm E (hoặc chạm vào nút E): bung dù. Chỉ có tác dụng khi cảnh báo đang bật. Bấm sớm thì nhảy tới ngay trước lúc dù bung (cắt cảnh nhanh che chỗ nối). */
+/** Người chơi bấm E (hoặc chạm vào nút E): bung dù. Chỉ có tác dụng khi cảnh báo đang bật.
+ *  v29: KHÔNG cắt cảnh, KHÔNG nhảy thời gian, KHÔNG đổi camera: dù bung ngay tại chỗ (~0.25s sau khi bấm) và camera giữ nguyên góc đang quay,
+ *  sau đó mới từ từ orbit quanh nhân vật (xem heroCam). */
 export function cineDeploy() {
   if (S.beat !== 3 || !DIVE.armed || DIVE.ok || DIVE.fail) return false;
-  DIVE.ok = true; DIVE.press = S.clock;
-  const target = EXT + HU0;   // nhảy tới đầu cú máy điện ảnh (còn ~0.9s rơi tự do trước khi dù bung để khán giả thấy nhân vật + khoảnh khắc bung)
-  if (S.t < target) S.t = target;
-  S.cut = 1;   // cắt cảnh từ POV sang máy ngoài
+  const u = S.t - EXT;
+  DIVE.ok = true; DIVE.press = S.clock; DIVE.uo = Math.min(DEP, u + DEPLOY_LAG);
+  heroInit(u);
   const ev = EV[3]; for (let e = 0; e < ev.length; e++) if (ev[e].t < Math.max(S.t, EXT + 2.3)) fired.add(e);   // bỏ các tiếng còi báo động (đã bung dù thì không còn báo nữa)
-  voiceStop(); cineSfx.whoosh(); setTimeout(() => { if (CINE.active && S.beat === 3) cineSfx.thunder(false); }, 260);   // sét loé lúc cắt sang máy ngoài
+  voiceStop();
+  setTimeout(() => { if (CINE.active && S.beat === 3 && DIVE.ok) cineSfx.chute(); }, DEPLOY_LAG * 1000);   // tiếng dù bung đúng lúc nắp ba lô bật
+  setTimeout(() => { if (CINE.active && S.beat === 3 && DIVE.ok) cineSfx.thunder(false); }, 420);
   return true;
 }
 /** Sau khi chết: chơi lại đoạn nhảy dù (quay lại ngay trước lúc cảnh báo bật). */
@@ -582,7 +585,7 @@ function poseSoldier(i: number, ct: number, rise: number) {
     case "fall": { // rơi tự do, sấp, dang tay
       const w = Math.sin(c * 9 + i) * (i === 0 && DIVE.fail ? 0.45 : 0.1);   // không có dù: quờ quạng tay chân
       // HOẢNG HỐT (người chơi, lúc cảnh báo bật mà chưa bấm E): tay chân quơ loạn, rồi tay phải với ra sau lưng mò dây giật dù ở ba lô, bàn tay xoè run run
-      const u0 = S.t - EXT, pn = i === 0 && S.beat === 3 && !DIVE.ok && (DIVE.armed || DIVE.fail) ? (DIVE.fail ? 1 : smooth(-ALERT_LEAD, -ALERT_LEAD + 0.5, u0)) : 0, rch = pn > 0 ? smooth(-1.4, -0.4, DIVE.fail ? 9 : u0) : 0;
+      const u0 = S.t - EXT, pn = i === 0 && S.beat === 3 && preOpen() && (DIVE.armed || DIVE.fail) ? (DIVE.fail ? 1 : smooth(-ALERT_LEAD, -ALERT_LEAD + 0.5, u0)) : 0, rch = pn > 0 ? smooth(-1.4, -0.4, DIVE.fail ? 9 : u0) : 0;
       const tum = i === 2 ? smooth(22, 22.6, ct) : 0;   // người bị sóng xung kích của tia sét hất văng: xoay tít mất kiểm soát
       const jb = st.js !== undefined ? smooth(0, 0.6, st.js) : 1, yF = st.ey !== undefined && jb < 1 ? st.ey + Math.atan2(Math.sin(Math.PI / 2 - st.ey), Math.cos(Math.PI / 2 - st.ey)) * jb : Math.PI / 2;   // vừa bước khỏi cửa hông: xoay dần về hướng rơi, từ đứng sang sấp
       r.rig.position.set(st.wx, st.wy, st.wz); r.rig.rotation.set(Math.sin(c * 6 + i) * 0.12 + tum * (ct - 22) * 4.5, yF, tum * (ct - 22) * 3.2);
@@ -709,7 +712,7 @@ const EV: { t: number; f: () => void }[][] = [
     { t: SA(2) + 0.4, f: () => say("v2") }, { t: SA(2) + 1.9, f: () => say("v2b") }, { t: SA(2) + 3.0, f: () => say("v2c") }, { t: MASTER2 + 0.05, f: () => say("v12") }],      // bíp của bộ phát tín hiệu · lời thoại
   [{ t: 0.8, f: () => say("v3") }, { t: 5.4, f: () => say("v17") }, ...[2.4, 6.4, 9.2].map((t) => ({ t, f: () => cineSfx.cut() })), ...[...Array(N).keys()].map((k) => ({ t: TJ(k) - 0.05, f: () => cineSfx.whoosh() }))],
   [...[0.8, 3.7, 5.0, 8.2, 14.6].map((t) => ({ t: t + 0.15, f: () => cineSfx.thunder(false) })), { t: 12.0, f: () => cineSfx.thunder(true) }, { t: 2.0, f: () => say("v4a") }, { t: 5.2, f: () => say("v4b") }, { t: 8.0, f: () => say("v4c") }, { t: 4.6, f: () => cineSfx.static(0.5, 0.6) }, { t: 7.5, f: () => cineSfx.static(0.5, 0.6) }],
-  [...[-2.1, -1.6, -1.1, -0.6, -0.1, 0.4, 0.9, 1.4, 1.9].map((t) => ({ t: t + EXT, f: () => cineSfx.alarm() })), { t: 2.4 + EXT, f: () => { if (!DIVE.fail) cineSfx.chute(); } }, { t: EXT - ALERT_LEAD, f: () => say("v5e") }, ...[-1.9, -1.3, -0.7, -0.1, 0.5, 1.1, 1.7].map((t) => ({ t: t + EXT, f: () => { if (!DIVE.ok && !DIVE.fail) cineSfx.breath(); } })),
+  [...[-2.1, -1.6, -1.1, -0.6, -0.1, 0.4, 0.9, 1.4, 1.9].map((t) => ({ t: t + EXT, f: () => cineSfx.alarm() })), { t: EXT - ALERT_LEAD, f: () => say("v5e") }, ...[-1.9, -1.3, -0.7, -0.1, 0.5, 1.1, 1.7].map((t) => ({ t: t + EXT, f: () => { if (!DIVE.ok && !DIVE.fail) cineSfx.breath(); } })),
     ...DEP_ORDER.flatMap((i) => [{ t: T_DEP(i) - 0.45, f: () => cineSfx.whoosh() }, { t: T_DEP(i), f: () => cineSfx.pop() }])],   // mỗi đồng đội bung dù: camera lia tới (vút) + tiếng dù bung            // cảnh báo độ cao · dù bung "BOOM"
   [{ t: 2.35, f: () => cineSfx.crack() }, { t: 2.5, f: () => cineSfx.crack() }, { t: 2.9, f: () => cineSfx.thud() },
     ...[4.2, 5.3, 6.9, 8.4].map((t) => ({ t, f: () => cineSfx.drip() })), ...[5.0, 7.2, 9.0].map((t) => ({ t, f: () => cineSfx.cricket() })), { t: 10.0, f: () => cineSfx.beep(0.6) }, { t: 6.4, f: () => say("v6") }],   // rừng đêm · bíp ở 0:58
@@ -784,50 +787,66 @@ function failCam(t: number, win: { x: number; y: number; z: number }[]) {
   else { T0.set(w.x, w.y + 0.3, w.z); setFov(lerp(62, 48, push)); look(P0, T0, 0.9 * TREM + 0.004); camera.rotateZ(0.05 * TREM); }
 }
 
-/* ───────────── CÚ MÁY ĐIỆN ẢNH "BUNG DÙ" (sau khi bấm E) ─────────────
- * Thay cho góc nhìn sát mặt: máy đứng NGOÀI nhân vật, luôn lấy trọn người + tán dù trong khung.
- *  A · u 1.5→3.2   góc thấp, nhìn ngược lên người đang rơi sấp; dù bung ở u = 2.4 → máy lùi ra + nâng lên, nhân vật bị giật lên khung hình (camera "trễ" nhịp rơi → cảm giác lực giật)
- *  B · u 2.3→7.8   orbit ~175° quanh nhân vật + dù, đi từ NGƯỢC SÁNG (viền sáng, lens flare) sang THUẬN SÁNG (nắng vàng chiếu logo Z trên tán dù), máy cẩu dần lên cao
- *  C · u 6→10      kéo xa, nhìn xuống cả hòn đảo; vignette + nhoè + tối dần = nhân vật ngất
- * Ánh sáng 3 điểm: KEY = đèn điểm xanh lạnh cạnh máy (soft) · RIM/BACK = mặt trời thấp ấm (directional) đặt phía sau chủ thể · FILL = hemisphere xanh trời + nảy đất cam.
- * Mọi thứ là hàm thuần của (u, vị trí người chơi) nên bấm sớm / seek vẫn đúng khung hình. */
-const HU0 = 1.5;
-const H_SUN_AZ = 2.2, H_SUN_EL = 0.24;   // hướng mặt trời (góc phương vị trên mặt phẳng xz, độ cao)
+/* ───────────── CÚ MÁY ĐIỆN ẢNH "BUNG DÙ" (sau khi bấm E) — v29: liền mạch với cảnh chờ bấm E ─────────────
+ *  Không còn cắt sang "video": máy GIỮ NGUYÊN góc panicCam đang quay lúc bấm (HERO = ảnh chụp góc đó, toạ độ tương đối so với người chơi).
+ *  0  → 0.25s  tay giật dây, nắp ba lô bật (máy vẫn y góc cũ)
+ *  A · h 0→2.4  dù bung ngay trong khung; máy lùi ra + thu hẹp ống kính dần để lọt cả người lẫn tán dù; máy "trễ" nhịp rơi → cảm giác lực giật
+ *  B · h 0.8→5.6 orbit ~175° quanh nhân vật + dù: từ NGƯỢC SÁNG sang THUẬN SÁNG (mặt trời được đặt theo góc bắt đầu), máy cẩu dần lên cao
+ *  C · h 3.6→7.5 kéo xa, nhìn xuống cả đảo; vignette + nhoè + tối dần = nhân vật ngất
+ * h = đồng hồ của cú máy (0 = lúc dù bung), được co giãn nhẹ (HERO.K ≤ 1) để cú máy luôn kết thúc đúng cuối phân cảnh dù bấm sớm hay muộn.
+ * Ánh sáng 3 điểm: KEY = đèn điểm xanh lạnh cạnh máy · RIM/BACK = mặt trời thấp ấm đặt phía sau chủ thể · FILL = hemisphere. */
+const DEPLOY_LAG = 0.25;   // giây từ lúc bấm E tới lúc dù bung
+let SUN_AZ = 2.2, SUN_EL = 0.24;   // hướng mặt trời (phương vị trên mặt phẳng xz, độ cao); phương vị được đặt lại theo góc camera lúc bấm E
 const SUNDIR = new THREE.Vector3();
-function setSunEl(el: number) { SUNDIR.set(Math.cos(H_SUN_AZ) * Math.cos(el), Math.sin(el), Math.sin(H_SUN_AZ) * Math.cos(el)); }
-setSunEl(H_SUN_EL);
-const H_AZ0 = H_SUN_AZ + Math.PI - 0.5;  // máy bắt đầu ở phía đối diện mặt trời (ngược sáng)
-const H_FLARE = { k: 0, x: 0, y: 0, d: 0 };   // lens flare: độ sáng · vị trí mặt trời trên màn hình (px) · độ lệch khỏi tâm
+function setSun(az: number, el: number) { SUN_AZ = az; SUN_EL = el; SUNDIR.set(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el)); }
+function setSunEl(el: number) { setSun(SUN_AZ, el); }
+setSun(SUN_AZ, SUN_EL);
+/** Góc camera panicCam ghi lại mỗi khung (TƯƠNG ĐỐI so với người chơi): vị trí máy, điểm ngắm, fov, độ rung. */
+const PANIC = { px: 4.6, py: -3.2, pz: 2.6, tx: 0.6, ty: 0, tz: 0, fov: 58, sh: 0.05, k: 0 };
+const HERO = { az0: 0, el0: 0, d0: 7, ox: 0, oy: 0, oz: 0, fov0: 55, sh0: 0.05, k0: 0, lag0: 0, K: 1 };
+/** Cú máy hết hiệu lực bung dù ở u này (cuối phân cảnh − chút) → tính hệ số co giãn thời gian K. */
+function heroInit(u: number) {
+  const P = PANIC, dx = P.px - P.tx, dy = P.py - P.ty, dz = P.pz - P.tz, hd = Math.hypot(dx, dz);
+  HERO.az0 = Math.atan2(dz, dx); HERO.el0 = Math.atan2(dy, hd); HERO.d0 = Math.hypot(hd, dy);
+  HERO.ox = P.tx; HERO.oy = P.ty; HERO.oz = P.tz; HERO.fov0 = P.fov; HERO.sh0 = P.sh; HERO.k0 = P.k;
+  HERO.K = Math.min(1, 7.5 / Math.max(3, BEAT_MIN[3] - EXT - 0.06 - (DIVE.uo ?? DEP)));
+  const ct = 26 + EXT + u; HERO.lag0 = lagAvg(ct) - stateOf(0, ct, GL[0], groundAt).wy;
+  setSun(HERO.az0 - Math.PI + 0.5, SUN_EL);   // máy bắt đầu ở phía đối diện mặt trời (ngược sáng)
+}
+/** Đồng hồ cú máy: < 0 trước lúc dù bung, 0 = lúc bung, sau đó chạy ×K. */
+const heroH = (u: number) => { const ou = u - (DIVE.uo ?? DEP); return ou < 0 ? ou : ou * HERO.K; };
+/** Chưa bung dù thật (kể cả 0.25s sau khi bấm E): nhân vật vẫn đang mò dây giật. */
+const preOpen = () => !DIVE.ok || (DIVE.uo !== null && S.t - EXT < DIVE.uo);
 const lagAvg = (c: number) => { let a = 0; for (let k = 0; k < 7; k++) a += stateOf(0, c - 0.8 * k / 6, GL[0], groundAt).wy; return a / 7; };   // độ cao người chơi lấy trung bình 0.8s gần nhất → máy "trễ" khi vận tốc đổi đột ngột
+const H_FLARE = { k: 0, x: 0, y: 0, d: 0 };   // lens flare: độ sáng · vị trí mặt trời trên màn hình (px) · độ lệch khỏi tâm
 function heroCam(t: number, ct: number, w: { x: number; y: number; z: number }) {
-  const u = t - EXT, ou = u - 2.4, pk = ou > 0 ? Math.exp(-ou * 4) : 0, clk = S.clock;
-  const lag = ((lagAvg(ct) - w.y) - (lagAvg(26 + EXT + HU0) - stateOf(0, 26 + EXT + HU0, GL[0], groundAt).wy)) * (ou > 0 ? Math.exp(-1.3 * ou) : 1);   // < 0 sau khi dù bung: máy tụt xuống so với người → người "bật" lên trong khung rồi lắng lại
-  const e1 = smooth(HU0, 3.4, u), orb = smooth(2.3, 7.8, u), pull = smooth(6.0, 10.5, u);
-  const az = H_AZ0 + 3.1 * orb;
-  const rv = smooth(2.4, 4.6, u);   // "reveal": lùi máy ra + thu hẹp ống kính để cả người lẫn tán dù (rộng ~11m, cao ~6m trên đầu) lọt trọn khung
-  const el = lerp(lerp(-0.3, -0.04, e1), 0.3, smooth(3.4, 7.8, u)) + 0.14 * pull;
-  const dist = lerp(lerp(6.8, 9.5, e1), 25.5, rv) + 10 * pull;
-  const fov = lerp(lerp(54, 46, e1), 34, rv) + 6 * pk;   // + nhấp fov lúc dù bung (punch-in/out)
-  const ty = lerp(0.6, 4.0, smooth(2.35, 3.9, u));   // điểm ngắm: thân người → tâm cụm người + dù
+  const u = t - EXT, ou = u - (DIVE.uo ?? DEP), hh = Math.max(0, heroH(u)), pk = ou > 0 ? Math.exp(-ou * 4) : 0, clk = S.clock;
+  const lag = ((lagAvg(ct) - w.y) - HERO.lag0) * (ou > 0 ? Math.exp(-1.3 * ou) : 1);   // < 0 sau khi dù bung: máy tụt xuống so với người → người "bật" lên trong khung rồi lắng lại
+  const orb = smooth(0.8, 5.6, hh), pull = smooth(3.6, 8.1, hh), rv = smooth(0.1, 2.4, hh), sT = smooth(0, 1.6, hh), hand = smooth(0, 0.8, hh);
+  const az = HERO.az0 + 3.1 * orb;
+  const el = lerp(lerp(HERO.el0, -0.04, smooth(0, 2.0, hh)), 0.3, smooth(1.0, 5.6, hh)) + 0.14 * pull;
+  const dist = lerp(HERO.d0, 25.5, rv) + 10 * pull;   // lùi ra để cả người lẫn tán dù (rộng ~11m, cao ~6m trên đầu) lọt trọn khung
+  const fov = lerp(HERO.fov0, 34, rv) + 6 * pk;   // + nhấp fov lúc dù bung (punch-in/out)
+  T0.set(w.x + lerp(HERO.ox, 0, sT), w.y + lerp(HERO.oy, 4.0, sT) + lag, w.z + lerp(HERO.oz, 0, sT));   // điểm ngắm: từ đúng chỗ cũ → tâm cụm người + dù
   const ce = Math.cos(el) * dist;
-  P0.set(w.x + Math.cos(az) * ce, w.y + ty + Math.sin(el) * dist + lag, w.z + Math.sin(az) * ce);
-  T0.set(w.x, w.y + ty + lag, w.z);
-  P0.x += 0.07 * Math.sin(clk * 1.9) + 0.04 * Math.sin(clk * 3.7 + 1); P0.y += 0.06 * Math.sin(clk * 1.3 + 2) + 0.03 * Math.sin(clk * 4.1); P0.z += 0.07 * Math.sin(clk * 1.6 + 4);   // rung tay nhẹ (handheld)
+  P0.set(T0.x + Math.cos(az) * ce, T0.y + Math.sin(el) * dist, T0.z + Math.sin(az) * ce);
+  P0.x += hand * (0.07 * Math.sin(clk * 1.9) + 0.04 * Math.sin(clk * 3.7 + 1)); P0.y += hand * (0.06 * Math.sin(clk * 1.3 + 2) + 0.03 * Math.sin(clk * 4.1)); P0.z += hand * (0.07 * Math.sin(clk * 1.6 + 4));   // rung tay nhẹ (handheld)
   P0.y = Math.max(P0.y, groundAt(P0.x, P0.z) + 3);
-  setFov(fov); look(P0, T0, 0.012 + 0.3 * pk);
-  camera.rotateZ(0.04 * Math.sin(u * 0.8 + 0.5) + 0.07 * pk * Math.sin(ou * 9));   // nghiêng khung (dutch) nhẹ + giật lúc bung
+  setFov(fov); look(P0, T0, lerp(HERO.sh0, 0.012, hand) + 0.3 * pk);
+  const rollP = 0.1 * Math.sin(clk * 2.1) + 0.05 * HERO.k0 * Math.sin(clk * 9), rollH = 0.04 * Math.sin(hh * 0.8 + 0.5) + 0.07 * pk * Math.sin(ou * 9);
+  camera.rotateZ(lerp(rollP, rollH, hand));   // nghiêng khung (dutch) liền mạch từ panicCam + giật lúc bung
   // ── ánh sáng ──
-  const C = P1.set(w.x, w.y + 3.2, w.z);
+  const C = P1.set(w.x, w.y + 3.2, w.z), fadeIn = smooth(0, 0.8, S.clock - DIVE.press);
   sun.position.copy(C).addScaledVector(SUNDIR, 70); sun.target.position.copy(C); sun.target.updateMatrixWorld();   // rim/back light
   cineLight.color.setHex(0xbcd4ff); cineLight.distance = 90;                                                       // key light mềm, lệch trái-trên so với máy
   cineLight.position.copy(V.set(-0.55, 0.4, 0.1).multiplyScalar(dist * 0.45).applyQuaternion(camera.quaternion).add(camera.position));
-  cineLight.intensity = dist * dist * 1.15 * (0.9 + 0.1 * smooth(1.8, 3.2, u)) * (1 - 0.6 * smooth(7.2, 9.4, u));   // E ≈ hằng số theo khoảng cách
+  cineLight.intensity = dist * dist * 1.15 * (0.9 + 0.1 * smooth(0, 1.4, hh)) * (1 - 0.6 * smooth(4.8, 7.0, hh)) * fadeIn;   // E ≈ hằng số theo khoảng cách; sáng dần từ lúc bấm (không bật đột ngột)
   sunOrb.position.copy(camera.position).addScaledVector(SUNDIR, 330);
   // ── lens flare: chiếu hướng mặt trời lên màn hình ──
   const fw = camera.getWorldDirection(T1), dp = fw.dot(SUNDIR);
   const sp = V.copy(camera.position).addScaledVector(SUNDIR, 300).project(camera), W = innerWidth, H = innerHeight;
   H_FLARE.x = (sp.x * 0.5 + 0.5) * W; H_FLARE.y = (-sp.y * 0.5 + 0.5) * H; H_FLARE.d = Math.hypot(sp.x, sp.y);
-  H_FLARE.k = (0.25 + 0.75 * LOOK_DAY) * smooth(0.05, 0.55, dp) * smooth(1.5, 3.2, u) * (1 - smooth(5.8, 7.6, u)) * (1 - 0.35 * smooth(0.6, 1.6, H_FLARE.d));
+  H_FLARE.k = (0.25 + 0.75 * LOOK_DAY) * smooth(0.05, 0.55, dp) * smooth(0, 1.6, hh) * (1 - smooth(3.4, 5.2, hh)) * (1 - 0.35 * smooth(0.6, 1.6, H_FLARE.d));
 }
 
 /** Cảnh chờ bấm E: máy đứng NGOÀI, ba góc cắt gắt theo nhịp hoảng loạn — (A) từ dưới-trước nhìn lên khuôn mặt hoảng hốt · (B) từ trên-sau thấy ba lô + tay đang với ra sau · (C) áp sát tay mò dây giật, rung mạnh dần. */
@@ -838,6 +857,7 @@ function panicCam(t: number, w: { x: number; y: number; z: number }) {
   else if (u < 1.0) { const s = lerp(1, 0.85, smooth(-0.5, 1.0, u)); P0.set(w.x - 3.8 * s, w.y + 4.0 * s, w.z + 4.4 * s); T0.set(w.x, w.y + 0.1, w.z); fov = 50; }
   else { const s = lerp(1, 0.8, smooth(1.0, 2.4, u)); P0.set(w.x - 3.4 * s, w.y + 4.0 * s, w.z + 4.3 * s); T0.set(w.x - 0.2, w.y + 0.1, w.z); fov = lerp(46, 40, smooth(1.0, 2.4, u)); }
   { const d = T1.copy(T0).sub(P0); V.set(-d.z, 0, d.x).normalize(); T0.addScaledVector(V, 1.5); P0.addScaledVector(V, 1.5 * 0.15); }   // dịch khung: nhân vật lệch sang trái, nhường giữa màn hình cho bảng ĐỘ CAO + nút E
+  PANIC.px = P0.x - w.x; PANIC.py = P0.y - w.y; PANIC.pz = P0.z - w.z; PANIC.tx = T0.x - w.x; PANIC.ty = T0.y - w.y; PANIC.tz = T0.z - w.z; PANIC.fov = fov; PANIC.sh = 0.04 + 0.16 * k; PANIC.k = k;   // v29: ghi lại góc này để cú máy bung dù tiếp nối đúng từ đây
   setFov(fov); look(P0, T0, 0.04 + 0.16 * k); camera.rotateZ(0.1 * Math.sin(clk * 2.1) + 0.05 * k * Math.sin(clk * 9));
 }
 
@@ -919,26 +939,27 @@ export function cineUpdate(dt: number) {
 
   // ánh sáng + bầu trời + bão
   let L = NIGHT, rainK = 0, fade = 0, lid = 0, blur = 0, flash = 0, vig = 0;
-  const hero = b === 3 && DIVE.ok && !DIVE.fail, hu = t - EXT; CINE.hero = hero;
+  const hero = b === 3 && DIVE.ok && !DIVE.fail, hu = t - EXT, hh = hero ? Math.max(0, heroH(hu)) : 0; CINE.hero = hero;
   if (b === 0) { L = INTERIOR; lid = 0.085 * smooth(0, 0.8, t); vig = shotAt(t) ? 0.5 : 0.28; }   // khoang: tối, dải đen điện ảnh, viền tối góc hình
   else if (b === 1) L = mixLook(INTERIOR, NIGHT, smooth(2.0, 3.0, t));   // 0–2.4s còn trong khoang, từ 2.4s máy quay ra ngoài quay toàn cảnh trực thăng
   else if (b === 2) { L = mixLook(NIGHT, STORM, smooth(0, 3, t)); rainK = smooth(1, 4, t); }
-  else if (hero) { L = mixLook(STORM, BREAK, smooth(1.4, 3.6, hu)); rainK = 1 - smooth(0.8, 3.0, hu); lid = 0.115 * smooth(0, 0.7, S.clock - DIVE.press); blur = 12 * smooth(6.6, 9.4, hu); vig = Math.max(0.3, smooth(5.6, 8.6, hu)); fade = smooth(8.6, 9.9, hu); }   // golden hour xé bão · letterbox 2.3:1 · ngất dần ở cuối
-  else if (b === 3) { const u = t - EXT, ue = DIVE.fail ? Math.min(u, DEP - 0.01) : u; L = mixLook(STORM, GREY, smooth(0, 3, ue)); rainK = 1 - smooth(0, 2.5, ue); blur = 14 * smooth(3.0, 7.0, ue); vig = smooth(3.4, 7.2, ue); fade = smooth(7.3, 8.5, ue);
+  else if (hero) { L = mixLook(STORM, BREAK, smooth(0, 2.2, hh)); rainK = 1 - smooth(0, 2.6, hh);   /* v28: dù bung VẪN trong bão (trước đây mưa tắt + trời vàng ngay khi dù mở) → mưa/ánh bão giữ tới lúc tối dần */ lid = 0.115 * smooth(0, 0.7, S.clock - DIVE.press); blur = 12 * smooth(4.2, 7.0, hh); vig = Math.max(0.3 * smooth(0, 0.7, S.clock - DIVE.press), smooth(3.2, 6.2, hh)); fade = smooth(6.2, 7.5, hh); }   // golden hour xé bão · letterbox 2.3:1 · ngất dần ở cuối
+  else if (b === 3) { const u = t - EXT, ue = DIVE.fail ? Math.min(u, DEP - 0.01) : u; L = mixLook(STORM, GREY, smooth(5.5, 8.5, ue)); rainK = 1 - smooth(6.6, 8.5, ue);   // bão giữ suốt lúc dù mở, chỉ dịu ở cuối blur = 14 * smooth(3.0, 7.0, ue); vig = smooth(3.4, 7.2, ue); fade = smooth(7.3, 8.5, ue);
     if (DIVE.fail && DIVE.tc >= 0) { const sc = u - DEP - DIVE.tc, sr = u - DEP - DIVE.tr; rainK = 1; blur = 5 * smooth(0, 0.6, sc); vig = 0.35 + 0.4 * smooth(0, 1.2, sc); fade = smooth(0.4, 1.6, sr); } }
   else { L = mixLook(FOREST_LOW, FOREST_HIGH, smooth(5, 11.3, t)); fade = Math.max(1 - smooth(1.9, 2.4, t), smooth(11.3, 12, t)); }
   for (const te of flashAt[b] ?? []) if (t >= te) flash += Math.exp(-(t - te) * 12);
-  if (hero && hu > 1.6) flash += 0.85 * Math.exp(-(hu - 1.6) * 8);   // sét loé đúng lúc vào cú máy → thấy rõ người đang rơi trong bão
-  if (hero && hu > 2.4) flash += 0.5 * Math.exp(-(hu - 2.4) * 10);   // chớp trắng ngắn lúc dù nổ bung
+  if (hero && DIVE.uo !== null && hu > DIVE.uo) flash += 0.5 * Math.exp(-(hu - DIVE.uo) * 10);   // chớp trắng ngắn lúc dù nổ bung
   if (b === 3 && DIVE.fail) { flash = Math.max(flash, IMPF); IMPF *= Math.exp(-dt * 6); }   // đập đất: chớp trắng
   flash = Math.min(1, flash);
   let wf = 0; if (b === 0) for (const te of WFLASH) if (t >= te) wf += Math.exp(-(t - te) * 7);   // sét xa ngoài cửa sổ: kính chớp sáng, khoang sáng loé
   wf = Math.min(1, wf); paneMat.color.setHex(mixHex(PANE_DARK, PANE_FLASH, wf));
   { const fl = 1 - 0.2 * Math.max(0, Math.sin(S.clock * 23) * Math.sin(S.clock * 7.3)); cabLampMat.color.setHex(mixHex(0xb0a080, 0xfff4d8, fl)); cabPoolMat.opacity = (0.32 + 0.2 * (1 - LOOK_DAY)) * fl * (1 + 0.5 * wf); }   // đèn khoang chập chờn nhẹ, chớp sáng thêm khi có sét
   const u = (sky.material as THREE.ShaderMaterial).uniforms, fog = scene.fog as THREE.FogExp2;
-  u.top.value.setHex(L.top); u.mid.value.setHex(L.mid); u.hor.value.setHex(L.hor); (scene.background as THREE.Color).setHex(L.hor); fog.color.setHex(L.fog); fog.density = L.fogD;
-  hemi.groundColor.setHex(hero ? 0x6a4632 : env.hg); hemi.color.setHex(L.hemiC); hemi.intensity = L.hemi + 4 * flash + (b === 0 ? (shotAt(t) ? 0.55 : 1.5) + 0.5 * wf : 0); sun.color.setHex(L.sunC); sun.intensity = L.sun; torch.intensity = b >= 4 ? env.torchI * smooth(0, 1, L.hemi) : 0;
-  cloudMat.color.setHex(L.cloud); starMat.opacity = L.stars; stars.visible = L.stars > 0.01; sunOrb.visible = L.orb > 0.5; if (sunOrb.visible) (sunOrb.material as THREE.MeshBasicMaterial).color.setHex(ORB_C); clouds.position.x = -6 * ct * (b <= 3 ? 1 : 0);
+  u.top.value.setHex(L.top); u.mid.value.setHex(L.mid); u.hor.value.setHex(L.hor); (scene.background as THREE.Color).setHex(L.hor); fog.color.setHex(L.fog); fog.density = L.fogD; u.fogCol.value.setHex(L.fog);
+  if (b === 3) fog.density = Math.min(L.fogD, 0.0013);   // nhảy dù từ 650 m: sương mỏng đi để thấy đảo + biển bên dưới mờ mờ qua làn sương (trước đây dày tới mức che kín thành tấm trắng)
+  { const farW = b >= 2 ? 6000 : 1500; if (camera.far !== farW) { camera.far = farW; camera.updateProjectionMatrix(); } }   // tầm nhìn xa để thấy biển tới tận chân trời
+  hemi.groundColor.setHex(hero ? mixHex(env.hg, 0x6a4632, smooth(0, 0.8, S.clock - DIVE.press)) : env.hg); hemi.color.setHex(L.hemiC); hemi.intensity = L.hemi + 4 * flash + (b === 0 ? (shotAt(t) ? 0.55 : 1.5) + 0.5 * wf : 0); sun.color.setHex(L.sunC); sun.intensity = L.sun; torch.intensity = b >= 4 ? env.torchI * smooth(0, 1, L.hemi) : 0;
+  cloudMat.color.setHex(L.cloud); u.cloudCol.value.setHex(L.cloud); u.uSunI.value = 0; starMat.opacity = L.stars; stars.visible = L.stars > 0.01; sunOrb.visible = L.orb > 0.5; if (sunOrb.visible) (sunOrb.material as THREE.MeshBasicMaterial).color.setHex(ORB_C); clouds.position.x = -6 * ct * (b <= 3 ? 1 : 0);
   clouds.visible = b <= 3;
 
   if (SCREAM && b === 3 && DIVE.fail && DIVE.tc >= 0 && t - EXT - DEP >= DIVE.tc - 0.02) { SCREAM = false; cineSfx.screamStop(); }   // đập đất → tiếng hét tắt ngấm
@@ -976,7 +997,7 @@ export function cineUpdate(dt: number) {
   if (ovBlur) { const bb = Math.max(blur, 7 * WHIP), f = bb > 0.05 ? `blur(${bb.toFixed(1)}px)` : "none"; ovBlur.style.backdropFilter = f; (ovBlur.style as any).webkitBackdropFilter = f; }
   if (ovVig) ovVig.style.opacity = String(vig);
   if (ovGrade) ovGrade.style.opacity = hero ? String(smooth(0, 0.8, S.clock - DIVE.press)) : "0";                       // chỉnh màu teal-cam + hạt phim
-  if (ovDof) ovDof.style.opacity = hero ? String(smooth(0, 0.8, S.clock - DIVE.press) * (1 - 0.6 * smooth(8, 9.4, hu))) : "0";   // rìa khung nhoè nhẹ (giả độ sâu trường ảnh)
+  if (ovDof) ovDof.style.opacity = hero ? String(smooth(0, 0.8, S.clock - DIVE.press) * (1 - 0.6 * smooth(5.6, 7.0, hh))) : "0";   // rìa khung nhoè nhẹ (giả độ sâu trường ảnh)
   if (ovFlare) { // lens flare: quầng sáng + vệt anamorphic ngang + 3 vòng ma dọc đường nối mặt trời → tâm màn hình
     const k = hero ? H_FLARE.k : 0; ovFlare.style.opacity = k > 0.01 ? String(k) : "0";
     if (k > 0.01) { const cx = innerWidth / 2, cy = innerHeight / 2, ch = ovFlare.children, dx = H_FLARE.x - cx, dy = H_FLARE.y - cy, ps = [1, 1, -0.22, -0.5, -0.85];
@@ -995,7 +1016,7 @@ export function cineUpdate(dt: number) {
   if (b === 0) cineSfx.ambSet(0.3, 170, 0.1 + 0.06 * wf, 1500);   // động cơ gầm đều + gió rít ngoài vỏ máy bay
   else if (b === 1) cineSfx.ambSet(0.3, 260, 0.5 * smooth(0.2, 1.6, t), 1800);
   else if (b === 2) cineSfx.ambSet(0.45, 130, 0.4 + 0.3 * flash, 1400);
-  else if (b === 3) { const u = t - EXT; if (DIVE.fail) { const sc = DIVE.tc >= 0 ? u - DEP - DIVE.tc : -1; cineSfx.ambSet(sc < 0 ? 0.55 : 0, 130, sc < 0 ? 0.7 : 0, 1500); } else if (u < 2.4) cineSfx.ambSet(0.35, 130, 0.3 + 0.2 * smooth(0, EXT, t), 1500); else cineSfx.ambSet(0.14 * (1 - smooth(2.6, 7.2, u)), 80, 0, 1500); }   // gió rít mạnh dần khi rơi gần đất
+  else if (b === 3) { const u = t - EXT; if (DIVE.fail) { const sc = DIVE.tc >= 0 ? u - DEP - DIVE.tc : -1; cineSfx.ambSet(sc < 0 ? 0.55 : 0, 130, sc < 0 ? 0.7 : 0, 1500); } else if (u < (DIVE.uo ?? 2.4)) cineSfx.ambSet(0.35, 130, 0.3 + 0.2 * smooth(0, EXT, t), 1500); else cineSfx.ambSet(0.3 * (1 - fade), 110, 0.22 * (1 - fade), 1500); }   // dù mở: gió + sấm rền còn nguyên, tắt dần cùng màn hình tối   // gió rít mạnh dần khi rơi gần đất
   else cineSfx.ambSet(0.04 * smooth(2.5, 4, t), 90, 0.02 * smooth(2.5, 4, t), 3200);
   const ev = EV[b] ?? []; for (let e = 0; e < ev.length; e++) if (!fired.has(e) && t >= ev[e].t) { fired.add(e); if (t - ev[e].t < 0.7) ev[e].f(); }
 }

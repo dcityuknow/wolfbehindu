@@ -1,13 +1,51 @@
 import * as THREE from "three";
 import { scene } from "./scene";
 import { PLAYERS, seatPos } from "../config";
-import { VoxelBatch, Glow, voxMat, hash } from "./voxel";
-import { DOCK, PADS, WATER_Y, CAMP, STATION_XZ, VENT_XZ, HUT_XZ, HAMMOCK_XZ, RUINS_XZ, ROCK_XZ, WRECK_XZ, VOLCANO_XZ, BEACH_XZ, SUPPLY_CRATES_XZ, groundAt, H, slopeAt } from "./island";
+import { VoxelBatch, Glow, voxMat, hash, buildChunked } from "./voxel";
+import { DOCK, PADS, WATER_Y, CAMP, STATION_XZ, VENT_XZ, HUT_XZ, HAMMOCK_XZ, RUINS_XZ, RUINS_EXTRA_XZ, ROCK_XZ, ROCK_EXTRA_XZ, WRECK_XZ, VOLCANO_XZ, BEACH_XZ, SUPPLY_CRATES_XZ, SC, DOCK_E, groundAt, H, slopeAt } from "./island";
 import type { Station, TaskType } from "../types";
 
 /* ───────────── Dữ liệu logic (va chạm / tầm nhìn) ───────────── */
 /** Hộp va chạm [cx, cz, width, depth]. Đảo hoang không có tường: chỉ có vật cản (nhà, đá, bụi, cây, cọc…) + địa hình (island.ts). */
 export const WALLS: [number, number, number, number][] = [];
+/* Lưới băm 8 m cho WALLS: mỗi khung chỉ xét vài vật cản quanh thực thể thay vì ~8 nghìn (cây, nhà, đá…). Tự dựng lại khi WALLS đổi độ dài hoặc có người gọi touchWalls() (cửa mở/đóng). */
+let wallsVer = 0, gridVer = -1, gridLen = -1;
+export const touchWalls = () => { wallsVer++; };
+const WCELL = 8, wGrid = new Map<number, [number, number, number, number][]>(), W_NONE: [number, number, number, number][] = [];
+const wKey = (a: number, b: number) => (a + 512) * 1024 + (b + 512);
+/* Tia ↔ hộp vật cản (wallMeshes): lưới 8 m lọc trước → chỉ thử vài hộp dọc tia thay vì cả ~170 hộp (tầm nhìn bot, camera, đạn, hostile gọi mỗi khung). */
+const wmGrid = new Map<number, THREE.Mesh[]>(); let wmVer = -1, wmLen = -1;
+const _wb = new THREE.Box3();
+export function intersectWalls(rc: THREE.Raycaster): THREE.Intersection[] {
+  if (wmVer !== wallsVer || wmLen !== wallMeshes.length) {
+    wmGrid.clear(); wmVer = wallsVer; wmLen = wallMeshes.length;
+    for (const mesh of wallMeshes) {
+      mesh.updateWorldMatrix(true, false); _wb.setFromObject(mesh);
+      for (let a = Math.floor(_wb.min.x / WCELL); a <= Math.floor(_wb.max.x / WCELL); a++) for (let b = Math.floor(_wb.min.z / WCELL); b <= Math.floor(_wb.max.z / WCELL); b++) {
+        const k = wKey(a, b), l = wmGrid.get(k); if (l) l.push(mesh); else wmGrid.set(k, [mesh]);
+      }
+    }
+  }
+  const o = rc.ray.origin, d = rc.ray.direction, far = Math.min(rc.far, 900), set = new Set<THREE.Mesh>();
+  for (let t = 0; ; t += 3) {
+    const tt = Math.min(t, far), l = wmGrid.get(wKey(Math.floor((o.x + d.x * tt) / WCELL), Math.floor((o.z + d.z * tt) / WCELL)));
+    if (l) for (const mesh of l) set.add(mesh);
+    if (tt >= far) break;
+  }
+  return set.size ? rc.intersectObjects([...set], false) : [];
+}
+export function wallsNear(x: number, z: number): [number, number, number, number][] {
+  if (gridVer !== wallsVer || gridLen !== WALLS.length) {
+    wGrid.clear(); gridVer = wallsVer; gridLen = WALLS.length;
+    for (const w of WALLS) {
+      const [cx, cz, ww, dd] = w;
+      for (let a = Math.floor((cx - ww / 2 - 0.7) / WCELL); a <= Math.floor((cx + ww / 2 + 0.7) / WCELL); a++) for (let b = Math.floor((cz - dd / 2 - 0.7) / WCELL); b <= Math.floor((cz + dd / 2 + 0.7) / WCELL); b++) {
+        const k = wKey(a, b), l = wGrid.get(k); if (l) l.push(w); else wGrid.set(k, [w]);
+      }
+    }
+  }
+  return wGrid.get(wKey(Math.floor(x / WCELL), Math.floor(z / WCELL))) ?? W_NONE;
+}
 export const wallMeshes: THREE.Mesh[] = [];
 /** Thân cây [x, z, bán kính, độ cao ngọn]: cản tầm nhìn (kiểm tra bằng toán 2D, không tốn mesh). Do terrain.ts điền khi rải cây. */
 export const TRUNKS: [number, number, number, number][] = [];
@@ -29,7 +67,7 @@ function solid(x: number, z: number, w: number, d: number, sight = true) {
   m.position.set(x, OY + 1.5, z); scene.add(m); m.updateMatrixWorld(); wallMeshes.push(m);
 }
 
-const VB = new VoxelBatch(), GLB = new Glow();
+const VB = new VoxelBatch(true), GLB = new Glow();
 /** Bọc VoxelBatch / Glow để tự cộng độ cao mặt đất OY. */
 const B = { box: (x: number, y: number, z: number, sx: number, sy: number, sz: number, c: number, j?: number) => VB.box(x, y + OY, z, sx, sy, sz, c, j) };
 const GL = { add: (x: number, y: number, z: number, s: number, c: number, sp = 0, ph = 0, mn = 0.35) => GLB.add(x, y + OY, z, s, c, sp, ph, mn) };
@@ -144,10 +182,12 @@ for (const [x, z] of [[4.6, 4.6], [-4.6, 4.6], [4.6, -4.6], [-4.6, -4.6]]) tiki(
 HUT_XZ.forEach(([x, z]) => hut(x, z));                       // trại phía Tây
 hammock(...HAMMOCK_XZ); crates(HAMMOCK_XZ[0] + 4, HAMMOCK_XZ[1] - 2); barrel(HAMMOCK_XZ[0] + 3, HAMMOCK_XZ[1] + 2.4, 0xe0b030);
 ruins(...RUINS_XZ);                                          // Đông-Bắc: tàn tích
-ROCK_XZ.forEach(([x, z, s]) => rockPile(x, z, s));
+RUINS_EXTRA_XZ.forEach(([x, z]) => ruins(x, z));             // vùng hoang dã mở rộng: thêm 2 tàn tích cổ
+[...ROCK_XZ, ...ROCK_EXTRA_XZ].forEach(([x, z, s]) => rockPile(x, z, s));
 shipwreck(...WRECK_XZ);                                      // vịnh phía Nam: xác tàu
 volcano(...VOLCANO_XZ);                                      // Đông-Nam: núi lửa
-dock(); sailboat(-40, 238); sailboat(250, 40); sailboat(-250, -60);
+dock(); for (const [x, z] of [[-40, 238], [250, 40], [-250, -60]]) sailboat(Math.round(x * SC), Math.round(z * SC));   // thuyền buồm ngoài khơi (xa bờ theo đảo mới)
+sailboat(DOCK_E.x1 + 24, DOCK_E.z + 20);                     // thuyền neo gần bến thánh địa
 crates(SUPPLY_CRATES_XZ[0], SUPPLY_CRATES_XZ[1]); barrel(SUPPLY_CRATES_XZ[0] + 1.4, SUPPLY_CRATES_XZ[1] + 1.4); barrel(SUPPLY_CRATES_XZ[0] + 3, SUPPLY_CRATES_XZ[1] - 0.6, 0x4a8fd2);
 crates(BEACH_XZ[0] - 4, BEACH_XZ[1] + 1); barrel(BEACH_XZ[0] - 2.4, BEACH_XZ[1] + 2.6); umbrella(BEACH_XZ[0] + 3, BEACH_XZ[1] - 2, 0xe0528a); umbrella(BEACH_XZ[0] + 4, BEACH_XZ[1] + 3, 0x4da6ff);
 /** Bụi rậm rải trên những mảng cỏ bằng phẳng (chắn tầm nhìn). */
@@ -187,7 +227,7 @@ for (const [x, z] of VENTS) {
 }
 
 // Đưa vào scene
-scene.add(VB.build(true, true), GLB.build());
+scene.add(buildChunked(VB, 48, true, true), GLB.build());   // chia ô 48 m → frustum culling (kể cả pass đổ bóng)
 
 /** Hoạt ảnh: lửa, đốm sáng, thuyền nhấp nhô, chùm sáng trạm nhiệm vụ. */
 export function updateMap(t: number, dt: number) {

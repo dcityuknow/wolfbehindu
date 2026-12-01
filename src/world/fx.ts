@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { scene } from "./scene";
+import { scene, renderer, camera } from "./scene";
 import { groundAt, surfaceAt } from "./island";
 
 /** Hiệu ứng chiến đấu: vệt đạn, tia lửa/bụi/máu, nổ lựu đạn. Mọi vật thể đều dùng lại (pool) — không sinh rác mỗi phát bắn. */
@@ -21,7 +21,7 @@ const PM: Record<Kind, THREE.MeshBasicMaterial> = {
   dust: new THREE.MeshBasicMaterial({ color: 0xcdb98c }), spark: new THREE.MeshBasicMaterial({ color: 0xffd27a, fog: false }),
   blood: new THREE.MeshBasicMaterial({ color: 0xb81c1c }), water: new THREE.MeshBasicMaterial({ color: 0xaee0ff }), fire: new THREE.MeshBasicMaterial({ color: 0xff9a2a, fog: false }),
 };
-const parts = Array.from({ length: 140 }, () => { const m = new THREE.Mesh(bGeo, PM.dust); m.visible = false; m.frustumCulled = false; scene.add(m); return { m, v: new THREE.Vector3(), t: 0, t0: 1, s: 0.06 }; });
+const parts = Array.from({ length: 360 }, () => { const m = new THREE.Mesh(bGeo, PM.dust); m.visible = false; m.frustumCulled = false; scene.add(m); return { m, v: new THREE.Vector3(), t: 0, t0: 1, s: 0.06 }; });
 let pi = 0;
 export function burst(p: THREE.Vector3, kind: Kind, n: number, speed = 3, size = 0.07, life = 0.5, up = 1.5) {
   for (let k = 0; k < n; k++) {
@@ -34,18 +34,33 @@ export const impact = (p: THREE.Vector3, kind: Kind) => burst(p, kind, kind === 
 
 
 
-/* ── lỗ đạn trên tường / đất / đá (decal, vòng đệm 80 lỗ) ── */
-const hGeo = new THREE.PlaneGeometry(1, 1), hMat = new THREE.MeshBasicMaterial({ color: 0x0c0c0c, transparent: true, opacity: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-const hRimMat = new THREE.MeshBasicMaterial({ color: 0x3a3226, transparent: true, opacity: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
-const holes = Array.from({ length: 80 }, () => {
-  const g = new THREE.Group(), rim = new THREE.Mesh(hGeo, hRimMat), core = new THREE.Mesh(hGeo, hMat); rim.scale.setScalar(2); core.position.z = 0.001; g.add(rim, core);   // vành cháy sém + lỗ đen
-  g.visible = false; scene.add(g); return g;
+/* ── vết đạn trên đất / đá / kim loại (decal, vòng đệm) ──
+ * dirt: lỗ đen nhỏ trên đất · stone: lỗ đen + quầng đá vỡ sáng (nhà thờ, cửa gỗ) · metal: vết xước bạc sáng + quầng cháy (tượng giáp đen — lỗ đen sẽ chìm vào nền tối nên dùng màu sáng). */
+const hGeo = new THREE.PlaneGeometry(1, 1);
+type HoleKind = "dirt" | "stone" | "metal" | "wood";
+const mk = (c: number, o: number, off: number) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, polygonOffset: true, polygonOffsetFactor: off, polygonOffsetUnits: off });
+// MỌI loại vết đạn cùng kích thước nhỏ như vết trên đất (0,07–0,10 m, vành ×2); chỉ khác màu theo vật liệu.
+const SZ: [number, number] = [0.07, 0.03];
+const HM: Record<HoleKind, { rim: THREE.Material; mid: THREE.Material; core: THREE.Material; n: number; size: [number, number]; rimK: number }> = {
+  dirt: { rim: mk(0x3a3226, 0.6, -1), mid: mk(0x3a3226, 0.6, -1), core: mk(0x0c0c0c, 0.9, -2), n: 80, size: SZ, rimK: 2 },
+  stone: { rim: mk(0xb9b09a, 0.6, -1), mid: mk(0x4a4338, 0.7, -2), core: mk(0x070707, 0.95, -3), n: 120, size: SZ, rimK: 2 },
+  metal: { rim: mk(0x2b2b2b, 0.5, -1), mid: mk(0xc9ced4, 0.9, -2), core: mk(0x101114, 0.95, -3), n: 120, size: SZ, rimK: 2 },
+  wood: { rim: mk(0xa8794a, 0.7, -1), mid: mk(0x3a2614, 0.8, -2), core: mk(0x120b05, 0.95, -3), n: 100, size: SZ, rimK: 2 },
+};
+const holePool = (k: HoleKind) => Array.from({ length: HM[k].n }, () => {
+  const m = HM[k], g = new THREE.Group(), rim = new THREE.Mesh(hGeo, m.rim), mid = new THREE.Mesh(hGeo, m.mid), core = new THREE.Mesh(hGeo, m.core);
+  rim.scale.setScalar(m.rimK); mid.scale.setScalar(m.rimK * 0.55); mid.position.z = 0.0008; core.position.z = 0.0016;   // vành · quầng · lỗ
+  g.add(rim, mid, core); g.visible = false; scene.add(g); return g;
 });
-let hoi = 0;
-/** Lỗ đạn tại p, mặt phẳng vuông góc với pháp tuyến n. */
-export function hole(p: THREE.Vector3, n: THREE.Vector3) {
-  const g = holes[hoi++ % holes.length], s = 0.07 + Math.random() * 0.03;
-  g.position.copy(p).addScaledVector(n, 0.015); g.lookAt(_hp.copy(p).add(n)); g.rotateZ(Math.random() * 6.28); g.scale.setScalar(s); g.visible = true;
+const pools: Record<HoleKind, THREE.Group[]> = { dirt: holePool("dirt"), stone: holePool("stone"), metal: holePool("metal"), wood: holePool("wood") }, hoi: Record<HoleKind, number> = { dirt: 0, stone: 0, metal: 0, wood: 0 };
+/** Vết đạn tại p, mặt phẳng vuông góc với pháp tuyến n. kind chọn kiểu vết theo vật liệu. */
+let holeSerial = 0;
+export function hole(p: THREE.Vector3, n: THREE.Vector3, kind: HoleKind = "dirt"): THREE.Group {
+  const pool = pools[kind], g = pool[hoi[kind]++ % pool.length], s = HM[kind].size[0] + Math.random() * HM[kind].size[1];
+  if (g.parent !== scene) scene.add(g);                                                  // nhóm có thể đang dính vào cây đã đổ → trả về thế giới
+  g.userData.s = ++holeSerial;
+  g.position.copy(p).addScaledVector(n, 0.02); g.lookAt(_hp.copy(p).add(n)); g.rotateZ(Math.random() * 6.28); g.scale.setScalar(s); g.visible = true;
+  return g;
 }
 const _hp = new THREE.Vector3();
 
@@ -116,18 +131,46 @@ export function flyPin(p: THREE.Vector3, v: THREE.Vector3) {
   addDeb(g, p, v, 2.5);
 }
 
-/* ── nổ lựu đạn: quả cầu lửa + vòng sóng xung kích + ánh sáng (1 PointLight cố định, không thêm/bớt đèn lúc chơi) ── */
+/* ── NỔ LỰU ĐẠN (v2): chớp trắng + quả cầu lửa + hào quang đỏ (đều gấp 3 cỡ cũ) + sóng xung kích + khói + mảnh vụn + vết cháy dưới đất ──
+ * Dùng POOL dựng sẵn (4 bộ) — không new Mesh/Material lúc nổ → không giật khung hình, shader được biên dịch trước ở 2 khung đầu tiên. 1 PointLight cố định. */
 const exLight = new THREE.PointLight(0xffa24a, 0, 24, 2); scene.add(exLight);
-const sGeo = new THREE.SphereGeometry(1, 12, 8), rGeo = new THREE.RingGeometry(0.85, 1, 28);
-interface Ex { core: THREE.Mesh; ring: THREE.Mesh; t: number; r: number }
-const exs: Ex[] = [];
-export function explosion(p: THREE.Vector3, radius: number) {
-  const core = new THREE.Mesh(sGeo, new THREE.MeshBasicMaterial({ color: 0xffa030, transparent: true, opacity: 0.9, fog: false, depthWrite: false }));
-  const ring = new THREE.Mesh(rGeo, new THREE.MeshBasicMaterial({ color: 0xffe2a0, transparent: true, opacity: 0.8, side: THREE.DoubleSide, fog: false, depthWrite: false }));
-  ring.rotation.x = -Math.PI / 2; core.position.copy(p); ring.position.set(p.x, Math.max(groundAt(p.x, p.z), p.y - 1.4) + 0.08, p.z); scene.add(core, ring);
-  exs.push({ core, ring, t: 0, r: radius });
-  burst(p, "fire", 16, 7, 0.16, 0.7, 2.5); burst(p, "dust", 14, 6, 0.22, 0.9, 1.5); exLight.position.copy(p).setY(1.5);
+const sGeo = new THREE.SphereGeometry(1, 14, 10), rGeo = new THREE.RingGeometry(0.85, 1, 36);
+const mkEx = (c: number, o: number, add = false, fog = false) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, fog, depthWrite: false, side: THREE.DoubleSide, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending });
+interface Ex { core: THREE.Mesh; flash: THREE.Mesh; aura: THREE.Mesh; ring: THREE.Mesh; smoke: THREE.Mesh[]; sv: THREE.Vector3[]; ss: number[]; t: number; r: number; on: boolean }
+const SMOKE_N = 9, EX_T = 0.95, SMOKE_T = 2.0;
+const exPool: Ex[] = Array.from({ length: 4 }, () => {
+  const mk = (m: THREE.Material, g: THREE.BufferGeometry = sGeo) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.visible = true; o.scale.setScalar(0.001); scene.add(o); return o; };
+  const smokeM = mkEx(0x4a443c, 0.55, false, true);
+  const e: Ex = { core: mk(mkEx(0xffa030, 0.9)), flash: mk(mkEx(0xfff4c8, 1, true)), aura: mk(mkEx(0xff5a1a, 0.4, true)), ring: mk(mkEx(0xffe2a0, 0.8), rGeo), smoke: [], sv: [], ss: [], t: 0, r: 6, on: false };
+  e.ring.rotation.x = -Math.PI / 2;
+  for (let i = 0; i < SMOKE_N; i++) { e.smoke.push(mk(smokeM)); e.sv.push(new THREE.Vector3()); e.ss.push(1); }
+  return e;
+});
+let exWarm = 2;                                                                                  // 2 khung đầu cho các vật liệu nổ được render một lần (biên dịch shader) rồi ẩn đi
+const exHide = (e: Ex) => { e.core.visible = e.flash.visible = e.aura.visible = e.ring.visible = false; for (const s of e.smoke) s.visible = false; };
+/* vết cháy sẫm trên đất, giữ lại (xoay vòng 12 vết) */
+const scMat = [mkEx(0x0d0a07, 0.75), mkEx(0x2a2117, 0.45)], scGeo = new THREE.CircleGeometry(1, 28);
+const scorches = Array.from({ length: 12 }, () => { const g = new THREE.Group(), a = new THREE.Mesh(scGeo, scMat[1]), b = new THREE.Mesh(scGeo, scMat[0]); for (const m of [a, b]) { m.rotation.x = -Math.PI / 2; m.material = m.material; } a.renderOrder = 1; b.renderOrder = 2; b.position.y = 0.004; g.add(a, b); g.visible = false; scene.add(g); return { g, a, b }; });
+let sci = 0;
+function scorch(p: THREE.Vector3, r: number) {
+  const gy = groundAt(p.x, p.z); if (p.y - gy > 3.2 || surfaceAt(p.x, p.z) > gy + 0.01) return;      // chỉ khi nổ sát mặt đất liền
+  const o = scorches[sci++ % scorches.length], k = 0.8 + Math.random() * 0.3;
+  o.g.position.set(p.x, gy + 0.05, p.z); o.g.rotation.y = Math.random() * 6.28; o.a.scale.set(r * 0.85 * k, r * 0.7 * k, 1); o.b.scale.set(r * 0.45 * k, r * 0.38 * k, 1); o.g.visible = true;
 }
+export function explosion(p: THREE.Vector3, radius: number, scorchIt = true) {
+  const e = exPool.find((x) => !x.on) ?? exPool.reduce((a, b) => (a.t > b.t ? a : b));
+  e.on = true; e.t = 0; e.r = radius;
+  const gy = Math.max(groundAt(p.x, p.z), p.y - 1.4) + 0.08;
+  for (const m of [e.core, e.flash, e.aura]) { m.position.copy(p); m.visible = true; }
+  e.ring.position.set(p.x, gy, p.z); e.ring.visible = true;
+  e.smoke.forEach((s, i) => { s.position.set(p.x + (Math.random() - 0.5) * radius * 0.5, p.y + 0.3 + Math.random() * 0.8, p.z + (Math.random() - 0.5) * radius * 0.5); s.visible = true; e.sv[i].set((Math.random() - 0.5) * 3.5, 2.2 + Math.random() * 3.2, (Math.random() - 0.5) * 3.5); e.ss[i] = 0.7 + Math.random() * 0.8; });
+  burst(p, "fire", 70, 13, 0.26, 1.0, 4); burst(p, "dust", 60, 10, 0.34, 1.5, 2.4); burst(p, "spark", 36, 18, 0.09, 0.8, 4.5);
+  burst(p, "dust", 26, 7, 0.55, 1.8, 6.5);                                                    // cục đất / mảnh lớn bắn lên cao
+  exLight.position.copy(p).setY(p.y + 1.5); if (scorchIt) scorch(p, radius);   // có hố nổ thì không vẽ vệt cháy phẳng (sẽ lơ lửng trên hố)
+}
+
+/** Ẩn các vệt cháy phẳng nằm trong bán kính r (khi hố nổ mới khoét xuống ngay chỗ đó). */
+export function hideScorchNear(x: number, z: number, r: number) { for (const o of scorches) if (o.g.visible && Math.hypot(o.g.position.x - x, o.g.position.z - z) < r) o.g.visible = false; }
 
 export function updateFx(dt: number) {
   updateBlood(dt);
@@ -156,14 +199,26 @@ export function updateFx(dt: number) {
     if (o.m.position.y < gy) { o.m.position.y = gy; o.v.set(o.v.x * 0.3, Math.abs(o.v.y) > 2 ? -o.v.y * 0.25 : 0, o.v.z * 0.3); o.sp.multiplyScalar(0.4); }
     o.m.rotation.x += o.sp.x * dt; o.m.rotation.y += o.sp.y * dt; o.m.rotation.z += o.sp.z * dt;
   }
-  let light = 0;
-  for (let i = exs.length - 1; i >= 0; i--) {
-    const e = exs[i]; e.t += dt; const k = e.t / 0.55;
-    if (k >= 1) { scene.remove(e.core, e.ring); (e.core.material as THREE.Material).dispose(); (e.ring.material as THREE.Material).dispose(); exs.splice(i, 1); continue; }
-    e.core.scale.setScalar(0.4 + k * e.r * 0.45); (e.core.material as THREE.MeshBasicMaterial).opacity = (1 - k) * 0.9;
-    e.ring.scale.setScalar(0.5 + k * e.r); (e.ring.material as THREE.MeshBasicMaterial).opacity = (1 - k) * 0.8;
-    light = Math.max(light, (1 - k) * 70);
+  if (exWarm > 0 && --exWarm === 0) for (const e of exPool) exHide(e);
+  let light = 0, boost = 0;
+  for (const e of exPool) {
+    if (!e.on) continue;
+    e.t += dt; const k = e.t / EX_T, r = e.r;
+    if (k < 1) {
+      const kk = Math.min(1, k * 5);
+      e.flash.scale.setScalar(0.5 + kk * r * 0.9); (e.flash.material as THREE.MeshBasicMaterial).opacity = 1 - kk;                     // chớp trắng chói ~0,19 s
+      e.core.scale.setScalar(0.6 + Math.pow(k, 0.6) * r * 1.35); (e.core.material as THREE.MeshBasicMaterial).opacity = 0.9 * Math.pow(1 - k, 1.3);   // quả cầu lửa (cũ r·0,45 → ×3)
+      e.aura.scale.setScalar(1 + Math.pow(k, 0.5) * r * 1.9); (e.aura.material as THREE.MeshBasicMaterial).opacity = 0.38 * (1 - k);              // hào quang đỏ rộng
+      e.ring.scale.setScalar(0.5 + k * r * 3); (e.ring.material as THREE.MeshBasicMaterial).opacity = (1 - k) * 0.85;                          // sóng xung kích (×3)
+      light = Math.max(light, (1 - k) * 240); boost = Math.max(boost, 1 - k);
+    } else { e.core.visible = e.flash.visible = e.aura.visible = e.ring.visible = false; }
+    const ks = e.t / SMOKE_T;
+    if (ks < 1) {
+      e.smoke.forEach((s, i) => { s.position.addScaledVector(e.sv[i], dt); e.sv[i].multiplyScalar(1 - dt * 0.9); s.scale.setScalar(e.ss[i] * (0.8 + ks * 4.2)); });
+      (e.smoke[0].material as THREE.MeshBasicMaterial).opacity = 0.55 * (1 - ks * ks);
+    } else { exHide(e); e.on = false; }
   }
+  exLight.distance = boost > 0.02 ? 64 : 24;
   if (lightKick > 0) { light = Math.max(light, lightKick); lightKick = Math.max(0, lightKick - dt * 120); if (lightKick === 0) exLight.color.setHex(0xffa24a); }
   exLight.intensity = light;
 }
@@ -204,3 +259,14 @@ export function clearBlood() { for (const b of bloods) scene.remove(b.m); bloods
 export function updateBlood(dt: number) {
   for (const b of bloods) { if (!b.s || b.t >= 1) continue; b.t = Math.min(1, b.t + dt / 2.5); const k = 0.15 + 0.85 * (1 - Math.pow(1 - b.t, 3)); b.m.scale.set(b.sx * k, 1, b.sz * k); }
 }
+
+
+/** Biên dịch trước shader của mọi vật liệu hiệu ứng (vết đạn, hạt, máu, vết cháy…) lúc nạp game — lần đầu bắn trúng / nổ / chảy máu không còn bị khựng vài chục ms. */
+export function warmFx() {
+  const mats: THREE.Material[] = [tMat, ...Object.values(PM), ...scMat, ...bloodMats];
+  for (const k of Object.keys(HM) as HoleKind[]) mats.push(HM[k].rim, HM[k].mid, HM[k].core);
+  const tmp = mats.map((m) => { const o = new THREE.Mesh(k0, m); o.frustumCulled = false; scene.add(o); return o; });
+  try { renderer.compile(scene, camera); } catch { /* môi trường không hỗ trợ: bỏ qua */ }
+  for (const o of tmp) scene.remove(o);
+}
+const k0 = new THREE.PlaneGeometry(0.001, 0.001);

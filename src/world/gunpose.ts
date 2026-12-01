@@ -37,6 +37,31 @@ export function reach(arm: THREE.Object3D, sh: THREE.Vector3, target: THREE.Vect
 const relax = (arm: THREE.Object3D, x: number, z: number) => { arm.quaternion.setFromEuler(_e.set(x, 0, z)); arm.scale.y = 1; if (arm.userData.elbow) arm.userData.elbow.rotation.set(ELBOW_REST - Math.max(0, -x) * 0.5, 0, 0); };
 /** Nắm các ngón tay (c = độ nắm 0..1.6). */
 export function curlArm(arm: THREE.Object3D, c: number, th: number) { const u = arm.userData; if (!u.fingers) return; const w = u.inw as number; (u.fingers as THREE.Group[]).forEach((f, k) => { f.rotation.z = w * c * (1 + 0.05 * k) * 0.9; (f.userData.tip as THREE.Object3D).rotation.z = w * c * 0.9; }); (u.thumb as THREE.Object3D).rotation.z = w * th * 0.8; }
+/* ───── XOAY CỔ TAY KHI CẦM SÚNG ─────
+ * Bàn tay dựng sẵn: 4 ngón xếp chồng nhau theo trục z của bàn tay (ngón trỏ ở +z cạnh ngón cái, ngón út ở -z), mặt ngón nằm ở phía x = inw.
+ * reach() chỉ xoay cả cánh tay theo cung ngắn nhất (không xoay quanh trục cẳng tay) nên trục xếp ngón của bàn tay đứng thẳng như đang nắm cột cờ,
+ * trong khi súng nằm ngang → các ngón chạy DỌC theo cánh tay như nắm đấm đấm tới, trông như lộn ngược.
+ * gripHand xoay riêng bàn tay (khớp cổ tay) để trục xếp ngón (z) song song trục vật đang nắm — ngón thành các dải ngang chồng lên nhau, vòng qua báng / ốp tay như ảnh mẫu —
+ * ngón cái hướng theo +axis, mặt ngón hướng vào thân súng (face). axis & face ở toạ độ THÂN. */
+const _gq = new THREE.Quaternion(), _gm = new THREE.Matrix4(), _gx = V(), _gy = V(), _gz = V(), _gf = V();
+let gripErr = false;
+export function gripHand(arm: THREE.Object3D, axis: THREE.Vector3, face: THREE.Vector3, target: number, dt: number) {
+  try { gripHand0(arm, axis, face, target, dt); } catch (err) { if (!gripErr) { gripErr = true; console.error("[gripHand]", err); } }   // lỗi ở đây không được làm chết cả game
+}
+function gripHand0(arm: THREE.Object3D, axis: THREE.Vector3, face: THREE.Vector3, target: number, dt: number) {
+  const hand = arm.userData.hand as THREE.Object3D | undefined, el = arm.userData.elbow as THREE.Object3D | undefined; if (!hand || !el) return;
+  const k = (arm.userData.gk = (arm.userData.gk ?? 0) + (target - (arm.userData.gk ?? 0)) * Math.min(1, dt * 12)) as number;
+  if (k < 0.002) { hand.quaternion.identity(); return; }
+  _gq.copy(arm.quaternion).multiply(el.quaternion).invert();            // toạ độ thân → toạ độ khuỷu (nơi bàn tay gắn vào)
+  _gz.copy(axis).applyQuaternion(_gq).normalize();                       // trục xếp ngón (thumb side)
+  _gf.copy(face).applyQuaternion(_gq); _gf.addScaledVector(_gz, -_gf.dot(_gz));
+  if (_gf.lengthSq() < 1e-6) { hand.quaternion.identity(); return; }
+  _gf.normalize(); _gx.copy(_gf).multiplyScalar(arm.userData.inw as number);   // trục x của bàn tay: mặt ngón nằm ở x = inw
+  _gy.crossVectors(_gz, _gx);                                             // y = z × x → hệ trục thuận
+  _gm.makeBasis(_gx, _gy, _gz);
+  hand.quaternion.identity().slerp(_gq.setFromRotationMatrix(_gm), k);
+}
+const GR_AXIS_R = V(0, 1, 0), GR_FACE_R = V(-1, 0, 0), GR_AXIS_L = V(0, 0, 1), GR_FACE_L = V(0, 1, 0), _ga = V(), _gfc = V(), _gqh = new THREE.Quaternion();   // toạ độ SÚNG: tay phải ôm báng dọc (ngón vòng sang trái thân súng) · tay trái ôm ốp tay dọc nòng, ngón vòng lên trên
 export function resetArms(armL: THREE.Object3D, armR: THREE.Object3D) { for (const a of [armL, armR]) { a.scale.y = 1; if (a.userData.elbow) a.userData.elbow.rotation.set(ELBOW_REST, 0, 0); curlArm(a, 0.9, 0.5); } }
 
 /* ───── mốc bàn tay khi cầm lựu đạn ───── */
@@ -95,7 +120,7 @@ export function poseFull(e: Entity, rig: GunRig, armL: THREE.Object3D, armR: THR
   const showHooks = (n: number) => rig.hooks.forEach((h, i) => (h.visible = i < n));
   // hai tay bận (lăn / bơi): súng đeo ra sau lưng, lựu đạn móc hông
   if (busy) {
-    showSlung(null); showHooks(W.grenades); nade.visible = false; st.handPrev = null; st.busy = true; st.lean = 0; st.leanS = 0; resetArms(armL, armR); return 0;
+    showSlung(null); showHooks(W.grenades); nade.visible = false; st.handPrev = null; st.busy = true; st.lean = 0; st.leanS = 0; resetArms(armL, armR); gripHand(armL, AX, AX, 0, 1); gripHand(armR, AX, AX, 0, 1); return 0;
   }
   if (st.busy) { st.busy = false; st.swPrev = slot; if (!gr) { st.swOld = null; st.swNew = id; st.swT = 0; st.swOn = true; st.swS1 = 0; st.swLen = SWAP.reach + SWAP.draw; } }   // lăn / bơi xong: rút lại súng từ sau lưng
   // ---- theo dõi đổi súng ----
@@ -141,7 +166,7 @@ export function poseFull(e: Entity, rig: GunRig, armL: THREE.Object3D, armR: THR
     const k = Math.min(1, dt * 22); st.rp.lerp(Rf, k); if (useL) st.lp.lerp(Lf, k);
     nade.visible = inHand; nade.position.copy(st.rp); nade.rotation.set(0, 0, 0); (nade.userData.pin as THREE.Object3D).visible = !W.gPin;
     showSlung(null); showHooks(W.grenades - (inHand ? 1 : 0)); st.handPrev = null;
-    reach(armR, SH.r, st.rp); curlArm(armR, 1.2, 0.9);
+    reach(armR, SH.r, st.rp); curlArm(armR, 1.2, 0.9); gripHand(armR, AX, AX, 0, dt); gripHand(armL, AX, AX, 0, dt);
     if (useL) { reach(armL, SH.l, st.lp); curlArm(armL, 1.0, 0.8); } else { relax(armL, swing * 0.8, 0.05); curlArm(armL, 0.9, 0.5); }
   } else {
     /* ───── SÚNG: sẵn sàng bắn / nạp đạn / đổi súng ───── */
@@ -180,6 +205,11 @@ export function poseFull(e: Entity, rig: GunRig, armL: THREE.Object3D, armR: THR
     }
     st.handPrev = handType;
     held.updateMatrix(); reach(armR, SH.r, handType && !(st.swOn && st.swPh === 1) ? _hr.copy(GRIPV[handType]).applyMatrix4(held.matrix) : held.position); reach(armL, SH.l, L); curlArm(armR, 1.5, 0.9); curlArm(armL, 1.4, 0.9);   // tay phải ôm báng, tay trái đỡ ốp tay
+    {   // cổ tay: ngón vòng NGANG qua báng / ốp tay (chỉ khi đang giữ súng sẵn sàng; nạp đạn / đổi súng thì nhả ra để tay làm việc khác)
+      const gk = st.swOn || rel >= 0 ? 0 : 1; _gqh.copy(held.quaternion);
+      gripHand(armR, _ga.copy(GR_AXIS_R).applyQuaternion(_gqh), _gfc.copy(GR_FACE_R).applyQuaternion(_gqh), gk, dt);
+      gripHand(armL, _ga.copy(GR_AXIS_L).applyQuaternion(_gqh), _gfc.copy(GR_FACE_L).applyQuaternion(_gqh), gk, dt);
+    }
   }
   // làm mượt độ nghiêng thân
   st.leanS += (lean - st.leanS) * Math.min(1, dt * (nadeHand ? 16 : 10));

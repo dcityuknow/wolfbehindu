@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { wallMeshes, TRUNKS } from "./map";
+import { wallMeshes, TRUNKS, intersectWalls } from "./map";
 import { me } from "./characters";
 import { losBlocked } from "./island";
 
@@ -30,5 +30,5 @@ export function canSee(o: { x: number; z: number }) {
   if (losBlocked(m.x, ey, m.z, o.x, ty, o.z)) return false;   // đồi/núi chắn tầm nhìn
   if (trunkBlocks(m.x, ey, m.z, o.x, ty, o.z)) return false;   // thân cây chắn tầm nhìn
   _o.set(m.x, m.y + 1, m.z); _d.set(dx, 0, dz).normalize(); ray.set(_o, _d); ray.far = L;
-  return ray.intersectObjects(wallMeshes).length === 0;
+  return intersectWalls(ray).length === 0;
 }

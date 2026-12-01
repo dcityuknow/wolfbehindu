@@ -30,7 +30,7 @@ function overlay() {
 function airBar() {
   if (bar) return bar;
   bar = document.createElement("div");
-  bar.style.cssText = "position:fixed;left:50%;bottom:132px;transform:translateX(-50%);width:210px;height:16px;border-radius:9px;background:rgba(0,20,40,.55);border:1px solid rgba(160,220,255,.6);padding:2px;z-index:6;pointer-events:none;display:none;box-sizing:border-box";
+  bar.style.cssText = "position:fixed;left:50%;bottom:calc(132px * var(--hud,1.4));transform:translateX(-50%);width:calc(210px * var(--hud,1.4));height:calc(16px * var(--hud,1.4));border-radius:9px;background:rgba(0,20,40,.55);border:1px solid rgba(160,220,255,.6);padding:2px;z-index:6;pointer-events:none;display:none;box-sizing:border-box";
   bar.innerHTML = '<div style="position:absolute;left:-26px;top:-5px;font-size:18px">🫧</div>';
   fill = document.createElement("div"); fill.style.cssText = "height:100%;width:100%;border-radius:6px;background:linear-gradient(#bfeaff,#43b4ff)"; bar.appendChild(fill);
   document.body.appendChild(bar);

@@ -1,21 +1,22 @@
 import { collide } from "../world/characters";
 import { groundAt, STEP } from "../world/island";
-import { findPath } from "../world/nav";
+import { requestPath, takePath, cancelPath } from "../world/nav";
 import type { Entity } from "../types";
 
 /** Bot đi tới (gx, gz) theo đường A* (leo dốc ≤ 1 khối, tránh vách / biển / vật cản). Trả về khoảng cách còn lại tới đích. */
-interface Walk { path: [number, number][]; i: number; gx: number; gz: number; age: number; stuck: number; lx: number; lz: number }
+interface Walk { path: [number, number][]; i: number; gx: number; gz: number; age: number; stuck: number; lx: number; lz: number; wait: boolean; idle: number }
 const st = new Map<number, Walk>();
-export const resetWalk = (i?: number) => { if (i === undefined) st.clear(); else st.delete(i); };
+export const resetWalk = (i?: number) => { if (i === undefined) { for (const k of st.keys()) cancelPath(k); st.clear(); } else { cancelPath(i); st.delete(i); } };
 
 export function walkTo(e: Entity, gx: number, gz: number, dt: number, speed: number, replan = 6): number {
   const dist = Math.hypot(gx - e.x, gz - e.z); if (dist < 0.05 || (e.freeze ?? 0) > 0) return dist;   // đang khựng vì trúng đạn: đứng yên
   let s = st.get(e.i);
-  s ??= { path: [], i: 0, gx: 1e9, gz: 1e9, age: 99, stuck: 0, lx: e.x, lz: e.z };
-  s.age += dt;
-  if (Math.hypot(s.gx - gx, s.gz - gz) > 2.5 || s.age > replan || s.stuck > 0.7 || !s.path.length) {
-    s.path = findPath(e.x, e.z, gx, gz); s.i = 0; s.gx = gx; s.gz = gz; s.age = 0; s.stuck = 0;
-    if (s.path.length && dist < 1.5) s.path = [[gx, gz]];
+  s ??= { path: [], i: 0, gx: 1e9, gz: 1e9, age: 99, stuck: 0, lx: e.x, lz: e.z, wait: false, idle: 99 };
+  s.age += dt; s.idle += dt;
+  const got = takePath(e.i);                                                       // đường A* chạy chia lát ở nền (nav.ts) — nhận khi xong
+  if (got) { s.wait = false; s.path = got; s.i = 0; s.idle = 0; if (s.path.length && dist < 1.5) s.path = [[gx, gz]]; }
+  if (!s.wait && (Math.hypot(s.gx - gx, s.gz - gz) > 2.5 || s.age > replan || s.stuck > 0.7 || (!s.path.length && s.idle > 0.6))) {
+    requestPath(e.i, e.x, e.z, gx, gz); s.wait = true; s.gx = gx; s.gz = gz; s.age = 0; s.stuck = 0;   // đang chờ thì cứ đi theo đường cũ / thẳng tới đích
   }
   st.set(e.i, s);
   while (s.i < s.path.length - 1 && Math.hypot(s.path[s.i][0] - e.x, s.path[s.i][1] - e.z) < 0.7) s.i++;

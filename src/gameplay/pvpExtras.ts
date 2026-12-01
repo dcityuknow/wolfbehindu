@@ -48,8 +48,8 @@ const others = (v: View, slot: number, withSkip = false) =>
 export function chatCard(v: View, slot: number): string {
   if (!hasModule("chat") || slot < 0 || v.phase > 3) return "";
   const log = XS.chat.map((m) => `<div><b>Player ${m.slot + 1}${m.from === me() ? " (you)" : ""}:</b> ${esc(m.text)}</div>`).join("") || `<div class="dim">Nobody has spoken yet.</div>`;
-  return `<div class="card"><h3>💬 Table talk</h3><div class="chatlog">${log}</div>
-    <input id="pvChat" type="text" maxlength="160" placeholder="Say something to the table…"><button data-act="say">Send</button>
+  return `<div class="card"><div class="pv-ch"><span class="pv-ico" style="--t:#6ab0ff"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M8 12h48a4 4 0 014 4v26a4 4 0 01-4 4H30l-12 10V46H8a4 4 0 01-4-4V16a4 4 0 014-4z" fill="#6ab0ff"/><circle cx="20" cy="29" r="3.5" fill="#fff"/><circle cx="32" cy="29" r="3.5" fill="#fff"/><circle cx="44" cy="29" r="3.5" fill="#fff"/></svg></span><div class="pv-ct"><h3>Table talk</h3></div></div><div class="chatlog">${log}</div>
+    <div class="pv-say"><input id="pvChat" type="text" maxlength="160" placeholder="Say something to the table…"><button data-act="say">Send</button></div>
     <p class="dim">Public events, members only. Never put a secret here: roles, votes and wills stay encrypted.</p></div>`;
 }
 
@@ -89,9 +89,9 @@ export function bribeCard(v: View, slot: number): string {
   let form = "";
   if (meetingOpen && !dead) {
     form = `<p class="dim">Lock some of your own cUSDT as an <b>encrypted</b> bribe. The target is paid only if their secret ballot matches your wish — checked inside FHE, never revealed. You get the rest back.</p>
-      <label class="dim">Who do you bribe?</label><select id="pvBribeTarget">${others(v, slot)}</select>
-      <label class="dim">Whom should they vote for?</label><select id="pvBribeWanted">${v.wallets.map((_, i) => `<option value="${i}">Player ${i + 1}</option>`).join("")}<option value="255">Skip (nobody)</option></select>
-      <label class="dim">Amount (cUSDT)</label><input id="pvBribeAmt" type="number" min="0.000001" step="any" value="0.1">
+      <div class="pv-form3"><div><label class="dim">Who do you bribe?</label><select id="pvBribeTarget">${others(v, slot)}</select></div>
+      <div><label class="dim">Whom should they vote for?</label><select id="pvBribeWanted">${v.wallets.map((_, i) => `<option value="${i}">Player ${i + 1}</option>`).join("")}<option value="255">Skip (nobody)</option></select></div>
+      <div><label class="dim">Amount (cUSDT)</label><input id="pvBribeAmt" type="number" min="0.000001" step="any" value="0.1"></div></div>
       <button class="big r" data-act="bribe">💸 Offer the bribe</button>`;
   }
   const over = (o: X.BribeOffer) => !(v.phase === 2 && v.round === o.round);
@@ -105,7 +105,7 @@ export function bribeCard(v: View, slot: number): string {
     return "";
   }).join("");
   if (!form && !rows) return "";
-  return `<div class="card"><h3>💸 Bribe fund</h3>${form}${rows}</div>`;
+  return `<div class="card"><div class="pv-ch"><span class="pv-ico" style="--t:#ff6b6b"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="24" fill="#ffd24d" stroke="#c98f1c" stroke-width="4"/><path d="M32 18v28M26 24h9a4 4 0 010 8h-8a4 4 0 000 8h10" stroke="#9a6200" stroke-width="4" fill="none" stroke-linecap="round"/></svg></span><div class="pv-ct"><h3>Bribe fund</h3><p>Encrypted, and checked inside FHE</p></div></div>${form}${rows}</div>`;
 }
 
 export function potCard(v: View): string {

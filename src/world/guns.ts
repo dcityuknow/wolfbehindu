@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { PX, VB } from "./soldier";
 import type { GunId } from "../config";
+import { buildRifleSmooth, buildPistolSmooth, buildSniperSmooth } from "./gunsmooth";
 
 /**
  * Mô hình súng voxel (hộp) — 3 súng: súng ngắn · súng dài (AK) · súng ngắm, và lựu đạn MK2.
@@ -22,58 +23,10 @@ const bx = (g: THREE.Object3D, w: number, h: number, d: number, x: number, y: nu
   const k = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); k.position.set(x, y, z); k.rotation.set(rx, ry, 0); k.castShadow = true; g.add(k); return k;
 };
 
-/* ── súng voxel mịn (ô 2 cm) màu kiểu game tham khảo: thân tím-xám caro, vân xanh dương, chi tiết vàng / cam ── */
-const VMAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0.1 }), CELL = 0.02;
-const pal = (...c: number[]) => (i: number, j: number, k: number) => c[(i + j + k) % c.length];
-const DKP = pal(0x3a3850, 0x55536e, 0x2b2a3a), BLP = pal(0x4d9dff, 0x7fbfff, 0x3a7fe0), YLP = pal(0xf2b84b, 0xffd76a, 0xe0a030), ORP = pal(0xff9a3c, 0xffb56b, 0xe0801f), SILP = pal(0xf4f7fb, 0xe9eef5, 0xdde3ec);
-const DK2 = 0x2b2a3a, OR = 0xff9a3c, GOLD = 0xffd23f, STEEL = 0xc9c9d6, BLK = 0x05060a;
-/** Một khối voxel đặt riêng (để xoay được): tâm (x,y,z), xoay rx quanh trục x. */
-function part(parent: THREE.Object3D, w: number, h: number, d: number, col: number | ((i: number, j: number, k: number) => number), x: number, y: number, z: number, rx = 0) {
-  const v = new VB(); v.box(0, 0, 0, w, h, d, col as any, CELL); const m = v.mesh(VMAT); m.position.set(x, y, z); m.rotation.x = rx; parent.add(m); return m;
-}
-
+/** Cả 3 súng đều là mô hình MỊN kiểu Roblox (gunsmooth.ts), cùng quy ước toạ độ / userData với súng voxel cũ nên mọi tư thế tay, nạp đạn, camera không phải sửa. */
 export function buildGun(id: GunId): THREE.Group {
-  const g = new THREE.Group(), mag = new THREE.Group(), slide = new THREE.Group(), st = new VB(), sv = new VB(), mv = new VB();
-  const S = (cx: number, cy: number, cz: number, w: number, h: number, d: number, c: any) => st.box(cx, cy, cz, w, h, d, c, CELL);
-  const L = (cx: number, cy: number, cz: number, w: number, h: number, d: number, c: any) => sv.box(cx, cy, cz, w, h, d, c, CELL);
-  const Mg = (cx: number, cy: number, cz: number, w: number, h: number, d: number, c: any) => mv.box(cx, cy, cz, w, h, d, c, CELL);
-  let mz = 0.3, my = 0.04, fz = 0.15, fy = -0.02, travel = 0.05; const home = new THREE.Vector3();
-  switch (id) {
-    case "pistol":   // kiểu Desert Eagle: thanh trượt trắng bạc, viền cam, khung xanh xám, băng đạn xanh dương
-      L(0, 0.05, 0.12, 0.05, 0.07, 0.3, SILP); L(0, 0.088, 0.14, 0.03, 0.012, 0.22, ORP); L(0, 0.05, 0.285, 0.054, 0.04, 0.02, OR); L(0, 0.092, 0.27, 0.012, 0.02, 0.016, DK2);
-      S(0, 0.0, 0.1, 0.06, 0.04, 0.28, pal(0x5a6b85, 0x4b5b75)); S(0, -0.03, 0.08, 0.016, 0.012, 0.09, DK2); S(0, 0.0, 0.245, 0.062, 0.04, 0.03, OR);
-      part(g, 0.052, 0.13, 0.07, pal(OR, 0x3a4358), 0, -0.065, -0.01, 0.18);       // báng cầm nghiêng, chia ô cam / đen
-      Mg(0, 0, 0, 0.044, 0.1, 0.052, BLP); Mg(0, -0.055, 0, 0.056, 0.014, 0.062, OR);
-      home.set(0, -0.115, -0.022); mz = 0.3; my = 0.05; fz = 0.06; fy = -0.03; travel = 0.05; break;
-    case "rifle":    // súng dài: thân vàng, ốp lót tay tím, vân xanh, vòng cam
-      S(0, 0.03, 0.15, 0.075, 0.09, 0.42, YLP); S(0.041, 0.03, 0.15, 0.008, 0.04, 0.3, BLP); S(-0.041, 0.03, 0.15, 0.008, 0.04, 0.3, BLP);
-      S(0, 0.01, -0.17, 0.06, 0.1, 0.26, DK2); S(0, 0.025, 0.5, 0.082, 0.085, 0.26, DKP); S(0, 0.025, 0.37, 0.092, 0.095, 0.03, ORP); S(0, 0.025, 0.63, 0.092, 0.095, 0.03, ORP);
-      S(0, 0.035, 0.8, 0.03, 0.03, 0.3, DK2); S(0, 0.035, 0.96, 0.046, 0.046, 0.05, GOLD);
-      S(0, 0.095, 0.06, 0.04, 0.03, 0.04, DK2); S(0, 0.085, 0.74, 0.016, 0.03, 0.016, DK2);
-      part(g, 0.05, 0.12, 0.06, DK2, 0, -0.075, -0.01, 0.2);
-      L(0.052, 0.055, 0.12, 0.026, 0.03, 0.07, ORP);
-      part(mag, 0.05, 0.17, 0.07, YLP, 0, 0, 0); mag.rotation.x = 0.25; Mg(0, -0.1, 0.0, 0.052, 0.014, 0.072, OR);
-      home.set(0, -0.12, 0.2); mz = 0.99; my = 0.035; fz = 0.38; fy = -0.03; travel = 0.07; break;
-    case "sniper":   // súng ngắm: thân tím caro, vân xanh, ống ngắm lớn có kính đen, kẹp vàng, nòng dài có hãm vàng
-      S(0, 0.03, 0.25, 0.09, 0.11, 0.62, DKP); S(0.049, 0.03, 0.27, 0.008, 0.06, 0.42, BLP); S(-0.049, 0.03, 0.27, 0.008, 0.06, 0.42, BLP);
-      S(0, 0.0, -0.25, 0.075, 0.13, 0.36, pal(0x2b2a3a, 0x3a3850)); S(0, 0.082, -0.2, 0.062, 0.03, 0.2, BLP);
-      S(0, 0.04, 0.9, 0.035, 0.035, 0.7, DK2); S(0, 0.04, 0.72, 0.052, 0.052, 0.03, GOLD); S(0, 0.04, 1.08, 0.052, 0.052, 0.03, GOLD); S(0, 0.04, 1.3, 0.056, 0.056, 0.12, pal(GOLD, 0xf2b84b));
-      S(0, -0.015, 0.78, 0.04, 0.05, 0.4, BLP);                                       // ốp lót tay dưới (vân xanh)
-      S(0, 0.15, 0.3, 0.06, 0.06, 0.44, DK2); S(0, 0.15, 0.55, 0.09, 0.09, 0.09, DK2); S(0, 0.15, 0.065, 0.078, 0.078, 0.07, DK2);   // ống ngắm: thân + ống kính trước + ống kính sau
-      S(0, 0.15, 0.6, 0.074, 0.074, 0.012, BLK); S(0, 0.15, 0.026, 0.06, 0.06, 0.012, BLK);                                          // mặt kính đen
-      S(0, 0.095, 0.2, 0.05, 0.04, 0.05, DK2); S(0, 0.095, 0.42, 0.05, 0.04, 0.05, DK2); S(0, 0.115, 0.2, 0.07, 0.016, 0.03, GOLD); S(0, 0.115, 0.42, 0.07, 0.016, 0.03, GOLD);   // chân đế + kẹp vàng
-      S(0, 0.0, 0.06, 0.1, 0.02, 0.1, ORP);
-      part(g, 0.06, 0.15, 0.08, DK2, 0, -0.085, -0.03, 0.15);
-      L(0.07, 0.06, 0.1, 0.06, 0.02, 0.02, STEEL); L(0.105, 0.06, 0.1, 0.03, 0.03, 0.03, GOLD);                                       // tay khóa nòng bẻ ngang + núm vàng
-      Mg(0, 0, 0, 0.07, 0.1, 0.1, YLP);
-      home.set(0, -0.105, 0.22); mz = 1.38; my = 0.04; fz = 0.4; fy = -0.03; travel = 0.09; break;
-  }
-  g.add(st.mesh(VMAT)); slide.add(sv.mesh(VMAT)); mag.add(mv.mesh(VMAT)); g.add(mag, slide);
-  mag.position.copy(home);
-  Object.assign(g.userData, { muzzle: new THREE.Vector3(0, my, mz), fore: new THREE.Vector3(0, fy, fz), mag, magHome: home.clone(), slide, travel });
-  const fl = new THREE.Mesh(flashGeo, flashMat);
-  fl.scale.set(1, 1, 2.4); fl.position.set(0, my, mz + 0.05); fl.visible = false; g.add(fl); g.userData.flash = fl;
-  return g;
+  const r = id === "rifle" ? buildRifleSmooth() : id === "pistol" ? buildPistolSmooth() : buildSniperSmooth(), fl = new THREE.Mesh(flashGeo, flashMat);
+  fl.scale.set(1, 1, 2.4); fl.position.set(0, r.userData.my, r.userData.mz + 0.05); fl.visible = false; r.add(fl); r.userData.flash = fl; return r;
 }
 export const setFlash = (gun: THREE.Object3D | undefined, on: boolean) => { if (gun) (gun.userData.flash as THREE.Object3D).visible = on; };
 /** Thanh trượt / khóa nòng lùi về sau `k` (0..1) của quãng lùi tối đa. */

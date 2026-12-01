@@ -22,12 +22,15 @@ export async function startSolo() {
     G.role = await fetchMyRole();
     await cine.done;
     showHud(); setRoleLabel(G.role); await roleSplash(G.role);
+    window.bootLoad?.(true);                                              // dựng 11 nhân vật + thế giới có thể khựng → phủ màn Loading (chữ Z) cho mượt
+    await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
     clearBlood(); spawnAll();
     entities.forEach((e, i) => { const l = LAND[i]; if (l) { e.x = l.x; e.z = l.z; e.y = groundAt(l.x, l.z); e.px = NaN; e.tx = e.x; e.tz = e.z; } });   // vào game đúng chỗ đã đáp xuống
     G.phase = "play"; scheduleDummyAct();
+    requestAnimationFrame(() => window.bootLoad?.(false));
     setInterval(pollSelfDeath, 9000);
     $("#bChk").onclick = () => checkpoint(true);
-  } catch (e: any) { cine?.stop(); toast("✗ " + (e.message || e)); btn.disabled = false; }
+  } catch (e: any) { window.bootLoad?.(false); cine?.stop(); toast("✗ " + (e.message || e)); btn.disabled = false; }
 }
 /** Trạng thái của chính mình luôn được ACL cho phép -> phát hiện mình bị giết ngay trong lúc chơi. */
 async function pollSelfDeath() {

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { hash } from "./noise";
+import { addStaticBox } from "./shootable";
 
 export { hash, vnoise, fbm, fbm4, smooth, lerp } from "./noise";
 
@@ -24,11 +25,19 @@ const unit = new THREE.BoxGeometry(1, 1, 1);
 
 /** Gom hàng nghìn khối thành 1 InstancedMesh (1 draw call). box(x,y,z) = TÂM khối. */
 export class VoxelBatch {
-  private d: number[] = [];
+  /** 9 số / khối: x, y, z, sx, sy, sz, r, g, b. Công khai để shootable.ts / debris.ts đọc hình học khi đạn trúng. */
+  d: number[] = [];
   count = 0;
+  /** InstancedMesh sau build() — để sửa từng khối lúc chạy (rụng lá, gãy cây). */
+  mesh: THREE.InstancedMesh | null = null;
+  /** shoot = true: mọi khối đủ dày được đăng ký làm vật cản trúng đạn (nhà, đá…). Cây của terrain.ts tự đăng ký riêng. */
+  constructor(readonly shoot = false) {}
+  /** Thêm 1 khối, trả về chỉ số của nó. */
   box(x: number, y: number, z: number, sx: number, sy: number, sz: number, color: number, jitter = 0.07) {
     const c = new THREE.Color(color), j = 1 + (hash(x * 1.7, y * 2.3, z * 3.1) - 0.5) * 2 * jitter;
-    this.d.push(x, y, z, sx, sy, sz, Math.min(1, c.r * j), Math.min(1, c.g * j), Math.min(1, c.b * j)); this.count++;
+    this.d.push(x, y, z, sx, sy, sz, Math.min(1, c.r * j), Math.min(1, c.g * j), Math.min(1, c.b * j));
+    if (this.shoot) addStaticBox(x, y, z, sx, sy, sz, color);
+    return this.count++;
   }
   cube(x: number, y: number, z: number, color: number, jitter = 0.07) { this.box(x, y, z, 1, 1, 1, color, jitter); }
   build(cast = true, receive = true, material: THREE.Material = voxMat()) {
@@ -39,8 +48,21 @@ export class VoxelBatch {
       m.setMatrixAt(i, M); m.setColorAt(i, col.setRGB(d[o + 6], d[o + 7], d[o + 8]));
     }
     m.count = this.count; m.castShadow = cast; m.receiveShadow = receive; m.frustumCulled = false;
+    this.mesh = m;
     return m;
   }
+}
+
+/* ── (VoxelBatch) dựng thành nhiều InstancedMesh theo ô không gian để được frustum culling (kể cả khi đổ bóng) ── */
+export function buildChunked(src: VoxelBatch, cell: number, cast = true, receive = true, material: THREE.Material = voxMat()): THREE.Group {
+  const parts = new Map<number, VoxelBatch>(), g = new THREE.Group(), d = src.d;
+  for (let i = 0; i < src.count; i++) {
+    const o = i * 9, k = (Math.floor(d[o] / cell) + 512) * 1024 + Math.floor(d[o + 2] / cell) + 512;
+    let p = parts.get(k); if (!p) { p = new VoxelBatch(); parts.set(k, p); }
+    for (let t = 0; t < 9; t++) p.d.push(d[o + t]); p.count++;
+  }
+  for (const p of parts.values()) { const m = p.build(cast, receive, material); m.frustumCulled = true; g.add(m); }
+  return g;
 }
 
 /** Các khối phát sáng nhấp nháy (đèn LED, màn hình) — 1 InstancedMesh, đổi màu mỗi frame. */
@@ -48,18 +70,24 @@ export class Glow {
   private it: { x: number; y: number; z: number; s: number; c: THREE.Color; ph: number; sp: number; mn: number }[] = [];
   mesh!: THREE.InstancedMesh;
   add(x: number, y: number, z: number, s: number, color: number, speed = 0, phase = 0, min = 0.35) { this.it.push({ x, y, z, s, c: new THREE.Color(color), ph: phase, sp: speed, mn: min }); }
+  private anim = 0;                                                           // chỉ số bắt đầu của nhóm NHẤP NHÁY (đưa về cuối mảng) — kính tĩnh không cần cập nhật mỗi khung
   build() {
+    this.it.sort((a, b) => (a.sp ? 1 : 0) - (b.sp ? 1 : 0));
+    this.anim = this.it.findIndex((g) => g.sp);
     this.mesh = new THREE.InstancedMesh(unit, new THREE.MeshBasicMaterial({ toneMapped: false }), Math.max(1, this.it.length));
     const M = new THREE.Matrix4();
     this.it.forEach((g, i) => { M.makeScale(g.s, g.s, g.s).setPosition(g.x, g.y, g.z); this.mesh.setMatrixAt(i, M); this.mesh.setColorAt(i, g.c); });
     this.mesh.count = this.it.length; this.mesh.frustumCulled = false; return this.mesh;
   }
+  private tmp = new THREE.Color();
   update(t: number) {
-    const c = new THREE.Color();
-    this.it.forEach((g, i) => {
-      const k = g.sp ? g.mn + (1 - g.mn) * (0.5 + 0.5 * Math.sin(t * g.sp + g.ph)) : 1;
+    if (this.anim < 0 || !this.mesh) return;                                  // không có phần tử nhấp nháy
+    const c = this.tmp, n = this.it.length;
+    for (let i = this.anim; i < n; i++) {
+      const g = this.it[i], k = g.sp ? g.mn + (1 - g.mn) * (0.5 + 0.5 * Math.sin(t * g.sp + g.ph)) : 1;
       this.mesh.setColorAt(i, c.copy(g.c).multiplyScalar(k));
-    });
-    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+    }
+    const ic = this.mesh.instanceColor;
+    if (ic) { ic.clearUpdateRanges(); ic.addUpdateRange(this.anim * 3, (n - this.anim) * 3); ic.needsUpdate = true; }
   }
 }

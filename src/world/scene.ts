@@ -32,11 +32,46 @@ export function followSun(x: number, y: number, z: number) {
 }
 
 // Bầu trời gradient + mặt trời
-export const sky = new THREE.Mesh(new THREE.SphereGeometry(400, 24, 16), new THREE.ShaderMaterial({
+export const sky = new THREE.Mesh(new THREE.SphereGeometry(400, 48, 32), new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, fog: false,
-  uniforms: { top: { value: new THREE.Color(0x3d90e6) }, mid: { value: new THREE.Color(0xa6d8f5) }, hor: { value: new THREE.Color(HORIZON) }, uEnc: { value: 0 } },   // uEnc: 0 = xuất màu thô (cảnh phim cine3d.ts) · 1 = mã hoá sRGB (daycycle.ts, màu khai báo dạng hex hiển thị)
+  uniforms: {
+    top: { value: new THREE.Color(0x3d90e6) }, mid: { value: new THREE.Color(0xa6d8f5) }, hor: { value: new THREE.Color(HORIZON) },
+    uEnc: { value: 0 },   // uEnc: 0 = xuất màu thô (cảnh phim cine3d.ts) · 1 = mã hoá sRGB (daycycle.ts, màu khai báo dạng hex hiển thị)
+    uTime: { value: 0 }, sunDir: { value: new THREE.Vector3(0.5, 0.7, 0.4).normalize() }, sunCol: { value: new THREE.Color(0xfff2d0) }, uSunI: { value: 0 },
+    cloudCol: { value: new THREE.Color(0xffffff) }, uCover: { value: 0.5 }, fogCol: { value: new THREE.Color(0xcfe6f5) },
+  },
   vertexShader: "varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
-  fragmentShader: "uniform vec3 top,mid,hor;uniform float uEnc;varying vec3 p;void main(){float h=clamp(normalize(p).y,0.,1.);vec3 c=mix(hor,mid,smoothstep(0.,.25,h));c=mix(c,top,smoothstep(.2,.9,h));gl_FragColor=vec4(c,1.);if(uEnc>.5)gl_FragColor=linearToOutputTexel(gl_FragColor);}",
+  // Bầu trời thật: gradient + quầng sáng quanh mặt trời + MÂY procedural (fbm) có bóng đổ tự thân, viền sáng ngược nắng, tan vào sương ở chân trời
+  fragmentShader: `
+uniform vec3 top,mid,hor,sunDir,sunCol,cloudCol,fogCol;uniform float uEnc,uTime,uSunI,uCover;varying vec3 p;
+float hash(vec2 q){q=fract(q*vec2(123.34,456.21));q+=dot(q,q+45.32);return fract(q.x*q.y);}
+float vnoise(vec2 q){vec2 i=floor(q),f=fract(q);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
+float fbm(vec2 q){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*vnoise(q);q=q*2.03+vec2(17.1,9.2);a*=.5;}return s;}
+void main(){
+  vec3 d=normalize(p);float h=clamp(d.y,0.,1.);
+  // (nửa dưới + sát chân trời = ĐÚNG màu sương → tấm biển/đáy xa bị sương phủ hoà liền vào trời, không còn lộ mép tấm phẳng)
+  vec3 c=mix(hor,mid,smoothstep(0.,.25,h));c=mix(c,top,smoothstep(.2,.9,h));
+  float sd=max(dot(d,sunDir),0.);
+  c+=sunCol*(pow(sd,6.)*.18+pow(sd,40.)*.30+pow(sd,400.)*.5)*uSunI;                  // quầng sáng quanh mặt trời
+  if(d.y>0.){
+    vec2 uv=d.xz/(d.y*.85+.14)*1.15+vec2(uTime*.010,uTime*.0045);                       // chiếu lên 1 tầng mây phẳng: xa chân trời thì dẹt lại như thật
+    float thr=mix(.58,.34,uCover);
+    float base=fbm(uv*.8),det=fbm(uv*3.2+uTime*.02);
+    float n=base*.78+det*.22;
+    float dn=smoothstep(thr,thr+.22,n);
+    vec2 sl=normalize(sunDir.xz+1e-4)*.07;
+    float ns=fbm((uv+sl)*.8)*.78+fbm((uv+sl)*3.2+uTime*.02)*.22;
+    float lit=clamp((n-ns)*5.+.55,0.,1.);                                                // phía hướng nắng sáng hơn, phía kia xám
+    vec3 shade=mix(cloudCol*vec3(.52,.58,.70),cloudCol,lit)+mid*.10;
+    vec3 cc=shade+sunCol*uSunI*(.20*lit+pow(sd,5.)*.45*(1.-dn*.4));
+    cc=mix(cc,cc*.74,smoothstep(.55,1.,dn)*(1.-lit)*.6);                                 // lõi dày thì tối hơn
+    float fadeH=smoothstep(.02,.20,d.y);
+    c=mix(c,cc,dn*fadeH*.96);
+  }
+  c=mix(fogCol,c,smoothstep(-.04,.17,d.y));
+  c+=(hash(gl_FragCoord.xy)-.5)/255.;                                                    // chống sọc màu
+  gl_FragColor=vec4(c,1.);if(uEnc>.5)gl_FragColor=linearToOutputTexel(gl_FragColor);
+}`,
 }));
 sky.renderOrder = -10; scene.add(sky);
 const orb = (r: number, col: number, x: number, y: number, z: number) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), new THREE.MeshBasicMaterial({ color: col, fog: false })); m.position.set(x, y, z); scene.add(m); return m; };
@@ -69,4 +104,8 @@ function renderScope() {
   renderer.setViewport(x, y, d, d); renderer.render(scQS, scQC); renderer.setViewport(0, 0, w, h);                  // lượt 2: dán lên đĩa tròn giữa màn hình
   renderer.autoClear = ac; fg.density = den;
 }
-export const render = () => { renderer.render(scene, camera); if (W.scoped) renderScope(); };
+const skyU = sky.material.uniforms as Record<string, { value: any }>;
+export const render = () => {
+  const tt = performance.now() / 1000; skyU.uTime.value = tt; skyU.uCover.value = 0.62 + 0.1 * Math.sin(tt * 0.011);   // mây trôi + độ phủ đổi chậm
+  renderer.render(scene, camera); if (W.scoped) renderScope();
+};

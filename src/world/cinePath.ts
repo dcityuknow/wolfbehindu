@@ -13,10 +13,10 @@ export type Canopy = [number, number, number, number, number, number, number];
 export interface Traj { dt: number; n: number; d: Float32Array; hd: number }
 /** Trạng thái đoạn bấm E. Mọi mốc thời gian d = giây tính từ lúc hết hạn bung dù. tc = lúc chạm đất lần đầu (-1 = chưa tính), tr = lúc nằm im, bounces = các lần đập/nảy, treeHit = lần đâm vào tán cây. */
 export const DIVE = {
-  armed: false, ok: false, fail: false, ft: 0, tc: -1, tr: -1, hit: false, press: 0, nb: 0, th: false,
+  armed: false, ok: false, fail: false, ft: 0, tc: -1, tr: -1, hit: false, press: 0, nb: 0, th: false, uo: null as number | null,
   traj: null as Traj | null, trees: [] as Canopy[], bounces: [] as { d: number; v: number; x: number; z: number }[], treeHit: null as { d: number; x: number; y: number; z: number; k: number } | null, cur: { hs: 0, contact: false, fall: 0 },
 };
-export const diveReset = () => Object.assign(DIVE, { armed: false, ok: false, fail: false, ft: 0, tc: -1, tr: -1, hit: false, press: 0, nb: 0, th: false, traj: null, bounces: [], treeHit: null, cur: { hs: 0, contact: false, fall: 0 } });
+export const diveReset = () => Object.assign(DIVE, { armed: false, ok: false, fail: false, ft: 0, tc: -1, tr: -1, hit: false, press: 0, nb: 0, th: false, uo: null, traj: null, bounces: [], treeHit: null, cur: { hs: 0, contact: false, fall: 0 } });
 /** Số giây kéo dài thêm cho đoạn người chơi rơi tự do (góc nhìn xuống đất) trước khi bung dù. */
 export const EXT = 16;   // +2 so với trước: thêm 2 giây rơi tự do để có đủ thời gian cho cảnh cảnh báo + bấm E
 /** Thứ tự 10 đồng đội bung dù (id) và giây (tính từ đầu phân cảnh 4) họ bung — camera lia tới từng người lúc họ bung. */
@@ -133,12 +133,14 @@ export function stateOf(i: number, ct: number, gl: number, gAt?: (x: number, z: 
     DIVE.cur = { hs: q(4), contact: q(5) > 0.5, fall: d };
     return { mode: crashed ? "crash" : "fall", wx: q(0), wy: q(1), wz: q(2), wyaw: 0, lx: 0, lz: 0, stand: 1, open: 0, land: crashed ? 1 : 0, walking: false, ou: crashed ? d - DIVE.tc : 0, spin: q(3), hs: q(4), hd: T.hd };
   }
-  if (s < so) { const h = hx(s); wx = h.x; wz = h.z; wy = ye - vt * fd(s); }
+  // v29: người chơi bấm E → dù bung NGAY tại chỗ đang rơi (DIVE.uo = giây u = t - EXT lúc dù bung). Quỹ đạo rơi giữ nguyên (vt, hx theo `so` gốc) nên vị trí + vận tốc liên tục, không có cú nhảy.
+  const sOpen = i === 0 && DIVE.ok && DIVE.uo !== null ? 26 + EXT + DIVE.uo - tj : so;
+  if (s < sOpen) { const h = hx(s); wx = h.x; wz = h.z; wy = ye - vt * fd(s); }
   else {
-    const o = hx(so), yo = gl + H_OPEN, u = s - so, ul = sl - so, f = Math.min(1, u / ul), v = (H_OPEN - vt * TC) / (ul - TC);
+    const o = hx(sOpen), yo = ye - vt * fd(sOpen), HH = yo - gl, u = s - sOpen, ul = sl - sOpen, f = Math.min(1, u / ul), v = (HH - vt * TC) / (ul - TC);   // sOpen = so → yo = gl + H_OPEN (như cũ)
     wx = o.x + (L.x - o.x) * f; wz = o.z + (L.z - o.z) * f;
     wy = yo - (v * u + (vt - v) * TC * (1 - Math.exp(-u / TC))); mode = "chute"; open = smooth(0, 0.6, u); ou = u;
-    const A = (0.3 + 2.7 * storm(ct)) * (1 - f);                                // gió giật làm dù lắc ngang
+    const A = (0.3 + 2.7 * storm(ct)) * (1 - f) * smooth(0, 1.2, u);          // gió giật làm dù lắc ngang (vào dần từ lúc bung → không có cú nhảy vị trí)
     wx += Math.sin(ct * 1.3 + i * 1.7) * A; wz += Math.cos(ct * 1.1 + i) * A;
   }
   if (s >= sl) { mode = "landed"; wx = L.x; wz = L.z; wy = gl; land = smooth(0, 0.8, s - sl); }

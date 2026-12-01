@@ -1,16 +1,16 @@
 import { G } from "../state";
 import { COLORS } from "../config";
 import { entities, bodies, me } from "../world/characters";
-import { H, NG, ISLE, isPond, CAMP, STATION_XZ, VOLCANO_XZ } from "../world/island";
+import { H, NG, ISLE, isPond, CAMP, STATION_XZ, VOLCANO_XZ, SANCT_PAD } from "../world/island";
 import { kindAt } from "../world/terrain";
 
 /**
  * Bản đồ nhỏ ở góc trên bên trái (một mình ở góc; vai trò / nhiệm vụ / lượt và các nút nằm bên phải). Nền là địa hình thật vẽ từ bản đồ độ cao (biển / hồ / cát / cỏ / đá / tuyết, có đổ bóng sườn núi).
  *  - Phím M (hoặc bấm vào bản đồ): đổi cỡ  gần (110 m, xoay theo hướng nhìn) → rộng (240 m) → cả đảo (Bắc ở trên).
  *  - Chỉ hiện người đang NHÌN THẤY được (cùng luật tầm nhìn thật: bị che khuất thì không có chấm), xác người chết là dấu ✕.
- *  - 🔥 trại · ◆ trạm nhiệm vụ · ▲ núi lửa · mũi tên cam ở viền chỉ hướng về trại khi trại nằm ngoài khung.
+ *  - 🔥 trại · ◆ trạm nhiệm vụ · ▲ núi lửa · ✝ thánh địa · mũi tên cam ở viền chỉ hướng về trại khi trại nằm ngoài khung.
  */
-const SIZE = 190, EXT = ISLE + 20, W = EXT * 2;            // cỡ khung (px CSS) · nửa cạnh vùng vẽ nền (m) · cạnh nền (m = px)
+const SIZE = 190, EXT = Math.ceil(ISLE * 1.2 + 30), W = EXT * 2;            // cỡ khung (px CSS) · nửa cạnh vùng vẽ nền (m) · cạnh nền (m = px)
 const VIEWS = [110, 240, W];                              // số mét hiển thị theo từng chế độ
 let mode = 0;
 
@@ -28,7 +28,7 @@ const base = document.createElement("canvas"); base.width = base.height = W;
 const bg = base.getContext("2d")!; bg.fillStyle = "#174f86"; bg.fillRect(0, 0, W, W);
 const img = bg.createImageData(W, 1);
 const hex = (c: number): [number, number, number] => [(c >> 16) & 255, (c >> 8) & 255, c & 255];
-const COL: Record<string, [number, number, number]> = { sand: hex(0xeedba2), grass: hex(0x68ad48), stone: hex(0x8c8c8c), snow: hex(0xf6faff), gravel: hex(0x8f8a85), bed: hex(0x3b86d2) };
+const COL: Record<string, [number, number, number]> = { sand: hex(0xeedba2), grass: hex(0x68ad48), stone: hex(0x8c8c8c), snow: hex(0xf6faff), gravel: hex(0x8f8a85), bed: hex(0x3b86d2), paved: hex(0xb4aa92), earth: hex(0x7a6548) };
 const SEA = [hex(0x5cc0d8), hex(0x3f9fc8), hex(0x2b7db4)];   // nông → sâu
 let row = 0;
 function buildRows(n: number) {
@@ -72,6 +72,8 @@ export function updateMinimap(_dt: number) {
   for (const [x, z] of STATION_XZ) { g.save(); g.translate(x, z); g.rotate(Math.PI / 4); g.fillRect(-3.2 * px, -3.2 * px, 6.4 * px, 6.4 * px); g.strokeRect(-3.2 * px, -3.2 * px, 6.4 * px, 6.4 * px); g.restore(); }
   // núi lửa
   g.beginPath(); g.moveTo(VOLCANO_XZ[0], VOLCANO_XZ[1] - 5 * px); g.lineTo(VOLCANO_XZ[0] + 4.5 * px, VOLCANO_XZ[1] + 3.5 * px); g.lineTo(VOLCANO_XZ[0] - 4.5 * px, VOLCANO_XZ[1] + 3.5 * px); g.closePath(); g.fillStyle = "#e5361f"; g.fill(); g.stroke();
+  // thánh địa: ký hiệu nhà thờ (cây thánh giá) ở tâm khu đất
+  { const sx = SANCT_PAD.cx, sz = SANCT_PAD.cz, a = 5.5 * px; g.strokeStyle = "#fff6c8"; g.lineWidth = 2.6 * px; g.beginPath(); g.moveTo(sx, sz - a); g.lineTo(sx, sz + a * 1.3); g.moveTo(sx - a * 0.8, sz - a * 0.3); g.lineTo(sx + a * 0.8, sz - a * 0.3); g.stroke(); g.strokeStyle = "#012"; g.lineWidth = 0.9 * px; g.stroke(); }
   // xác người chết: dấu ✕
   g.strokeStyle = "#ff3b3b"; g.lineWidth = 2.2 * px;
   for (const b of bodies) { const s = 3.4 * px; g.beginPath(); g.moveTo(b.x - s, b.z - s); g.lineTo(b.x + s, b.z + s); g.moveTo(b.x + s, b.z - s); g.lineTo(b.x - s, b.z + s); g.stroke(); }

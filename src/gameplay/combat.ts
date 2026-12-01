@@ -7,10 +7,15 @@ import { W, M, MV, refillAmmo, resetNade } from "../weaponState";
 import { entities, me, suitMat, layEntity, reviveEntity } from "../world/characters";
 import { rig, muzzleWorld, magWorld, nadeWorld, firstNow, viewGuns } from "../world/camera";
 import { camera, scene, canvasEl } from "../world/scene";
-import { wallMeshes, WALLS } from "../world/map";
+import { wallMeshes, WALLS, intersectWalls } from "../world/map";
+import { voxelRay } from "../world/voxhit";
+import { bulletRay, type TreeRec, type TreeBox } from "../world/shootable";
+import { shootTree, chips, woodHitSfx, blastTrees } from "../world/debris";
 import { walkable, groundAt, terrainRay, rayWater, surfaceAt } from "../world/island";
 import { equipGun, setFlash, type GunRig } from "../world/guns";
-import { tracer, impact, explosion, dropMag, flyPin, hole, splash, waterBlast } from "../world/fx";
+import { tracer, impact, explosion, dropMag, flyPin, hole, splash, waterBlast, hideScorchNear } from "../world/fx";
+import { digCrater } from "../world/terrain";
+import { igniteBlast } from "../world/fire";
 import { buildGrenade } from "../world/guns";
 import { sfx } from "../audio";
 import { toast } from "../ui/dom";
@@ -55,16 +60,19 @@ function cyl(e: Entity): number | null {
   const sq = Math.sqrt(disc); let t = (-b - sq) / (2 * a); if (t < 0) t = (-b + sq) / (2 * a); if (t < 0) return null;
   const y = O.y + D.y * t; return y >= e.y && y <= e.y + 1.85 ? t : null;
 }
-interface Hit { t: number; e: Entity | null; head: boolean; kind: "air" | "wall" | "ground" | "water" | "ent" }
+interface Hit { t: number; e: Entity | null; head: boolean; kind: "air" | "wall" | "ground" | "water" | "ent"; mat?: "stone" | "metal" | "wood" | "leaf"; tree?: TreeRec; tbox?: TreeBox }
 const HN = new THREE.Vector3();   // pháp tuyến bề mặt trúng đạn (cho lỗ đạn)
+const VN = new THREE.Vector3();
 function trace(range: number): Hit {
   const h: Hit = { t: range, e: null, head: false, kind: "air" };
   rc.set(O, D); rc.far = range;
   HN.copy(D).negate();
-  const w = rc.intersectObjects(wallMeshes, false)[0];
-  if (w) { h.t = w.distance; h.kind = "wall"; if (w.face) HN.copy(w.face.normal).transformDirection(w.object.matrixWorld); }
-  { const tg = terrainRay(O.x, O.y, O.z, D.x, D.y, D.z, h.t); if (tg >= 0) { h.t = tg; h.kind = "ground"; const x = O.x + D.x * tg, z = O.z + D.z * tg; HN.set(groundAt(x - 0.5, z) - groundAt(x + 0.5, z), 1, groundAt(x, z - 0.5) - groundAt(x, z + 0.5)).normalize(); } }   // đồi/vách/mặt đất
+  const w = intersectWalls(rc)[0];
+  if (w) { h.t = w.distance; h.kind = "wall"; h.mat = w.object.userData.mat; if (w.face) HN.copy(w.face.normal).transformDirection(w.object.matrixWorld); }
+  { const tg = terrainRay(O.x, O.y, O.z, D.x, D.y, D.z, h.t); if (tg >= 0) { h.t = tg; h.kind = "ground"; h.mat = undefined; const x = O.x + D.x * tg, z = O.z + D.z * tg; HN.set(groundAt(x - 0.5, z) - groundAt(x + 0.5, z), 1, groundAt(x, z - 0.5) - groundAt(x, z + 0.5)).normalize(); } }   // đồi/vách/mặt đất
   { const tw = rayWater(O.x, O.y, O.z, D.x, D.y, D.z, h.t); if (tw > 0) { h.t = tw; h.kind = "water"; } }   // mặt nước (biển hoặc hồ): đạn trúng mặt phẳng nước trước khi chạm đáy
+  { const vh = voxelRay(O, D, h.t, VN); if (vh) { h.t = vh.t; h.kind = "wall"; h.mat = vh.mat; HN.copy(VN); h.tree = undefined; h.tbox = undefined; } }   // nhà thờ + tượng hiệp sĩ (DDA trên lưới voxel): có vết đạn đúng mặt khối
+  { const bh = bulletRay(O, D, h.t, VN); if (bh) { h.t = bh.t; h.kind = "wall"; h.mat = bh.mat; h.tree = bh.tree; h.tbox = bh.tbox; HN.copy(VN); } }   // mọi vật cản dựng từ khối (nhà, đá, cột…) + CÂY
   for (const e of entities) {
     if (e.i === G.slot || e.dead || e.out || e.stun > 0 || !e.g.visible) continue;   // chỉ trúng người đang nhìn thấy
     const t = cyl(e);
@@ -104,7 +112,16 @@ function fire() {
       impact(P, "blood"); damageEntity(r.e, dm, r.head, classifyHit(r.e, P, D, r.head, dm));
     } else if (r.kind === "water") { splash(P, g.id === "sniper" ? 1.5 : 1); sfx.waterShot(Math.hypot(me().x - P.x, me().z - P.z)); }   // đạn chạm nước: tóe nước + tiếng riêng
     else if (r.kind === "ground") { impact(P, "dust"); hole(P, HN); }
-    else if (r.kind === "wall") { impact(P, "spark"); hole(P, HN); }
+    else if (r.kind === "wall") {
+      if (r.tree && r.tbox) {                                                           // CÂY: lá rụng · mảnh gỗ văng · bắn dồn 1 chỗ thì gãy thân
+        shootTree(r.tree, r.tbox, P, D, HN, Math.max(0.5, g.dmg / 30));
+        if (r.mat === "wood") { const hg = hole(P, HN, "wood"); (r.tree.decals ??= []).push([hg, P.y, hg.userData.s]); woodHitSfx(); }
+      } else if (r.mat === "leaf") { impact(P, "dust"); }
+      else {
+        impact(P, r.mat === "stone" ? "dust" : "spark"); hole(P, HN, r.mat ?? "dirt");
+        if (r.mat === "stone") chips(P, 3, [0.62, 0.6, 0.55], HN, 3); else if (r.mat === "wood") { chips(P, 4, [0.45, 0.3, 0.18], HN, 3.5); }
+      }
+    }   // đá nhà thờ: bụi đá · giáp tượng / tường khác: tia lửa
   }
 }
 
@@ -207,13 +224,18 @@ function updateNade(dt: number, ok: boolean) {
 const _id = new THREE.Quaternion(), _eu = new THREE.Euler();
 function explode(p: THREE.Vector3, water = false, bot = false) {
   { const m0 = me(), d0 = Math.hypot(m0.x - p.x, (m0.y + 1) - p.y, m0.z - p.z); if (water) sfx.waterBlast(d0); else sfx.explode(d0); }   // nổ dưới nước = tiếng tũm + cột nước, không phải tiếng nổ khô
-  if (water) { p.y = surfaceAt(p.x, p.z); waterBlast(p, GRENADE.radius); } else explosion(p, GRENADE.radius);
-  const m = me(); hooks.shake(Math.max(0, 0.7 * (1 - Math.hypot(m.x - p.x, m.z - p.z) / (GRENADE.radius * 3))));
+  if (water) { p.y = surfaceAt(p.x, p.z); waterBlast(p, GRENADE.radius); } else {
+    const dug = digCrater(p);                                                      // nổ sát đất liền → khoét hố lõm thật (bước vào được), không vẽ vệt cháy phẳng lơ lửng
+    if (dug) { hideScorchNear(p.x, p.z, 4); chips(P.set(p.x, p.y + 0.3, p.z), 46, [0.32, 0.22, 0.13], U.set(0, 1, 0), 8); }
+    explosion(p, GRENADE.radius, !dug); blastTrees(p, GRENADE.radius * 1.6);
+    igniteBlast(p, 4);                                                             // cây trong ~4 m (tính từ mép tán) bắt lửa → cháy lan sang cây gần nhau → còn gốc đen
+  }   // cây trong ~10 m: trụi lá · gãy thân
+  const m = me(); hooks.shake(Math.max(0, 1.5 * (1 - Math.hypot(m.x - p.x, m.z - p.z) / (GRENADE.radius * 5))));
   if (!G.ghost && G.phase === "play") {   // người chơi đứng gần cũng mất máu (kể cả lựu đạn do chính mình ném)
     const d = T.set(m.x, m.y + 0.9, m.z).distanceTo(p);
     if (d < GRENADE.radius) {
       let dmg = GRENADE.dmg * Math.pow(1 - d / GRENADE.radius, 1.3) * (bot ? 0.6 : 1);   // lựu đạn của bot yếu hơn 40%: trúng chính giữa không chết ngay
-      U.copy(T).sub(p).normalize(); rc.set(p, U); rc.far = d; if (rc.intersectObjects(wallMeshes, false).length) dmg *= 0.25;
+      U.copy(T).sub(p).normalize(); rc.set(p, U); rc.far = d; if (intersectWalls(rc).length) dmg *= 0.25;
       hooks.shake(0.5); hurtPlayer(dmg, p, true);
     }
   }
@@ -222,7 +244,7 @@ function explode(p: THREE.Vector3, water = false, bot = false) {
     const d = T.set(e.x, e.y + 0.9, e.z).distanceTo(p); if (d > GRENADE.radius) continue;
     let dmg = GRENADE.dmg * Math.pow(1 - d / GRENADE.radius, 1.3);
     U.copy(T).sub(p).normalize(); rc.set(p, U); rc.far = d;
-    if (rc.intersectObjects(wallMeshes, false).length) dmg *= 0.25;             // có vật chắn: giảm mạnh
+    if (intersectWalls(rc).length) dmg *= 0.25;             // có vật chắn: giảm mạnh
     const push = Math.min(1.5, 2.5 / (d + 1)); e.x += U.x * push; e.z += U.z * push;  // hất ra
     damageEntity(e, dmg, false, classifyBlast(e, p, dmg));
   }

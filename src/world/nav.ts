@@ -29,6 +29,27 @@ function build() {
     for (const [dx, dz] of N4) { const nx = x + dx, nz = z + dz; if (!inGrid(nx, nz) || reach[idx(nx, nz)] || !edgeOK(x, z, nx, nz)) continue; reach[idx(nx, nz)] = 1; q.push(nx, nz); }
   }
 }
+/** Tính lại ô chặn trong hình chữ nhật [x0,x1]×[z0,z1] (mét) sau khi WALLS đổi (cửa nhà thờ mở/đóng). Chưa dựng lưới thì thôi (lần dựng đầu sẽ lấy WALLS mới nhất). Ô vừa mở thông với vùng đã tới được thì lan vùng tới được. */
+export function navRefresh(x0: number, z0: number, x1: number, z1: number) {
+  if (!blocked || !reach) return;
+  const opened: number[] = [];
+  for (let ix = Math.floor(x0); ix <= Math.ceil(x1); ix++) for (let iz = Math.floor(z0); iz <= Math.ceil(z1); iz++) {
+    if (!inGrid(ix, iz)) continue;
+    let b = !walkable(ix + 0.5, iz + 0.5);
+    if (!b) for (const [cx, cz, w, d] of WALLS) { if (Math.abs(ix + 0.5 - cx) < w / 2 + 0.55 && Math.abs(iz + 0.5 - cz) < d / 2 + 0.55) { b = true; break; } }
+    const k = idx(ix, iz), was = blocked[k] === 1; blocked[k] = b ? 1 : 0;
+    if (was && !b) opened.push(ix, iz);
+  }
+  const q: number[] = [];
+  for (let i = 0; i < opened.length; i += 2) {      // ô vừa mở: nếu kề ô đã tới được → đánh dấu và lan ra
+    const x = opened[i], z = opened[i + 1];
+    if (N4.some(([dx, dz]) => inGrid(x + dx, z + dz) && reach![idx(x + dx, z + dz)] && edgeOK(x + dx, z + dz, x, z))) { reach[idx(x, z)] = 1; q.push(x, z); }
+  }
+  for (let qi = 0; qi < q.length; qi += 2) {
+    const x = q[qi], z = q[qi + 1];
+    for (const [dx, dz] of N4) { const nx = x + dx, nz = z + dz; if (!inGrid(nx, nz) || reach[idx(nx, nz)] || !edgeOK(x, z, nx, nz)) continue; reach[idx(nx, nz)] = 1; q.push(nx, nz); }
+  }
+}
 const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]], N8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 const gAt = (ix: number, iz: number) => groundAt(ix + 0.5, iz + 0.5);
 const open = (ix: number, iz: number) => inGrid(ix, iz) && !blocked![idx(ix, iz)];
@@ -49,37 +70,79 @@ function nearestOpen(x: number, z: number): [number, number] | null {
 /** Điểm (x, z) có nằm trong vùng đi bộ nối với đống lửa không. */
 export function reachable(x: number, z: number) { if (!reach) build(); const ix = Math.floor(x), iz = Math.floor(z); return inGrid(ix, iz) && reach![idx(ix, iz)] === 1; }
 
-/* ── A* với heap nhị phân ── */
-const g = new Float32Array(W * W), from = new Int32Array(W * W), stamp = new Int32Array(W * W), closed = new Int32Array(W * W);
-let run = 0;
-export function findPath(x0: number, z0: number, x1: number, z1: number): [number, number][] {
+/* ── A* CHIA LÁT: mỗi khung chỉ chạy vài mili-giây (navPump), nhiều Bot xếp hàng — không còn khựng cả khung hình khi Bot tìm đường dài ──
+ * Mảng kiểu (Float32/Int32) thay cho object + mảng JS, độ cao từng ô tính sẵn (HG) thay vì gọi groundAt hai lần mỗi cạnh, không cấp phát trong vòng lặp → nhanh hơn nhiều lần và không sinh rác. */
+const NN = W * W;
+const gS = new Float32Array(NN), fS = new Float32Array(NN), from = new Int32Array(NN), stamp = new Int32Array(NN), closed = new Int32Array(NN);
+let HG: Float32Array | null = null;
+const getHG = () => { if (!HG) { HG = new Float32Array(NN); for (let ix = -NG; ix < NG; ix++) for (let iz = -NG; iz < NG; iz++) HG[idx(ix, iz)] = groundAt(ix + 0.5, iz + 0.5); } return HG; };
+let heap = new Int32Array(1 << 16), hn = 0, run = 0;
+const hpush = (k: number) => { if (hn >= heap.length) { const h2 = new Int32Array(heap.length * 2); h2.set(heap); heap = h2; } let i = hn++; const fv = fS[k]; while (i > 0) { const p = (i - 1) >> 1; if (fS[heap[p]] <= fv) break; heap[i] = heap[p]; i = p; } heap[i] = k; };
+const hpop = () => { const top = heap[0], last = heap[--hn]; if (hn > 0) { const fv = fS[last]; let i = 0; for (;;) { const l = 2 * i + 1; if (l >= hn) break; const r = l + 1, m = r < hn && fS[heap[r]] < fS[heap[l]] ? r : l; if (fS[heap[m]] >= fv) break; heap[i] = heap[m]; i = m; } heap[i] = last; } return top; };
+const DX8 = [1, -1, 0, 0, 1, 1, -1, -1], DZ8 = [0, 0, 1, -1, 1, -1, 1, -1];
+interface Job { owner: number; a: [number, number]; b: [number, number]; it: number; started: boolean; dead: boolean }
+const jobs: Job[] = []; let active: Job | null = null; const finished = new Map<number, [number, number][]>();
+/** Xin đường đi cho Bot `owner` (thay yêu cầu cũ của chính Bot đó). Kết quả lấy bằng takePath() ở khung sau. */
+export function requestPath(owner: number, x0: number, z0: number, x1: number, z1: number) {
   if (!blocked) build();
-  const a = nearestOpen(x0, z0), b = nearestOpen(x1, z1); if (!a || !b) return [];
-  run++;
-  const heap: number[] = [], f: Record<number, number> = {};
-  const push = (k: number, fv: number) => { f[k] = fv; heap.push(k); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (f[heap[p]] <= f[heap[i]]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
-  const pop = () => { const top = heap[0], last = heap.pop()!; if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && f[heap[l]] < f[heap[m]]) m = l; if (r < heap.length && f[heap[r]] < f[heap[m]]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
-  const hh = (ix: number, iz: number) => { const dx = Math.abs(ix - b[0]), dz = Math.abs(iz - b[1]); return Math.max(dx, dz) + 0.414 * Math.min(dx, dz); };
-  const sk = idx(a[0], a[1]), gk = idx(b[0], b[1]);
-  g[sk] = 0; stamp[sk] = run; from[sk] = -1; push(sk, hh(a[0], a[1]));
-  let it = 0;
-  while (heap.length && it++ < 150000) {   // núi cao ở xa cần tìm sâu hơn
-    const k = pop(); if (closed[k] === run) continue; closed[k] = run;
-    if (k === gk) break;
-    const ix = ((k / W) | 0) - NG, iz = (k % W) - NG;
-    for (const [dx, dz] of N8) {
-      const nx = ix + dx, nz = iz + dz; if (!edgeOK(ix, iz, nx, nz)) continue;
-      if (dx && dz && (!edgeOK(ix, iz, ix + dx, iz) || !edgeOK(ix, iz, ix, iz + dz))) continue;          // không cắt góc
-      const rise = gAt(nx, nz) - gAt(ix, iz), nk = idx(nx, nz), ng = g[k] + (dx && dz ? 1.414 : 1) + Math.abs(rise) * 0.3 + (rise > STEP + 1e-6 ? 1.5 : 0);   // bậc phải nhảy tốn thêm công
-      if (stamp[nk] === run && ng >= g[nk]) continue;
-      stamp[nk] = run; g[nk] = ng; from[nk] = k; push(nk, ng + hh(nx, nz));
+  cancelPath(owner);
+  const a = nearestOpen(x0, z0), b = nearestOpen(x1, z1);
+  if (!a || !b) { finished.set(owner, []); return; }
+  jobs.push({ owner, a, b, it: 0, started: false, dead: false });
+}
+export function cancelPath(owner: number) {
+  finished.delete(owner);
+  for (let i = jobs.length - 1; i >= 0; i--) if (jobs[i].owner === owner) jobs.splice(i, 1);
+  if (active && active.owner === owner) active.dead = true;
+}
+export function takePath(owner: number): [number, number][] | null { const p = finished.get(owner); if (p) { finished.delete(owner); return p; } return null; }
+export const pathPending = (owner: number) => (active?.owner === owner && !active.dead) || jobs.some((j) => j.owner === owner);
+function finishJob(j: Job, ok: boolean) {
+  if (ok && !j.dead) {
+    const gk = idx(j.b[0], j.b[1]), path: [number, number][] = [];
+    for (let k = gk; k !== -1; k = from[k]) path.push([((k / W) | 0) - NG + 0.5, (k % W) - NG + 0.5]);
+    path.reverse(); finished.set(j.owner, smoothPath(path));
+  } else if (!j.dead) finished.set(j.owner, []);
+  active = null;
+}
+/** Chạy A* tối đa `ms` mili-giây trong khung này (gọi mỗi khung từ vòng lặp chính). */
+export function navPump(ms = 2.5) {
+  const t0 = performance.now(), hg = getHG(), bl = blocked!;
+  while (performance.now() - t0 < ms) {
+    if (!active) { active = jobs.shift() ?? null; if (!active) return; }
+    const j = active;
+    if (j.dead) { active = null; continue; }
+    const bx = j.b[0], bz = j.b[1], gk = idx(bx, bz);
+    if (!j.started) { j.started = true; run++; hn = 0; const sk = idx(j.a[0], j.a[1]); gS[sk] = 0; stamp[sk] = run; from[sk] = -1; fS[sk] = Math.max(Math.abs(j.a[0] - bx), Math.abs(j.a[1] - bz)) + 0.414 * Math.min(Math.abs(j.a[0] - bx), Math.abs(j.a[1] - bz)); hpush(sk); }
+    let n = 0;
+    while (hn > 0 && n++ < 300) {
+      if (j.it++ >= 150000) { hn = 0; break; }                                         // núi cao ở xa cần tìm sâu hơn
+      const k = hpop(); if (closed[k] === run) continue; closed[k] = run;
+      if (k === gk) { finishJob(j, true); break; }
+      const ix = ((k / W) | 0) - NG, iz = (k % W) - NG, hk = hg[k];
+      for (let d = 0; d < 8; d++) {
+        const dx = DX8[d], dz = DZ8[d], nx = ix + dx, nz = iz + dz;
+        if (nx < -NG || nx >= NG || nz < -NG || nz >= NG) continue;
+        const nk = idx(nx, nz); if (bl[nk]) continue;
+        const rise = hg[nk] - hk; if (rise > JUMP_UP + 1e-6 || -rise > DROP) continue;
+        if (dx && dz) {                                                                // không cắt góc: hai ô kề trục cũng phải đi được
+          const k1 = idx(ix + dx, iz), k2 = idx(ix, iz + dz);
+          if (bl[k1] || hg[k1] - hk > JUMP_UP + 1e-6 || hk - hg[k1] > DROP || bl[k2] || hg[k2] - hk > JUMP_UP + 1e-6 || hk - hg[k2] > DROP) continue;
+        }
+        const ng = gS[k] + (dx && dz ? 1.414 : 1) + Math.abs(rise) * 0.3 + (rise > STEP + 1e-6 ? 1.5 : 0);   // bậc phải nhảy tốn thêm công
+        if (stamp[nk] === run && ng >= gS[nk]) continue;
+        const ddx = Math.abs(nx - bx), ddz = Math.abs(nz - bz);
+        stamp[nk] = run; gS[nk] = ng; from[nk] = k; fS[nk] = ng + Math.max(ddx, ddz) + 0.414 * Math.min(ddx, ddz); hpush(nk);
+      }
     }
+    if (active === j && hn === 0) finishJob(j, stamp[gk] === run && closed[gk] === run);   // hết nút mà chưa tới đích = không có đường
   }
-  if (stamp[gk] !== run) return [];
-  const path: [number, number][] = [];
-  for (let k = gk; k !== -1; k = from[k]) path.push([((k / W) | 0) - NG + 0.5, (k % W) - NG + 0.5]);
-  path.reverse();
-  return smoothPath(path);
+}
+/** Phiên bản đồng bộ (chạy tới khi xong) — chỉ để tương thích; Bot dùng requestPath/takePath. */
+export function findPath(x0: number, z0: number, x1: number, z1: number): [number, number][] {
+  const id = -1; requestPath(id, x0, z0, x1, z1);
+  for (let g = 0; g < 100000 && pathPending(id); g++) navPump(50);
+  return takePath(id) ?? [];
 }
 /** Đường thẳng giữa hai điểm có đi được không (không vướng ô chặn, không có bậc > STEP). */
 function lineClear(ax: number, az: number, bx: number, bz: number) {

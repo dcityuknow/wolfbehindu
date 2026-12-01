@@ -1,0 +1,322 @@
+import * as THREE from "three";
+import { PX, shade, camoFn, hb, vn } from "./vxutil";
+import { SB, T, rbox, superRound, tube, rrect, extrude, cylZ } from "./smooth";
+
+/**
+ * ĐẦU KIỂU ROBLOX: đầu bo tròn mịn (siêu-elip-xoid) + mũ ACH rằn ri + kính bảo hộ trên mũ + kính râm ôm mặt + tai nghe có mic + dây quai cằm.
+ * Toạ độ tính bằng PX (1 PX = 0.056 m) trong hệ KHỚP CỔ (gốc = đỉnh vai, y lên, mặt nhìn +z); cả nhóm được thu nhỏ PX lần rồi gắn vào khớp cổ,
+ * nên head.rotation (gật / ngẩng theo chuột, giật đầu khi trúng đạn…) hoạt động y hệt đầu voxel cũ.
+ * Mọi mảnh dùng CHUNG vật liệu `mat` của người lính (màu theo đỉnh) → mờ dần khi thành hồn ma, tối đi khi chết… vẫn đúng; riêng kính bóng dùng vật liệu riêng (trả về trong `mats`).
+ */
+/** Hệ số phóng cả đầu (đầu Roblox to hơn một chút so với thân voxel cho đúng tỉ lệ ảnh mẫu). */
+const HK = 1.1;
+export const HEAD = { cy: 3.1, W: 6.5, H: 6.1, D: 5.7, nxz: 2.7, ny: 5 };
+const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+const rad = (d: number) => (d * Math.PI) / 180;
+const sstep = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+/** Điểm trên mặt đầu: độ cao y, góc psi (0 = chính diện, + sang trái nhân vật (+x), 90° = sát tai), lệch ra ngoài `off` (PX). */
+export function surf(y: number, psi: number, off = 0) {
+  const { cy, W, H, D, nxz, ny } = HEAD, yn = Math.min(0.999, Math.abs((y - cy) / (H / 2)));
+  const base = Math.pow(Math.max(0, 1 - Math.pow(yn, ny)), 1 / ny), sn = Math.abs(Math.sin(psi)), cs = Math.abs(Math.cos(psi));
+  const rho = base / Math.pow(Math.pow(sn, nxz) + Math.pow(cs, nxz), 1 / nxz);
+  const x = rho * Math.sin(psi) * W / 2, z = rho * Math.cos(psi) * D / 2;
+  const nx = x / ((W / 2) ** 2), nz = z / ((D / 2) ** 2), l = Math.hypot(nx, nz) || 1;
+  return V(x + (nx / l) * off, y, z + (nz / l) * off);
+}
+/** Độ sâu z của mặt trước đầu tại (x, y) — để đặt biểu cảm mặt / miệng sát da. */
+export function surfZ(x: number, y: number) {
+  const { cy, W, H, D, nxz, ny } = HEAD; let lo = 0, hi = D;
+  for (let i = 0; i < 28; i++) { const z = (lo + hi) / 2, f = Math.pow(Math.pow(Math.abs(x) / (W / 2), nxz) + Math.pow(z / (D / 2), nxz), ny / nxz) + Math.pow(Math.abs(y - cy) / (H / 2), ny); if (f <= 1) lo = z; else hi = z; }
+  return lo;
+}
+
+/** Hoa văn rằn ri mịn: như camoFn nhưng pha màu ở đường biên mảng (khử răng cưa) — dùng cho bề mặt cong. */
+const mixHex = (a: number, b: number, t: number) => { const r = ((a >> 16) & 255) * (1 - t) + ((b >> 16) & 255) * t, g = ((a >> 8) & 255) * (1 - t) + ((b >> 8) & 255) * t, bl = (a & 255) * (1 - t) + (b & 255) * t; return (Math.round(r) << 16) | (Math.round(g) << 8) | Math.round(bl); };
+function camoSoft(pal: number[], kind: string, seed: number) {
+  const n = pal.length;
+  if (kind === "pix") { const f = camoFn(pal, kind, seed, 0.8); return (x: number, y: number, z: number) => f(x, y, z, 0, 0, 0); }
+  return (x: number, y: number, z: number) => {
+    let v = 0.62 * vn(x / 2.0, y / 2.0, z / 2.0, seed) + 0.38 * vn(x / 0.95 + 5, y / 0.95, z / 0.95, seed + 3); v = Math.max(0, Math.min(0.9999, (v - 0.5) * 2.1 + 0.5));
+    const f = v * n, i = Math.floor(f), fr = f - i; let c = pal[i];
+    if (fr > 0.94 && i < n - 1) c = mixHex(pal[i], pal[i + 1], (fr - 0.94) * 8.3); else if (fr < 0.06 && i > 0) c = mixHex(pal[i - 1], pal[i], 0.5 + fr * 8.3);
+    return c;
+  };
+}
+
+/* ───── mũ ACH ───── */
+const HELM = { r0: 3.78, rz: 4.3, H: 4.6, y0: 4.15, zc: -0.3, n: 2.25 };
+/** Bán nửa bề rộng (trục x) của vỏ mũ ở độ cao y. */
+const helmR = (y: number) => {
+  const { r0, H, y0, n } = HELM, k = (r0 + 0.06), yy = (y - y0 - 0.38) / (H - 0.38);
+  if (yy <= 0) return r0 + 0.14; if (yy >= 1) return 0;
+  const s = Math.pow(yy, n / 2); return k * Math.pow(Math.max(0, 1 - s * s), 1 / n);
+};
+const helmZ = (y: number) => HELM.rz / HELM.r0;
+function domeGeo() {
+  const { r0, H, y0, n } = HELM, P: THREE.Vector2[] = [], N = 44, k = r0 + 0.06;
+  P.push(new THREE.Vector2(r0 - 0.5, y0 - 0.12), new THREE.Vector2(r0 + 0.28, y0 - 0.12), new THREE.Vector2(r0 + 0.31, y0 + 0.06), new THREE.Vector2(r0 + 0.17, y0 + 0.38));
+  for (let i = 1; i <= N; i++) { const t = (i / N) * Math.PI / 2; P.push(new THREE.Vector2(k * Math.pow(Math.cos(t), 2 / n), y0 + 0.38 + (H - 0.38) * Math.pow(Math.sin(t), 2 / n))); }
+  const g = new THREE.LatheGeometry(P, 176); g.applyMatrix4(T(0, 0, HELM.zc, 0, 0, 0, 1, 1, HELM.rz / HELM.r0)); return g;
+}
+function domeInner() {
+  const { r0, H, y0, n } = HELM, P: THREE.Vector2[] = [], N = 16, ri = r0 - 0.5, yb = y0 - 0.12, yt = y0 + H - 0.5;
+  for (let i = N; i >= 0; i--) { const t = (i / N) * Math.PI / 2; P.push(new THREE.Vector2(ri * Math.pow(Math.cos(t), 2 / n) + (i === N ? 0 : 0), yb + (yt - yb) * Math.pow(Math.sin(t), 2 / n))); }
+  const g = new THREE.LatheGeometry(P.reverse().reverse(), 48); g.applyMatrix4(T(0, 0, HELM.zc, 0, 0, 0, 1, 1, HELM.rz / HELM.r0)); return g;
+}
+/** Điểm trên vỏ mũ: độ cao y, góc psi (0 = trước, π = sau), lệch ra ngoài off. */
+const helmPt = (y: number, psi: number, off = 0) => { const r = helmR(y) + off; return V(Math.sin(psi) * r, y, HELM.zc + Math.cos(psi) * r * helmZ(y)); };
+/** Vòng đai quanh mũ ở độ cao y (dải phẳng, rộng w, dày t). Vòng hơi chồng đầu-cuối để che đường nối. */
+function ring(y: number, off: number, w: number, t: number, a0 = 0, a1 = Math.PI * 2 + 0.06, N = 96) {
+  const pos: number[] = [], idx: number[] = [];
+  for (let i = 0; i <= N; i++) {
+    const a = a0 + (a1 - a0) * (i / N);
+    for (const [dy, o] of [[-w / 2, 0], [w / 2, 0]] as number[][]) { const p = helmPt(y + dy, a, off + o), q = helmPt(y + dy, a, off + o + t); pos.push(p.x, p.y, p.z, q.x, q.y, q.z); }
+  }
+  for (let i = 0; i < N; i++) { const b = i * 4, c = (i + 1) * 4; idx.push(b, c, b + 1, b + 1, c, c + 1, b + 2, b + 3, c + 2, c + 2, b + 3, c + 3, b, b + 2, c, c, b + 2, c + 2, b + 1, c + 1, b + 3, b + 3, c + 1, c + 3); }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+
+
+/* ═════ ĐẦU ROBLOX CHO CÁC NƯỚC KHÁC: cùng đầu bo tròn + mắt / miệng kiểu Roblox, mỗi nước giữ đúng loại mũ riêng (mũ cối · ushanka · beret · mũ lưỡi trai · boonie · mũ sắt) + tóc ═════ */
+type ColF = (x: number, y: number, z: number) => number;
+/** Vật thể tròn xoay quanh trục y (profile [bán kính, y] đi từ dưới lên: mặt ngoài quay ra ngoài), nén theo z `zs`, dời `zc`. */
+const lathe = (prof: number[][], zs = 1, zc = 0, seg = 72) => { const g = new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), seg); g.applyMatrix4(T(0, 0, zc, 0, 0, 0, 1, 1, zs)); return g; };
+const jit = (x: number, y: number, z: number, sd: number) => hb(Math.floor(x * 4), Math.floor(y * 4), Math.floor(z * 4), sd) - 0.5;
+const numCol = (c: number, f = 1): ColF => (x, y, z) => shade(c, f * (1 + 0.07 * jit(x, y, z, 5)));
+function starShape(R: number, r: number) { const s = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = Math.PI / 2 + (i * Math.PI) / 5, q = i % 2 ? r : R, x = Math.cos(a) * q, y = Math.sin(a) * q; if (i) s.lineTo(x, y); else s.moveTo(x, y); } s.closePath(); return s; }
+/** Phù hiệu trước mũ: "star" (sao vàng nền đỏ) · "ua" (cờ xanh-vàng) · số = chấm tròn màu. m = ma trận đặt (mặt phù hiệu nhìn +z). */
+function badgeAt(M: SB, b: unknown, m: THREE.Matrix4) {
+  if (b === "star") { M.add(cylZ(1.15, 0.3, 24), 0xd02a2a, m); M.add(extrude(starShape(0.85, 0.34), 0.25, 0.05), 0xffd23f, m.clone().multiply(T(0, 0, 0.22))); }
+  else if (b === "ua") { M.add(rbox(2.4, 0.8, 0.3, 0.15, 2), 0x1d56b8, m.clone().multiply(T(0, 0.4, 0))); M.add(rbox(2.4, 0.8, 0.3, 0.15, 2), 0xffd23f, m.clone().multiply(T(0, -0.4, 0))); }
+  else if (typeof b === "number") M.add(cylZ(0.75, 0.28, 20), b, m);
+}
+/** Phù hiệu trên mũ sắt (cn, ua) — mũ ACH dùng chung với lính Mỹ. */
+function addHelmetBadge(M: SB, hat: any) {
+  const yg = HELM.y0 + 2.3, p = helmPt(yg, 0, 0.1), slope = (helmPt(yg + 0.3, 0, 0).z - helmPt(yg - 0.3, 0, 0).z) / 0.6;
+  badgeAt(M, hat.badge, T(p.x, p.y, p.z, Math.atan(slope), 0, 0));
+}
+/** Tóc: lớp tóc ôm phía sau + hai bên đầu (thò ra dưới vành mũ) + một dải mái trước trán. */
+function addHair(M: SB, hair: number) {
+  const f: ColF = (x, y, z) => shade(hair, 0.9 + 0.1 * sstep(2.5, 6.4, y) + 0.05 * jit(x, y, z, 9));
+  M.add(superRound(HEAD.W + 0.34, 3.9, HEAD.D + 0.3, HEAD.nxz, 4), f, T(0, 4.5, -0.55));
+  M.add(rbox(5.8, 1.0, 0.9, 0.4, 3), f, T(0, 5.2, surfZ(0, 5.2) - 0.05));
+}
+/** Mũ theo `def.hat.kind` (trừ "helmet"): pith · beret · cap · boonie · ushanka. Toạ độ đầu (PX), đỉnh đầu y ≈ 6.15. */
+function addHat(M: SB, def: any, camo: ColF) {
+  const h = def.hat, solid = typeof h.c === "number";
+  const col = (f = 1): ColF => (solid ? numCol(h.c, f) : (x, y, z) => shade(camo(x + 1.3, y, z - 2.1), f));
+  switch (h.kind) {
+    case "pith": {   // mũ cối: vành rộng + chỏm tròn + dải viền + sao
+      M.add(lathe([[0, 5.0], [6.2, 4.7], [6.55, 4.87], [6.35, 5.13], [4.0, 5.27], [0, 5.27]], 1, 0.15), numCol(h.brim));
+      M.add(lathe([[0, 5.2], [4.02, 5.2], [4.2, 5.95], [3.9, 7.15], [2.75, 8.25], [1.0, 8.8], [0, 8.9]], 0.95, -0.1), col(1));
+      M.add(lathe([[3.9, 5.25], [4.32, 5.25], [4.34, 5.85], [3.95, 5.85]], 0.95, -0.1), col(0.68));
+      badgeAt(M, h.badge, T(0, 6.6, 3.85, -0.22, 0, 0)); break;
+    }
+    case "beret": {  // mũ nồi: đĩa dẹt lệch sang một bên + dải viền + núm + huy hiệu
+      M.add(superRound(8.8, 2.5, 8.6, 2.1, 3.2), col(1), T(0.6, 6.0, -0.2, 0.05, 0, -0.14));
+      M.add(lathe([[3.35, 4.6], [3.75, 4.6], [3.8, 5.3], [3.4, 5.3]], 0.92, -0.15), col(0.72));
+      M.add(rbox(0.55, 0.5, 0.55, 0.2, 2), col(0.8), T(0.9, 7.35, -0.2));
+      const a = -rad(40); badgeAt(M, h.badge, T(Math.sin(a) * 3.9, 4.95, -0.15 + Math.cos(a) * 3.9 * 0.92 + 0.04, 0, a, 0)); break;
+    }
+    case "cap": {    // mũ lưỡi trai: chỏm tròn + lưỡi trai cong xuống + núm + huy hiệu
+      M.add(lathe([[0, 4.5], [3.78, 4.5], [3.92, 5.2], [3.74, 6.3], [2.95, 7.4], [1.5, 8.05], [0, 8.25]], 0.9, -0.2), col(1));
+      M.add(extrude(rrect(5.8, 3.4, 1.4), 0.45, 0.15), numCol(h.visor), T(0, 4.75, 4.5, Math.PI / 2 + 0.22, 0, 0));
+      M.add(new THREE.SphereGeometry(0.4, 12, 8), col(0.8), T(0, 8.25, -0.2));
+      badgeAt(M, h.badge, T(0, 6.2, 3.3, -0.2, 0, 0)); break;
+    }
+    case "boonie": { // mũ tai bèo: chỏm mềm + vành rộng rủ xuống + dải đen
+      M.add(lathe([[0, 4.9], [3.8, 4.9], [4.0, 5.6], [3.8, 6.7], [2.9, 7.6], [1.2, 8.0], [0, 8.05]], 0.9, -0.2), col(1));
+      M.add(lathe([[0, 5.15], [5.6, 4.85], [6.9, 4.35], [7.0, 4.58], [6.0, 5.2], [4.0, 5.4], [0, 5.4]], 1, 0.05), col(0.82));
+      M.add(lathe([[3.95, 5.4], [4.15, 5.4], [4.2, 5.95], [3.98, 5.95]], 0.9, -0.2), 0x2a2a22); break;
+    }
+    case "ushanka": {  // mũ lông ushanka: chỏm vuông bo + hai tai rủ + vành sau + dải lông trước trán + sao
+      const fur = numCol(shade(h.c, 0.85));
+      M.add(superRound(8.2, 3.6, 8.5, 2.6, 3.2), col(1), T(0, 6.4, -0.1));
+      for (const s of [-1, 1]) M.add(rbox(1.7, 4.6, 4.2, 0.6, 3), fur, T(s * 3.95, 3.7, -0.4));
+      M.add(rbox(6.8, 2.6, 1.5, 0.6, 3), fur, T(0, 4.6, -3.35));
+      M.add(rbox(7.0, 1.0, 1.6, 0.4, 3), fur, T(0, 5.0, 2.75));
+      badgeAt(M, h.badge, T(0, 6.5, 4.32, 0, 0, 0)); break;
+    }
+  }
+}
+
+export function buildRobloxHead(def: any, mat: THREE.Material, _U?: unknown) {
+  const skin: number = def.headSkin ?? def.skin, pal: number[] = def.uni.pal;
+  const helmet = def.hat?.kind === "helmet", us = !!def.hat?.nvg;   // us = bộ phụ kiện chiến thuật đầy đủ (kính bảo hộ, kính râm, tai nghe) · helmet = có mũ sắt ACH
+  const camo = camoSoft(pal, def.uni.kind === "plain" ? "blob" : def.uni.kind, def.uni.seed + 5);
+  const gloss = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.16, metalness: 0.25, side: THREE.DoubleSide });
+  const shell = new THREE.Group(); shell.scale.setScalar(PX * HK);
+  const neck = new THREE.Group(); neck.position.set(0, 24 * PX, 0); neck.add(shell);
+
+  const M = new SB(), G = new SB(), SH = new SB(), SHG = new SB();   // chính (mat) · kính bóng · kính râm (tắt được) · kính râm bóng
+  const BLK = 0x1b1c1f, BLK2 = 0x2a2c30, GREY = 0x4a4d52;
+
+  /* ── đầu: da mịn, hơi tối ở cằm ── */
+  M.add(superRound(HEAD.W, HEAD.H, HEAD.D, HEAD.nxz, HEAD.ny), (x, y, z) => shade(skin, 0.9 + 0.1 * sstep(0.2, 5.2, y) - 0.03 * Math.max(0, -z) / 3), T(0, HEAD.cy, 0));
+  /* miệng: do bộ mặt động (buildFaceFx) vẽ — khép = nét nhỏ hơi cong như mặt Roblox, mở/cười/mếu khi nói và biểu cảm */
+
+  if (helmet) {
+  /* ── mũ ACH: vỏ rằn ri liền mạch theo vị trí, mép dưới tối hơn (giả bóng đổ) ── */
+  M.add(domeGeo(), (x, y, z) => { const c = camo(x + 1.3, y, z - 2.1); const d = sstep(HELM.y0 + 0.05, HELM.y0 + 0.9, y); return shade(c, 0.74 + 0.26 * d + 0.04 * (hb(Math.floor(x * 6), Math.floor(y * 6), Math.floor(z * 6), 3) - 0.5)); });
+  M.add(domeInner(), 0x23251d);
+  /* đai thun đen quanh chân mũ + 4 miếng nhận diện hồng ngoại màu kem */
+  M.add(ring(HELM.y0 + 0.95, 0.0, 0.62, 0.2), BLK2);
+  if (us) for (const a of [rad(142), rad(-142), rad(40), rad(-38)]) { const p = helmPt(HELM.y0 + 0.95, a, 0.2); M.add(rbox(1.3, 0.58, 0.2, 0.1, 2), 0xbfba8a, T(p.x, p.y, p.z, 0, a, 0)); }
+  /* quai mũ: sợi đen từ mép mũ hai bên → dưới cằm (có hai nút nhựa ở tai) */
+  for (const s of [-1, 1]) {
+    const pts = [[rad(104), 4.15, 0.12], [rad(92), 3.05, 0.11], [rad(70), 1.55, 0.1], [rad(45), 0.45, 0.1], [rad(18), 0.12, 0.1], [0, 0.07, 0.1]].map(([a, y, o]) => surf(y, s * a, o));
+    M.add(tube(pts, 0.17, 30, 6), BLK);
+    const k = surf(3.2, s * rad(96), 0.15); M.add(rbox(0.55, 0.9, 0.9, 0.2, 2), BLK2, T(k.x, k.y, k.z));
+  }
+  }
+  if (us) {
+  /* tai nghe liên lạc: hai chụp tai đen viền xám + mic cần cong tới sát miệng */
+  for (const s of [-1, 1]) {
+    M.add(rbox(1.2, 3.5, 3.1, 0.55, 3), BLK, T(s * 3.78, 2.85, -0.2));
+    M.add(rbox(0.5, 2.5, 2.2, 0.3, 3), GREY, T(s * 4.34, 2.85, -0.2));
+    M.add(rbox(0.3, 1.1, 1.0, 0.15, 2), BLK2, T(s * 4.58, 2.85, -0.2));
+    M.add(rbox(0.7, 1.7, 0.8, 0.3, 2), BLK2, T(s * 3.7, 4.55, -0.2));     // gọng nối lên dưới mũ
+  }
+  { const pts = [[rad(100), 1.9, 1.0], [rad(82), 1.2, 0.85], [rad(58), 0.8, 0.7], [rad(36), 0.85, 0.75], [rad(19), 1.25, 0.8]].map(([a, y, o]) => surf(y, a, o)); M.add(tube(pts, 0.17, 40, 8), BLK);
+    const e = pts[pts.length - 1]; M.add(new THREE.SphereGeometry(0.46, 14, 10), 0x141518, T(e.x, e.y, e.z + 0.15, 0, 0, 0, 1, 0.8, 1)); }
+
+  /* ── kính bảo hộ (goggles) trượt trên trán mũ: khung đen bo góc + mặt kính tối bóng + dây thun quanh mũ ── */
+  {
+    const yg = HELM.y0 + 2.45, p = helmPt(yg, 0, 0.32), slope = (helmPt(yg + 0.3, 0, 0).z - helmPt(yg - 0.3, 0, 0).z) / 0.6, rx = Math.atan(slope);
+    const mG = T(p.x, p.y, p.z, rx, 0, 0);
+    M.add(extrude(rrect(5.4, 2.6, 1.0), 0.9, 0.25), BLK, mG);
+        G.add(extrude(rrect(4.6, 1.85, 0.8), 0.55, 0.1), 0x0b1119, mG.clone().multiply(T(0, 0, 0.45)));
+    for (const s of [-1, 1]) M.add(rbox(0.7, 1.4, 1.2, 0.25, 2), BLK2, mG.clone().multiply(T(s * 2.95, 0, -0.2)));   // kẹp dây hai bên
+    M.add(ring(yg - 0.1, -0.03, 0.7, 0.18, -rad(112), rad(112), 60), 0x202225);
+  }
+
+  /* ── kính râm ôm mặt: tròng đen bóng cong theo mặt (góc mũi bo, đáy vát) + khung viền đủ 4 cạnh + gọng gác tai ── */
+  {
+    const yE = HEAD.cy + 0.55;
+    const lo = (u: number) => yE - 0.6 + 0.3 * u * u + 0.32 * Math.pow(1 - u, 7), hi = (u: number) => yE + 0.6 - 0.16 * u * u - 0.22 * Math.pow(1 - u, 7);
+    const psiOf = (s: number, u: number) => s * rad(7 + 72 * u);
+    const grid = (s: number) => {
+      const NU = 26, NV = 8, pos: number[] = [], idx: number[] = [];
+      for (let i = 0; i <= NU; i++) { const u = i / NU; for (let j = 0; j <= NV; j++) { const v = j / NV, p = surf(lo(u) + (hi(u) - lo(u)) * v, psiOf(s, u), 0.2); pos.push(p.x, p.y, p.z); } }
+      for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) { const a = i * (NV + 1) + j, b = a + 1, c = a + NV + 1, d = c + 1; if (s > 0) idx.push(a, b, c, b, d, c); else idx.push(a, c, b, b, c, d); }
+      const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+    };
+    for (const s of [-1, 1]) {
+      SHG.add(grid(s), (x, y, z) => mixHex(0x07090c, 0x2b3644, 0.9 * sstep(yE - 0.2, yE + 0.6, y) * (1 - 0.5 * sstep(0.3, 3.2, Math.abs(x)))));
+      const top: THREE.Vector3[] = [], bot: THREE.Vector3[] = [];
+      for (let i = 0; i <= 16; i++) { const u = i / 16; top.push(surf(hi(u) + 0.02, psiOf(s, u), 0.24)); bot.push(surf(lo(u) - 0.02, psiOf(s, u), 0.24)); }
+      SH.add(tube(top, 0.12, 40, 6), BLK); SH.add(tube(bot, 0.1, 40, 6), BLK);
+      for (const u of [0, 1]) { const e: THREE.Vector3[] = []; for (let j = 0; j <= 6; j++) e.push(surf(lo(u) + (hi(u) - lo(u)) * (j / 6), psiOf(s, u), 0.24)); SH.add(tube(e, 0.11, 12, 6), BLK); }
+      const arm = [surf(yE + 0.4, s * rad(79), 0.24), surf(yE + 0.4, s * rad(96), 0.3), V(s * 4.0, yE + 0.35, -0.9)]; SH.add(tube(arm, 0.14, 12, 6), BLK);
+    }
+    SH.add(tube([surf(yE + 0.42, -rad(7), 0.26), surf(yE + 0.5, 0, 0.32), surf(yE + 0.42, rad(7), 0.26)], 0.12, 12, 6), BLK);   // cầu mũi
+  }
+
+  }
+  if (!us) { addHair(M, def.hair); if (helmet) addHelmetBadge(M, def.hat); else addHat(M, def, camo); }   // nước khác: tóc + mũ riêng
+  shell.add(M.mesh(mat)); const gm = G.mesh(gloss); shell.add(gm);
+  const shades = new THREE.Group(); shades.add(SH.mesh(mat), SHG.mesh(gloss)); shell.add(shades);
+  const fx = buildFaceFx(shell, skin, shades, def.hair, us);
+  return { neck, face: fx.face, expr: fx.expr, mats: [gloss] as THREE.Material[], shades };
+}
+
+/** Tham số biểu cảm liên tục (cảnh quay / phòng họp lái bộ mặt này; mọi thứ mặc định = trung tính). */
+export interface ExprOpt {
+  eo?: number;      // độ mở mắt: 1 bình thường · >1 trợn · <0.18 nhắm
+  gx?: number; gy?: number; pupil?: number;   // hướng nhìn ngang/dọc (-1..1) · co giãn đồng tử
+  bl?: number; br?: number;                   // nâng mày trái / phải (+ lên)
+  ba?: number;      // góc mày: + giận (đầu mày cụp xuống) · − sợ/buồn (đầu mày xếch lên)
+  open?: number;    // độ há miệng 0..1
+  w?: number;       // bề rộng miệng (đơn vị đầu Roblox, ~1.7 bình thường, tối đa ~3.2)
+  curve?: number;   // + cười · − mếu
+  skew?: number;    // nhếch lệch một bên
+  teeth?: number;   // 1 = luôn lộ răng khi há
+  sweat?: number; tear?: number; vein?: number;   // 0..1
+  t?: number;       // thời gian (cho giọt mồ hôi/nước mắt chạy)
+}
+export interface HeadFace { face: (mode: number) => void; expr: (o: ExprOpt) => void }
+
+/**
+ * Bộ mặt của đầu Roblox. Mọi mảnh đặt theo độ cong thật của đầu (surfZ). MIỆNG là một dải 11 cột động (đóng/mở/cười/mếu/lệch/răng/lưỡi) —
+ * đây là miệng DUY NHẤT của đầu (không còn nét miệng nướng sẵn), nên khi nói / đổi biểu cảm chỉ có đúng một miệng cử động.
+ *  face(mode): 0 bình thường · 1 ĐAU · 2 CHẾT nhắm mắt há miệng · 3 CHẾT mắt X lè lưỡi · 4 CHẾT trợn mắt · 5 NGẤT
+ *              · ≥10 (phiên tòa): 10 + mắt*10 + miệng — mắt 0 thường/1 trợn/2 giận/3 nheo · miệng 0 khép/1 hé/2 há to.
+ *  expr(o): biểu cảm liên tục, chỉ có tác dụng khi đang ở mode 0 (hoặc ≥10 không áp dụng). Kính râm (nếu có) tự tháo khi biểu cảm mạnh.
+ */
+function buildFaceFx(neck: THREE.Object3D, skin: number, shades: THREE.Object3D, hair: number, hasShades: boolean): HeadFace {
+  const mk = (c: number) => new THREE.MeshStandardMaterial({ color: c, roughness: 1 });
+  const SK = mk(skin), DK = mk(0x1c1210), IN = mk(0x1b0505), TG = mk(0xb04458), WH = mk(0xf4f4f4), BR = mk(0x2a2018), HR = mk(hair);
+  const LIP = mk(shade(skin, 0.34)), TEETH = mk(0xf2eee2), SWT = new THREE.MeshBasicMaterial({ color: 0xbfe4ff, transparent: true }), VEIN = mk(0xc23a3a);
+  const part = (m: THREE.Material, w: number, h: number, x: number, y: number, dz = 0, rz = 0) => {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(w * 0.78, h * 0.78, 0.5), m); b.position.set(x, y, surfZ(x, y) + 0.12 + dz); b.rotation.z = rz; b.visible = false; neck.add(b); return b;
+  };
+  const place = (b: THREE.Mesh, x: number, y: number, dz: number) => { b.position.set(x, y, surfZ(x, y) + 0.12 + dz); };
+  const ex = [-1.6, 1.6], EY = HEAD.cy - 0.35;
+  const lid = ex.map((x) => part(SK, 2.3, 1.5, x, EY, 0.1)), lash = ex.map((x) => part(DK, 2.1, 0.4, x, EY - 0.4, 0.3));
+  const xe = ex.flatMap((x) => [part(DK, 2.7, 0.5, x, EY, 0.35, Math.PI / 4), part(DK, 2.7, 0.5, x, EY, 0.36, -Math.PI / 4)]);
+  const wide = ex.map((x) => part(WH, 2.4, 2.3, x, EY + 0.2, 0.15)), pup = ex.map((x) => part(DK, 0.9, 0.9, x, EY + 0.2, 0.3)), brow = ex.flatMap((x, k) => [part(BR, 2.6, 0.55, x, EY + 2.1, 0.2, (k ? -1 : 1) * 0.18)]);
+  const mSm = part(DK, 2.0, 0.7, 0, 1.35, 0.1), mO = part(IN, 2.0, 2.2, 0, 1.15, 0.2), mBig = part(IN, 2.8, 3.0, 0, 1.0, 0.2), tongueOld = part(TG, 1.4, 1.1, 0, 0.35, 0.45);
+  // mắt thường (khi không đeo kính râm): tròng trắng + con ngươi + lông mày màu tóc — cũng là mắt do expr() điều khiển
+  const eyeW = ex.map((x) => part(WH, 1.55, 2.0, x, EY, 0.12)), eyeP = ex.map((x) => part(DK, 1.0, 1.5, x, EY - 0.05, 0.28)), brow0 = ex.map((x, k) => part(HR, 2.7, 0.62, x, EY + 1.75, 0.2, (k ? -1 : 1) * 0.08));
+  const sweatM = [0, 1, 2].map((k) => part(SWT, 0.7, 1.3, 3.0 - k * 0.1, EY + 2, 0.3)), tearM = part(SWT, 0.7, 1.1, -1.6, EY - 1.2, 0.35), veinM = [part(VEIN, 1.5, 0.45, -2.5, EY + 2.5, 0.35, Math.PI / 4), part(VEIN, 1.5, 0.45, -2.5, EY + 2.5, 0.36, -Math.PI / 4)];
+
+  /* ── miệng động: 21 cột hẹp chồng nhau (nét cong mịn) ── */
+  const NC = 21, CX = (i: number) => (i - 10) * 0.16;
+  const col = Array.from({ length: NC }, (_, i) => part(LIP, 0.3, 0.3, CX(i), 1.5, 0.1));
+  const teethM = part(TEETH, 1, 0.3, 0, 1.5, 0.3), tongue = part(TG, 1, 0.4, 0, 1.0, 0.25);
+  const mouthParts: THREE.Object3D[] = [...col, teethM, tongue];
+  const CLOSED_W = 1.75, BASE_Y = 1.5;
+  const mouth = (open: number, w: number, curve: number, skew: number, teeth: number) => {
+    const op = Math.max(0, Math.min(1, open)), isOpen = op > 0.08, half = Math.min(3.3, Math.max(0.8, w)) / 2, th = isOpen ? 0.3 + op * 1.0 : 0.24;
+    for (let i = 0; i < NC; i++) {
+      const x = CX(i), m = col[i], on = Math.abs(x) <= half + 0.08; m.visible = on; if (!on) continue;
+      const u = x / 1.6, cy = BASE_Y + curve * (isOpen ? 0.25 : 0.55) * u * u + skew * 0.3 * u, top = cy + (isOpen ? 0.15 : 0), tt = isOpen ? Math.max(0.3, Math.min(th, top - 0.6)) : th, yc = top - tt / 2;   // đáy miệng không tụt quá cằm
+      m.material = isOpen ? IN : LIP; m.scale.set(1, tt / 0.3, 1); place(m, x, yc, 0.1 + (isOpen ? 0.05 : 0));
+    }
+    const showT = isOpen && (teeth > 0.5 || op > 0.3), topC = BASE_Y + 0.1;
+    teethM.visible = showT; if (showT) { teethM.scale.set(Math.max(0.2, half * 1.5), 1, 1); place(teethM, 0, topC - 0.18, 0.3); }
+    tongue.visible = isOpen && op > 0.65; if (tongue.visible) { tongue.scale.set(Math.max(0.2, half * 0.9), 1, 1); place(tongue, 0, Math.max(0.75, topC - th + 0.28), 0.25); }
+  };
+  const hideAll = () => { for (const p of [...lid, ...lash, ...xe, ...wide, ...pup, ...brow, mSm, mO, mBig, tongueOld, ...eyeW, ...eyeP, ...brow0, ...sweatM, tearM, ...veinM, ...mouthParts]) p.visible = false; };
+  const on = (a: THREE.Object3D[]) => a.forEach((p) => (p.visible = true));
+
+  /* ── biểu cảm liên tục ── */
+  const expr0: ExprOpt = {};
+  const applyExpr = (o: ExprOpt) => {
+    const eo = Math.max(0.06, Math.min(1.5, o.eo ?? 1)), t = o.t ?? 0, ba = o.ba ?? 0, pu = o.pupil ?? 1;
+    const strong = eo > 1.15 || ba > 0.35 || ba < -0.35 || (o.sweat ?? 0) > 0.5 || (o.vein ?? 0) > 0.5 || (o.tear ?? 0) > 0.5;
+    const eyesOn = !hasShades || strong; shades.visible = hasShades && !strong;
+    for (let k = 0; k < 2; k++) {
+      const x = ex[k], opn = eo > 0.18, dy = eo < 1 ? -(1 - eo) * 0.45 : 0, lift = (k ? o.br : o.bl) ?? 0;
+      eyeW[k].visible = eyesOn && opn; eyeP[k].visible = eyesOn && opn; lash[k].visible = eyesOn && !opn;
+      eyeW[k].scale.set(1, Math.min(1.4, eo), 1); place(eyeW[k], x, EY + dy, 0.12);
+      eyeP[k].scale.set(pu, Math.min(1, eo * 1.1) * pu, 1); place(eyeP[k], x + (o.gx ?? 0) * 0.45, EY - 0.05 + dy + (o.gy ?? 0) * 0.3, 0.28);
+      place(lash[k], x, EY - 0.3, 0.3);
+      const b = brow0[k]; b.visible = eyesOn; place(b, x, EY + 1.75 + Math.min(0.7, Math.max(-0.3, (eo - 1) * 0.9)) + lift * 0.3, 0.2); b.rotation.z = (k ? -1 : 1) * (0.08 - ba * 0.45);
+    }
+    mouth(o.open ?? 0, o.w ?? CLOSED_W, o.curve ?? 0.2, o.skew ?? 0, o.teeth ?? 0);
+    const sw = o.sweat ?? 0; sweatM.forEach((m, k) => { const v = sw > 0.12 + 0.3 * k; m.visible = v; if (!v) return; const f = (t * 0.55 + k * 0.37) % 1; place(m, 3.0 - k * 0.12 - f * 0.1, EY + 2.2 - f * 3.2, 0.3); SWT.opacity = 1; m.scale.y = 0.9 + 0.5 * f; });
+    tearM.visible = (o.tear ?? 0) > 0.45; if (tearM.visible) { const f = (t * 0.5) % 1; place(tearM, -1.6, EY - 1.1 - f * 1.6, 0.35); }
+    const vn = o.vein ?? 0; veinM.forEach((m) => { m.visible = vn > 0.5; m.scale.setScalar(0.8 + 0.2 * Math.sin(t * 14)); });
+  };
+
+  let cur = -1;
+  const face = (mode: number) => {
+    if (mode === cur) return; cur = mode; hideAll(); shades.visible = hasShades && mode === 0;
+    if (mode === 0) applyExpr(expr0);
+    else if (mode === 1) { on(lid); on(lash); mSm.visible = true; }
+    else if (mode === 2) { on(lid); on(lash); mO.visible = true; }
+    else if (mode === 3) { on(lid); on(xe); mO.visible = true; tongueOld.visible = true; }
+    else if (mode === 4) { on(wide); on(pup); on(brow); mBig.visible = true; }
+    else if (mode === 5) { on(lid); on(lash); mouth(0, CLOSED_W, -0.1, 0, 0); }
+    else if (mode >= 10) {   // phiên tòa: 10 + mắt*10 + miệng
+      const m = mode - 10, eyes = Math.floor(m / 10), mo = m % 10;
+      applyExpr({ eo: [1, 1.45, 0.78, 0.45][eyes] ?? 1, ba: [0, -0.3, 0.6, 0.35][eyes] ?? 0, open: [0, 0.35, 0.95][mo] ?? 0, curve: [0.2, 0, -0.35][mo] ?? 0 });
+      cur = mode;
+    }
+  };
+  face(0);   // khởi tạo: mắt + miệng khép (trước đây đầu Roblox chưa có mắt cho tới lần đổi biểu cảm đầu tiên)
+  const expr = (o: ExprOpt) => { if (cur !== 0) return; applyExpr(o); };
+  return { face, expr };
+}

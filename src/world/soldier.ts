@@ -6,30 +6,10 @@ import * as THREE from "three";
  * Mỗi nước một quân phục riêng: hoa văn rằn ri, mũ, áo giáp, ba lô, găng, ghệt, cờ trên tay áo.
  * Muốn đổi người / đội hình: sửa mảng CH bên dưới, và SQUAD trong config.ts.
  */
-export const PX = 0.056;
-
-/* ───── nhiễu giá trị (không cần thư viện) ───── */
-const hb = (a: number, b: number, c: number, s: number) => { let h = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263) + Math.imul(c | 0, 1442695041) + Math.imul(s | 0, 1274126177)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
-const sm = (t: number) => t * t * (3 - 2 * t), lp = (a: number, b: number, t: number) => a + (b - a) * t;
-function vn(x: number, y: number, z: number, s: number) {
-  const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z), fx = sm(x - xi), fy = sm(y - yi), fz = sm(z - zi), g = (a: number, b: number, c: number) => hb(xi + a, yi + b, zi + c, s);
-  return lp(lp(lp(g(0, 0, 0), g(1, 0, 0), fx), lp(g(0, 1, 0), g(1, 1, 0), fx), fy), lp(lp(g(0, 0, 1), g(1, 0, 1), fx), lp(g(0, 1, 1), g(1, 1, 1), fx), fy), fz);
-}
-export const shade = (hex: number, f: number) => { const r = Math.min(255, Math.round(((hex >> 16) & 255) * f)), g = Math.min(255, Math.round(((hex >> 8) & 255) * f)), b = Math.min(255, Math.round((hex & 255) * f)); return (r << 16) | (g << 8) | b; };
-
-type Fn = (i: number, j: number, k: number, nx: number, ny: number, nz: number) => number;
-/** Hoa văn quân phục. plain = gần trơn · blob = rằn ri mảng mềm · pix = mảng vuông 2x2 (digital). */
-function camoFn(pal: number[], kind: string, seed: number, sc = 1): Fn {
-  const n = pal.length;
-  if (kind === "plain") return (i, j, k) => ((hb(i, j, k, seed) * 0.5 + vn(i / 2.4 / sc, j / 2.4 / sc, k / 2.4 / sc, seed) * 0.5) > 0.8 ? pal[1] : pal[0]);
-  return (i, j, k) => {
-    let v: number;
-    if (kind === "pix") { const a = Math.floor(i / (2 * sc)), b = Math.floor(j / (2 * sc)), c = Math.floor(k / (2 * sc)); v = 0.72 * vn((a * 2) / 3.4, (b * 2) / 3.4, (c * 2) / 3.4, seed) + 0.28 * hb(a, b, c, seed + 9); }
-    else v = 0.7 * vn(i / 3.4 / sc, j / 3.4 / sc, k / 3.4 / sc, seed) + 0.3 * vn(i / 1.7 / sc + 5, j / 1.7 / sc, k / 1.7 / sc, seed + 3);
-    v = (v - 0.5) * 1.7 + 0.5;
-    return pal[Math.max(0, Math.min(n - 1, Math.floor(v * n)))];
-  };
-}
+import { PX, hb, vn, sm, lp, shade, camoFn, type Fn } from "./vxutil";
+import { buildRobloxHead, type ExprOpt } from "./robloxHead";
+import { SB, T, rbox } from "./smooth";
+export { PX, shade };
 
 /* ───── cờ trên tay áo ───── */
 const FC: Record<string, number> = { R: 0xd02a2a, B: 0x1d56b8, W: 0xf4f4f4, Y: 0xffd23f, G: 0x1f9a4a, O: 0xff9933, K: 0x222222 };
@@ -40,17 +20,17 @@ const FLAG: Record<string, string[]> = {
 
 /* ───── 11 người lính (k = mã) ───── */
 export const CH: any[] = [
-  { k: "vn", skin: 0xf0c9a2, hair: 0x15110d, uni: { pal: [0x4c6633, 0x56703a], kind: "plain", seed: 11 }, hat: { kind: "pith", c: 0x62803e, brim: 0x4c6633, badge: "star" }, tabs: 0xd42a2a, boots: 0x2b2b26, belt: 0x3a2f1f, glove: null, vest: null, pack: null },
-  { k: "us", skin: 0xf2cdb0, hair: 0x4a3220, uni: { pal: [0x5a4a36, 0xa89874, 0x7b7d52, 0x4f5a34], kind: "blob", seed: 21 }, hat: { kind: "helmet", c: "uni", nvg: true }, vest: 0x8a7a58, pouch: 0x6e6044, pack: 0x6e6a48, glove: 0x2a2a2a, boots: 0x8a6f4a, belt: 0x5a4a32, knee: true },
-  { k: "ru", skin: 0xf3d0b8, hair: 0xb98f58, uni: { pal: [0x3b4a2c, 0x6c7a48, 0xb5a672, 0x5a4631], kind: "pix", seed: 31 }, hat: { kind: "ushanka", c: 0x8a868c, badge: "star" }, vest: 0x4a5236, pouch: 0x3a4128, pack: 0x4a5a3a, glove: 0x1f1f1f, boots: 0x2a2420, belt: 0x2f2a22 },
-  { k: "ng", skin: 0x5a3a28, hair: 0x0d0b0a, uni: { pal: [0x2f3b24, 0x55703a, 0x7a6238, 0xa89c6d], kind: "blob", seed: 41 }, hat: { kind: "beret", c: 0x2a4a2a, badge: 0xd9b13b }, boots: 0x2b2822, belt: 0x2a2a22, glove: null, vest: null, pack: null },
-  { k: "bd", skin: 0xa87048, hair: 0x100c0a, uni: { pal: [0x2a3d22, 0x4b6a36, 0x6a7a40, 0x3c3220], kind: "blob", seed: 51 }, hat: { kind: "cap", c: "uni", visor: 0x2a3a22, badge: 0xd02a2a }, boots: 0x1c1c1c, belt: 0x2a2a22, glove: null, vest: null, pack: null },
-  { k: "id", skin: 0xc08a58, hair: 0x0e0b09, uni: { pal: [0x1f2a17, 0x4a5a2e, 0x7a5a30, 0x9a8a58], kind: "blob", seed: 61 }, hat: { kind: "beret", c: 0xb01820, badge: 0xd9b13b }, vest: 0x2d3524, pouch: 0x20281a, glove: 0x1c1c1c, boots: 0x1c1c1c, belt: 0x2a2a22, pack: null },
-  { k: "in", skin: 0xb98258, hair: 0x0c0a09, uni: { pal: [0x3a3a28, 0x6a6a3a, 0x8a6a3c, 0x55603a], kind: "pix", seed: 71 }, hat: { kind: "beret", c: 0x7a1e2a, badge: 0xd9b13b }, boots: 0x2a2420, belt: 0x2f2a22, glove: null, vest: null, pack: null },
-  { k: "cn", skin: 0xf0c8a0, hair: 0x0d0b0a, uni: { pal: [0x2e3a22, 0x587036, 0x8a9a5a, 0xb2a47a, 0x3a2e1e], kind: "pix", seed: 81 }, hat: { kind: "helmet", c: "uni", badge: "star" }, vest: 0x4a5535, pouch: 0x3a4428, pack: 0x44502f, glove: 0x2a2a2a, boots: 0x1f1f1f, belt: 0x2f2a22 },
-  { k: "ph", skin: 0xc89868, hair: 0x120e0b, uni: { pal: [0x2c3c22, 0x4c6a3a, 0x7a8a50, 0x5a4a30], kind: "pix", seed: 91 }, hat: { kind: "boonie", c: "uni" }, boots: 0x3a3328, belt: 0x2f2a22, glove: null, vest: null, pack: null },
-  { k: "ua", skin: 0xf1cfb4, hair: 0x6a4a2a, uni: { pal: [0x3d3a22, 0x6b6c3c, 0xa28f5c, 0x4a3a28], kind: "pix", seed: 101 }, hat: { kind: "helmet", c: "uni", badge: "ua" }, vest: 0x6a5a3c, pouch: 0x54482e, pack: 0x5a5030, glove: 0x2a2a2a, boots: 0x6b5a3c, belt: 0x4a3f2a, knee: true },
-  { k: "kr", skin: 0xf0d0b4, hair: 0x0d0c0b, uni: { pal: [0x2a3326, 0x47573a, 0x7a7650, 0x1f1f1a], kind: "pix", seed: 111 }, hat: { kind: "cap", c: "uni", visor: 0x1f1f1a, badge: 0xd9b13b }, boots: 0x1a1a1a, belt: 0x1f1f1a, glove: null, vest: null, pack: null },
+  { k: "vn", head: "roblox", skin: 0xf0c9a2, hair: 0x15110d, uni: { pal: [0x4c6633, 0x56703a], kind: "plain", seed: 11 }, hat: { kind: "pith", c: 0x62803e, brim: 0x4c6633, badge: "star" }, tabs: 0xd42a2a, boots: 0x2b2b26, belt: 0x3a2f1f, glove: null, vest: null, pack: null },
+  { k: "us", head: "roblox", headSkin: 0xf0c98a, skin: 0xf2cdb0, hair: 0x4a3220, uni: { pal: [0x5a4a36, 0xa89874, 0x7b7d52, 0x4f5a34], kind: "blob", seed: 21 }, hat: { kind: "helmet", c: "uni", nvg: true }, vest: 0x8a7a58, pouch: 0x6e6044, pack: 0x6e6a48, glove: 0x2a2a2a, boots: 0x8a6f4a, belt: 0x5a4a32, knee: true },
+  { k: "ru", head: "roblox", skin: 0xf3d0b8, hair: 0xb98f58, uni: { pal: [0x3b4a2c, 0x6c7a48, 0xb5a672, 0x5a4631], kind: "pix", seed: 31 }, hat: { kind: "ushanka", c: 0x8a868c, badge: "star" }, vest: 0x4a5236, pouch: 0x3a4128, pack: 0x4a5a3a, glove: 0x1f1f1f, boots: 0x2a2420, belt: 0x2f2a22 },
+  { k: "ng", head: "roblox", skin: 0x5a3a28, hair: 0x0d0b0a, uni: { pal: [0x2f3b24, 0x55703a, 0x7a6238, 0xa89c6d], kind: "blob", seed: 41 }, hat: { kind: "beret", c: 0x2a4a2a, badge: 0xd9b13b }, boots: 0x2b2822, belt: 0x2a2a22, glove: null, vest: null, pack: null },
+  { k: "bd", head: "roblox", skin: 0xa87048, hair: 0x100c0a, uni: { pal: [0x2a3d22, 0x4b6a36, 0x6a7a40, 0x3c3220], kind: "blob", seed: 51 }, hat: { kind: "cap", c: "uni", visor: 0x2a3a22, badge: 0xd02a2a }, boots: 0x1c1c1c, belt: 0x2a2a22, glove: null, vest: null, pack: null },
+  { k: "id", head: "roblox", skin: 0xc08a58, hair: 0x0e0b09, uni: { pal: [0x1f2a17, 0x4a5a2e, 0x7a5a30, 0x9a8a58], kind: "blob", seed: 61 }, hat: { kind: "beret", c: 0xb01820, badge: 0xd9b13b }, vest: 0x2d3524, pouch: 0x20281a, glove: 0x1c1c1c, boots: 0x1c1c1c, belt: 0x2a2a22, pack: null },
+  { k: "in", head: "roblox", skin: 0xb98258, hair: 0x0c0a09, uni: { pal: [0x3a3a28, 0x6a6a3a, 0x8a6a3c, 0x55603a], kind: "pix", seed: 71 }, hat: { kind: "beret", c: 0x7a1e2a, badge: 0xd9b13b }, boots: 0x2a2420, belt: 0x2f2a22, glove: null, vest: null, pack: null },
+  { k: "cn", head: "roblox", skin: 0xf0c8a0, hair: 0x0d0b0a, uni: { pal: [0x2e3a22, 0x587036, 0x8a9a5a, 0xb2a47a, 0x3a2e1e], kind: "pix", seed: 81 }, hat: { kind: "helmet", c: "uni", badge: "star" }, vest: 0x4a5535, pouch: 0x3a4428, pack: 0x44502f, glove: 0x2a2a2a, boots: 0x1f1f1f, belt: 0x2f2a22 },
+  { k: "ph", head: "roblox", skin: 0xc89868, hair: 0x120e0b, uni: { pal: [0x2c3c22, 0x4c6a3a, 0x7a8a50, 0x5a4a30], kind: "pix", seed: 91 }, hat: { kind: "boonie", c: "uni" }, boots: 0x3a3328, belt: 0x2f2a22, glove: null, vest: null, pack: null },
+  { k: "ua", head: "roblox", skin: 0xf1cfb4, hair: 0x6a4a2a, uni: { pal: [0x3d3a22, 0x6b6c3c, 0xa28f5c, 0x4a3a28], kind: "pix", seed: 101 }, hat: { kind: "helmet", c: "uni", badge: "ua" }, vest: 0x6a5a3c, pouch: 0x54482e, pack: 0x5a5030, glove: 0x2a2a2a, boots: 0x6b5a3c, belt: 0x4a3f2a, knee: true },
+  { k: "kr", head: "roblox", skin: 0xf0d0b4, hair: 0x0d0c0b, uni: { pal: [0x2a3326, 0x47573a, 0x7a7650, 0x1f1f1a], kind: "pix", seed: 111 }, hat: { kind: "cap", c: "uni", visor: 0x1f1f1a, badge: 0xd9b13b }, boots: 0x1a1a1a, belt: 0x1f1f1a, glove: null, vest: null, pack: null },
 ];
 export const defOf = (k: string) => CH.find((c) => c.k === k) ?? CH[0];
 
@@ -83,6 +63,8 @@ export class VB {
     const m = new THREE.Mesh(g, mat); m.castShadow = true; m.receiveShadow = false; return m;
   }
 }
+/** Khối bo tròn mịn kiểu bàn tay Roblox (kích thước tính bằng PX, tâm (x,y,z), bo r) — một mesh dùng chung vật liệu của người lính. */
+const SMB = (mat: THREE.Material, w: number, h: number, d: number, r: number, x: number, y: number, z: number, col: number) => { const m = new SB().add(rbox(w, h, d, r, 4), col, T(x, y, z)).mesh(mat); m.scale.setScalar(PX); return m; };
 const B = (v: VB, x: number, y: number, z: number, w: number, h: number, d: number, col: number | Fn) => v.box(x * PX, y * PX, z * PX, w * PX, h * PX, d * PX, col);
 
 /* ───── mũ ───── */
@@ -135,12 +117,18 @@ function buildFaceFx(neck: THREE.Group, skin: number): (mode: number) => void {
   };
 }
 
+const HEAD_LOGGED = new Set<string>();   // chỉ log 1 lần / nước để biết đầu Roblox đã dựng được
 /** Dựng 1 người lính → { g, armL, armR, legL, legR }. Mặt nhìn +z, chân chạm y=0. `band` = màu băng tay nhận diện đồng đội. */
 export function buildSoldier(def: any, mat: THREE.Material, band: number) {
   const g = new THREE.Group(), U = camoFn(def.uni.pal, def.uni.kind, def.uni.seed), sk = [def.skin, shade(def.skin, 0.94)], SKN = (i: number, j: number, k: number) => (((i + j + k) & 1) ? sk[0] : sk[1]);
-  const mouth = shade(def.skin, 0.62), gl = def.glove, H = def.hair; let headRef!: THREE.Group, faceFx!: (mode: number) => void;
+  const mouth = shade(def.skin, 0.62), gl = def.glove, H = def.hair; let headRef!: THREE.Group, faceFx!: (mode: number) => void, exprFx: ((o: ExprOpt) => void) | undefined;
   const grp = (x: number, y: number) => { const q = new THREE.Group(); q.position.set(x * PX, y * PX, 0); g.add(q); return q; };
-  { // đầu vuông 8x8x8: tóc, mắt, miệng + mũ
+    const extraMats: THREE.Material[] = []; let shades: THREE.Object3D | undefined;
+  let rh: ReturnType<typeof buildRobloxHead> | null = null;
+  if (def.head === "roblox") { try { rh = buildRobloxHead(def, mat, U); if (!HEAD_LOGGED.has(def.k)) { HEAD_LOGGED.add(def.k); console.info("[roblox head] OK:", def.k); } } catch (err) { console.error("[roblox head] lỗi dựng đầu của", def.k, "→ dùng đầu voxel cũ:", err); } }
+  if (rh) { // ĐẦU KIỂU ROBLOX (robloxHead.ts): đầu bo tròn + mũ + kính + tai nghe — gắn vào khớp cổ như đầu voxel
+    g.add(rh.neck); headRef = rh.neck; faceFx = rh.face; exprFx = rh.expr; extraMats.push(...rh.mats); shades = rh.shades;
+  } else { // đầu vuông 8x8x8: tóc, mắt, miệng + mũ
     const hv = new VB();
     hv.box(0, 28 * PX, 0, 8 * PX, 8 * PX, 8 * PX, (i, j, k) => {
       if (j === 7) return H;
@@ -188,16 +176,14 @@ export function buildSoldier(def: any, mat: THREE.Material, band: number) {
     const ep = new VB(); ep.box(0, 0.2 * PX, -1.9 * PX, 3.2 * PX, 2.2 * PX, 1.4 * PX, shade(def.uni.pal[0], 0.7)); elbow.add(fv.mesh(mat), ep.mesh(mat));   // mỏm cùi chỏ nhô ra sau
     const hand = new THREE.Group(); hand.position.set(0, -5.5 * PX, 0); hand.scale.setScalar(0.74); elbow.add(hand);                  // cổ tay (bàn tay giữ nguyên tỉ lệ 1:1, to gần bằng cẳng tay như ảnh mẫu)
     // BÀN TAY nắm đấm to, vuông vức như ảnh mẫu: lòng bàn tay là một khối 4.4x2.6x4.4, 4 ngón là 4 khối dày xếp cạnh nhau (rãnh nhỏ giữa các ngón) gập về phía trong, ngón cái to chắc ở phía trước
-    const pv = new VB(); pv.box(0, -1.3 * PX, 0, 4.4 * PX, 2.6 * PX, 4.4 * PX, (i, j, k) => (((i + j + k) & 1) ? skin : shade(skin, 0.94))); hand.add(pv.mesh(mat));
     const fingers: THREE.Group[] = [], inw = -sx;                                                         // inw = phía trong (về phía thân)
-    for (let f = 0; f < 4; f++) {
-      const fg = new THREE.Group(); fg.position.set(inw * 1.7 * PX, -2.6 * PX, (1.65 - f * 1.1) * PX); hand.add(fg);   // khớp bàn–ngón (xếp dọc theo z: ngón trỏ ở phía trước, ngón út ở phía sau)
-      const len = [3.6, 3.9, 3.7, 3.1][f], v1 = new VB(); v1.box(0, -len * 0.3 * PX, 0, 2.2 * PX, len * 0.6 * PX, 1.0 * PX, shade(skin, f & 1 ? 0.82 : 1.05)); fg.add(v1.mesh(mat));
-      const tip = new THREE.Group(); tip.position.y = -len * 0.6 * PX; fg.add(tip);                       // khớp ngón giữa
-      const v2 = new VB(); v2.box(0, -len * 0.2 * PX, 0, 2.1 * PX, len * 0.4 * PX, 0.98 * PX, shade(skin, f & 1 ? 0.78 : 1.0)); tip.add(v2.mesh(mat)); fg.userData.tip = tip; fingers.push(fg);
-    }
-    const th = new THREE.Group(); th.position.set(inw * 1.5 * PX, -0.8 * PX, 2.7 * PX); hand.add(th);   // ngón cái: khối to chắc ở phía trước bàn tay
-    const tv = new VB(); tv.box(0, -1.2 * PX, 0, 1.9 * PX, 3.0 * PX, 1.8 * PX, shade(skin, 1.03)); th.add(tv.mesh(mat));
+    // BÀN TAY ROBLOX: một khối nắm đấm liền mạch, bo tròn mịn — lòng bàn tay + 4 ngón gập sát nhau (rãnh nông giữa các ngón) hợp thành MỘT mesh
+    { const fb = new SB(); fb.add(rbox(4.7, 3.3, 4.8, 1.55, 4), skin, T(0, -1.5, 0));
+      for (let f = 0; f < 4; f++) fb.add(rbox(2.2, 3.1, 1.22, 0.6, 3), shade(skin, f & 1 ? 0.96 : 1.0), T(inw * 2.3, -2.75, 1.72 - f * 1.15));
+      const fm = fb.mesh(mat); fm.scale.setScalar(PX); hand.add(fm); }
+    for (let f = 0; f < 4; f++) { const fg = new THREE.Group(), tip = new THREE.Group(); fg.add(tip); fg.userData.tip = tip; hand.add(fg); fingers.push(fg); }   // khớp ngón giữ lại cho curlArm (không còn hình riêng — ngón đã liền khối)
+    const th = new THREE.Group(); th.position.set(inw * 1.5 * PX, -0.8 * PX, 2.7 * PX); hand.add(th);   // ngón cái: khối bo tròn to chắc ở phía trước bàn tay
+    th.add(SMB(mat, 2.2, 3.4, 2.1, 0.95, 0, -1.3, 0, shade(skin, 1.03)));
     q.userData = { hand, fingers, thumb: th, elbow, inw }; return q;
   };
   const armL = mkArm(-1), armR = mkArm(1);
@@ -220,5 +206,5 @@ export function buildSoldier(def: any, mat: THREE.Material, band: number) {
     q.userData.knee = knee; return q;
   };
   const legL = mkLeg(-1), legR = mkLeg(1);
-  return { g, armL, armR, legL, legR, hip, head: headRef, face: faceFx };
+  return { g, armL, armR, legL, legR, hip, head: headRef, face: faceFx, expr: exprFx, extraMats, shades };
 }
