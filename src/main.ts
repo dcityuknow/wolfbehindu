@@ -3,6 +3,14 @@ import * as THREE from "three";
 import { G } from "./state";
 import { torch, scene, render } from "./world/scene";
 import "./world/map";
+import { updateSanctuary } from "./world/sanctuary";
+import { updateDoors } from "./world/nddoors";
+const DW: [number, number, number, boolean][] = Array.from({ length: 64 }, () => [0, 0, 0, false]);
+import { updateDebris } from "./world/debris";
+import { updateFire } from "./world/fire";
+import { navPump } from "./world/nav";
+import { warmFx } from "./world/fx";
+import { fpsTick } from "./ui/fpsMeter";
 import { entities, bodies, me, collide, separate, deathHooks } from "./world/characters";
 import { endBecauseKilled } from "./gameplay/gameover";
 import { groundAt, CAMP_Y, swimmable, swimYAt, waterBed } from "./world/island";
@@ -46,7 +54,7 @@ import { updateDayCycle } from "./world/daycycle";
 
 bindInput({ onWeapon: selectWeapon, onReload: startReload, onGrenade: throwGrenade, onInteract: interact, onKill: doKill, onView: cycleView, onJump: () => { const m = me(); if (G.phase === "play" && m.y <= groundAt(m.x, m.z) + 0.05 && m.seat < 0 && !swimmable(m.x, m.z)) m.vy = 5.6; } });
 initIntro(startSolo, openPvp); initPvp(); initHowTo();
-$("#bKill").onclick = doKill; $("#bView").onclick = cycleView; bindMouse(); initCombat();
+$("#bKill").onclick = doKill; $("#bView").onclick = cycleView; bindMouse(); initCombat(); warmFx();
 deathHooks.selfKilled = endBecauseKilled; hooks.lethal = lethal; hooks.friendlyKill = friendlyKill; hooks.shake = (v) => { shake.v = Math.max(shake.v, v); };
 canvasEl.addEventListener("wheel", (e) => { if (G.phase === "play" && rig.mode === "first") cycleWeapon(Math.sign(e.deltaY)); }, { passive: true });   // lăn chuột đổi súng (góc 1 / từ trên)
 
@@ -102,7 +110,7 @@ function update(dt: number) {
       if (MV.swimK > 0.02) MV.stk += dt * (4.2 + Math.min(MV.speed, 6) * 0.6);
     }
     swimFx(dt, m.x, m.z, m.rot, MV.inWater && !G.ghost, MV.swimming, MV.speed, MV.under);
-    updateBots(dt); updateCombat(dt); updateHostile(dt); separate(); updateFootsteps(dt);
+    updateBots(dt); updateCombat(dt); updateHostile(dt); navPump(2.5); separate(); updateFootsteps(dt);
     // Độ cao: người chơi có trọng lực + nhảy, tự bước lên bậc 1 khối; Bot bám theo mặt đất (trượt mượt qua từng bậc)
     for (const e of entities) {
       if (e.seat >= 0 || e.dead || e.out) continue;
@@ -143,7 +151,7 @@ function update(dt: number) {
     if (ej.t > 3) { e.g.scale.setScalar(1); ejecting.cur = null; ej.done(); }
   }
   shake.v = Math.max(0, shake.v - dt);
-  tNow += dt; updateFx(dt); updateWeaponHud(); updateMinimap(dt); animateCrew(dt, tNow); tribunalUpdate(dt); updateMap(tNow, dt); updateTerrain(tNow, dt);
+  tNow += dt; updateFx(dt); updateDebris(dt); updateFire(dt); updateWeaponHud(); updateMinimap(dt); animateCrew(dt, tNow); tribunalUpdate(dt); updateMap(tNow, dt); updateSanctuary(tNow); { let n = 0; for (const e of entities) { if (e.dead || e.out) continue; const t = DW[n++]; t[0] = e.x; t[1] = e.z; t[2] = e.y; t[3] = e.i !== G.slot; } updateDoors(dt, DW, n); } updateTerrain(tNow, dt);
   cineUpdate(dt); tickDeath(dt);
   updateCamera(dt, tNow, shake.v);
   updateDayCycle(dt);   // giờ thật của người chơi (IP → múi giờ + vị trí): nắng/trăng/sao/màu trời/sương; nhường cho cảnh phim khi CINE.active
@@ -158,6 +166,9 @@ preloadVoices();   // giọng 11 lính (audio sprite) nạp nền ngay khi vào 
 let tNow = 0;
 let last = performance.now();
 (function loop(now: number) {
+  fpsTick(now);
   update(Math.min(0.05, (now - last) / 1e3)); last = now;
   render(); requestAnimationFrame(loop);
 })(last);
+// khung hình đầu đã vẽ + CSS đã nạp → mờ dần màn Loading
+requestAnimationFrame(() => requestAnimationFrame(() => (window as any).bootLoad?.(false)));

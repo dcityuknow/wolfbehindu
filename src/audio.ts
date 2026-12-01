@@ -157,6 +157,8 @@ export const sfx = {
   waterBlast: safe((dist: number = 0) => { const k = nearK(dist); splashSnd(true, Math.min(1.6, k)); snd(220, 0.3, "sine", 0.14 * k); snd(120, 0.5, "triangle", 0.12 * k); }),   // lựu đạn nổ dưới nước
   drown: safe(() => snd(110, 0.3, "sawtooth", 0.07)),                                      // hết hơi, bị mất máu
   explode: safe((dist: number = 0) => boom(dist)),
+  ignite: safe((dist: number = 0) => { const k = nearK(dist); hiss(900, 0.7, 0.2 * k, "lowpass"); thump(110, 55, 0.25, 0.14 * k, 0); }),   // cây bắt lửa: vụt + trầm
+  crackle: safe((v: number = 1) => { hiss(1500 + Math.random() * 2600, 0.02 + Math.random() * 0.05, 0.1 * v, "bandpass"); }),            // lửa tí tách
   /** Footstep: v = loudness 0..1 (bots far away are quieter). Soft thud + a little crunch. */
   step: safe((v: number = 1) => { hiss(520 + Math.random() * 220, 0.06, 0.2 * v, "lowpass"); thump(125 + Math.random() * 30, 62, 0.055, 0.2 * v); }),
   /** Emergency siren (body found / meeting called): 4 rising-falling wails. */

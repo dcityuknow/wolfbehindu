@@ -6,5 +6,6 @@ import { resolveLocale } from "./i18n";
  */
 void (async () => {
   try { await resolveLocale(); } catch { /* lỗi gì cũng cứ vào game bằng tiếng Anh */ }
-  await import("./main");
+  try { await import("./main"); } catch (e) { window.bootLoad?.(false); throw e; }   // lỗi nạp game thì gỡ màn Loading để thấy lỗi
+  setTimeout(() => window.bootLoad?.(false), 25000);   // an toàn: không bao giờ kẹt ở màn Loading
 })();

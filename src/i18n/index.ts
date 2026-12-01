@@ -67,7 +67,8 @@ export function chooseLang(l: Lang) {
   if (l === locale.lang && locale.manual) return;
   ls.set("si_lang", l);
   try { sessionStorage.setItem("si_step", sessionStorage.getItem("si_stepnow") || "0"); } catch { /* bỏ qua */ }
-  location.reload();
+  (window as any).bootLoad?.(true);                    // phủ màn Loading (chữ Z) NGAY → không bao giờ lộ trang trắng khi tải lại
+  requestAnimationFrame(() => requestAnimationFrame(() => location.reload()));   // đợi trình duyệt vẽ xong màn Loading rồi mới tải lại
 }
 
 /* ───────────── Bộ dịch ───────────── */
