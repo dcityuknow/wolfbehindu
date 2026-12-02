@@ -1,3 +1,17 @@
+## v29.1 — Nhảy dù gọn hơn
+
+- Đồng hồ độ cao: ngay khi camera lia về người chơi (sau các cú cận cảnh) hiện **chữ xanh "RƠI TỰ DO · ALT n m"**, tới độ cao nguy hiểm thì đổi **đỏ nhấp nháy + nút bấm E** (`cine3d.ts`, `#cineAlt.ok` trong `styles.css`, `shotsEnd()` trong `cinePath.ts`).
+- Cảnh bung dù: mỗi ván bốc ngẫu nhiên **3–6 bot** được quay cận cảnh (`SHOTS`, `rollDeploy()` trong `cinePath.ts`), rồi camera về lại góc người chơi. Các bot còn lại vẫn rơi tự do trong lúc quay cận cảnh, rồi bung dù SAU đó khi camera đã về người chơi (thấy từ xa).
+- `EXT` 16 → 14: rút ngắn đoạn rơi tự do trước cảnh báo bấm `E`. Muốn dài lại thì đổi `EXT` (cinePath.ts); chỉnh nhịp quay bằng `SHOT_T0`, `SHOT_DT`.
+
+## v29 — Tượng phong ấn bom nguyên tử
+
+- **Tượng Hiệp Sĩ Đen = công trình phong ấn** quả bom nguyên tử (xem `docs/BOM_PHONG_AN.md`).
+- Commando thắng → `playSealHold()`: xác nhận "phong ấn giữ vững", tượng nguyên vẹn. Spy thắng → `playBombCollapse()`: vết nứt sáng → vỡ vỏ ngực → lộ bom → còi + đếm ngược 5 s → nổ, nấm mây → bảng kết quả.
+- 5 điểm bấm `E` được "khoác áo" lại (tên, prompt, hint, vật thể 3D): bệ thờ (giải mã khoá phong ấn), trụ năng lượng (cắt dòng cấp năng lượng), ăng-ten (chặn tín hiệu kích hoạt), tủ linh kiện (lấy mã an toàn), bàn điều khiển (siết chốt niêm phong). Cơ chế mini-game / `completeTask` / `checkpoint` giữ nguyên, không đụng smart contract.
+- File mới: `src/world/knightbomb.ts`. Sửa: `story.ts`, `map.ts`, `sanctuary.ts`, `gameplay/round.ts`, `main.ts`, `audio.ts`, `camera.ts`, `cineState.ts`, `i18n` (vi đầy đủ; ngôn ngữ khác dùng tiếng Anh cho phần mới).
+- Test nhanh (Solo): mở console trình duyệt → `testBomb()` (cảnh thua) · `testSeal()` (cảnh thắng).
+
 ## v5.3 — SHUT UP + phiên tòa ở đống lửa (phiếu bot THẬT)
 
 ## V2 — Phản ứng trúng đạn + gục ngã mượt (src/world/hitreact.ts)
@@ -156,3 +170,7 @@ Only 3 guns + grenades (`GUNS`, `GRENADE`, `SWAP` in `src/config.ts`). Third per
 - **Tay cầm súng:** bàn tay giờ xoay ở cổ tay (`gripHand` trong `world/gunpose.ts`) để 4 ngón xếp thành các dải ngang chồng lên nhau, vòng qua báng (tay phải) / ốp tay (tay trái) như ảnh mẫu — trước đây trục xếp ngón đứng thẳng nên ngón chạy dọc cánh tay như nắm đấm đấm tới. Nạp đạn / đổi súng / lựu đạn thì nhả cổ tay về mặc định.
 
 - **Đầu kiểu Roblox cho cả 11 nước:** trước chỉ lính Mỹ. Giờ mọi nước dùng đầu bo tròn mịn + mặt Roblox (mắt, lông mày màu tóc, miệng cong) + tóc, mỗi nước giữ mũ riêng: VN mũ cối (sao) · RU ushanka (sao) · NG / ID / IN mũ nồi (huy hiệu) · BD / KR mũ lưỡi trai · PH mũ tai bèo · CN / UA mũ sắt rằn ri (sao / cờ UA). Bộ kính bảo hộ + kính râm + tai nghe vẫn chỉ của lính Mỹ. Code: `world/robloxHead.ts` (`addHat`, `addHair`, `badgeAt`), bật bằng `head: "roblox"` trong `CH` (`world/soldier.ts`).
+
+## Sửa lỗi: xuống ngựa chân vẫn dạng
+- `world/characters.ts` (animateCrew): tư thế cưỡi đặt `legL/legR.rotation.z = ∓0.9` nhưng đi bộ chỉ ghi `rotation.x` nên Z không bao giờ về 0 → giờ reset y/z của hai chân mỗi khung hình trước khi áp tư thế cưỡi.
+- Tiếng ngựa: thay mẫu hí / hừ / thét / rên bằng bản thu thật (Freesound CC BY 3.0) — xem docs/CREDITS_AUDIO.md.
