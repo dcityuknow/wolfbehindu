@@ -174,3 +174,12 @@ Only 3 guns + grenades (`GUNS`, `GRENADE`, `SWAP` in `src/config.ts`). Third per
 ## Sửa lỗi: xuống ngựa chân vẫn dạng
 - `world/characters.ts` (animateCrew): tư thế cưỡi đặt `legL/legR.rotation.z = ∓0.9` nhưng đi bộ chỉ ghi `rotation.x` nên Z không bao giờ về 0 → giờ reset y/z của hai chân mỗi khung hình trước khi áp tư thế cưỡi.
 - Tiếng ngựa: thay mẫu hí / hừ / thét / rên bằng bản thu thật (Freesound CC BY 3.0) — xem docs/CREDITS_AUDIO.md.
+
+## Đạn / lựu đạn + sửa đơ hình khi mã hoá on-chain
+- Súng lục: tổng đạn 60 → 180 (dự trữ 48 → 168, băng 12). AK-47: tổng 150 → 450 (dự trữ 120 → 420, băng 30). Lựu đạn 3 → 6 (thêm hàng móc thứ hai trên hông trái để hiện đủ 6 quả).
+- Đơ vài giây sau log "AI soldiers take their turn on-chain": bước kế tiếp là mã hoá FHE (WASM) chạy ĐƠN LUỒNG trên luồng chính vì trang thiếu header COOP/COEP. Thêm header vào vite dev/preview + public/_headers, bật đa luồng trong initSDK, nhường 1 khung hình trước khi mã hoá.
+
+## Họp không còn chờ chuỗi
+- Cuộc họp (màn họp + tranh cãi của Bot) mở NGAY khi mọi người ngồi; `ensureActed → callMeeting → fetchStatuses/getRoom` chạy nền (`openOnChain` trong gameplay/meeting.ts). Chỉ khâu bỏ phiếu / kiểm phiếu đợi chuỗi (`meetReady`). Ai bị giết bí mật sẽ hiện ra (ô xám) khi trạng thái về; lỗi chuỗi → `abortMeeting` đưa ván về như cũ.
+- Trong 30 s đếm ngược (`openCall`): gửi sẵn lượt Bot (`botsCatchUp`) và, với Crew, cả "act" → lúc họp chỉ còn 1 giao dịch `callMeeting`. Gián điệp vẫn giữ act đến lúc họp (còn có thể giết trong lúc đếm ngược).
+- `getRoom` và `fetchStatuses` chạy song song. `round.ts`: theo dõi giao dịch act đang gửi (`trackAct`) để `callMeeting` luôn xếp SAU act.
