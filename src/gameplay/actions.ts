@@ -4,7 +4,7 @@ import { stations, VENTS } from "../world/map";
 import { KILL_RANGE, NAMES, CAMP_REACH } from "../config";
 import { openMiniGame } from "./minigames";
 import { trySit } from "./meeting";
-import { checkpoint, afterFriendlyKill } from "./round";
+import { checkpoint, afterFriendlyKill, trackAct } from "./round";
 import { completeTask, secretAct, reportFriendlyKill } from "../web3/chain";
 import { flashRed, setTasks, updateHud } from "../ui/hud";
 import { toast } from "../ui/dom";
@@ -16,6 +16,7 @@ import { onKillSeen, onUnseenDeath } from "./hostile";
 import { groundAt } from "../world/island";
 import { doorNear, toggleDoor } from "../world/nddoors";
 import { locale } from "../i18n";
+import { horseAction, horsePrompt } from "../world/horses";
 
 export const shake = { v: 0 };
 const near = (o: { x: number; z: number }, r: number) => Math.hypot(o.x - me().x, o.z - me().z) < r;
@@ -36,7 +37,7 @@ export function lethal(t: { i: number }) {
   onKillSeen(entities[t.i]);   // anyone who SEES the kill exposes the spy; an unseen kill stays secret
   G.killUsed = G.acted = true; flashRed(); shake.v = 0.4; markDead(t.i, toast);
   // Mục tiêu được MÃ HOÁ trước khi gửi: quan sát giao dịch không biết ai là nạn nhân / ai là Impostor
-  secretAct(t.i).then(() => checkpoint()).catch(() => {});
+  trackAct(secretAct(t.i)).then(() => checkpoint()).catch(() => {});
 }
 /** You shot a squadmate dead (anything that is not the spy's one secret kill per round). They stay dead until the game ends — recorded on-chain. */
 export function friendlyKill(t: { i: number }) {
@@ -47,6 +48,7 @@ export function friendlyKill(t: { i: number }) {
 }
 export function interact() {
   if (G.phase !== "play" || G.mini || me().seat >= 0) return;
+  if (horseAction()) return;               // cưỡi ngựa: E = xuống ngựa · gần ngựa hoang = thu phục · gần ngựa đã thu phục = lên ngựa
   { const m = me(), dr = doorNear(m.x, m.z, m.y); if (dr) return void toggleDoor(dr); }   // cửa hông nhà thờ: bấm E khi đứng gần để mở / đóng
   if (atCamp()) return void trySit();      // ngồi vào ghế quanh lửa trại = gọi họp / tham gia họp
   if (G.call) return;                      // đang có cuộc họp: chỉ còn việc chạy tới lửa trại
@@ -68,6 +70,7 @@ export function refreshPrompt() {
   let p = "";
   if (G.phase === "play" && !G.mini) {
     if (me().seat >= 0) p = UI.seated;
+    else if (horsePrompt()) p = horsePrompt();
     else if (atCamp()) p = G.call ? UI.sitJoin : UI.sitCall;
     else if (G.call) p = "";
     else if (doorNear(me().x, me().z, me().y)) p = doorPrompt();

@@ -4,13 +4,13 @@ export const NG: Dict = {
   "html.title": "Lost Island · Spy Dey Among Us",
   "html.lockhint": "🖱 Click di screen make e lock di mouse · Left click: shoot · Right click: aim (sniper get scope) · R: reload · 1 pistol · 2 long gun · 3 sniper · 4 grenade (hold click = pull pin, leave am = throw) · G: quick grenade · Shift: roll · V: change view",
   "view.third": "3rd person", "view.first": "1st person",
-  "ROLE.crew.sub": "Finish 3 survival tasks and find di spy among your 10 mates. No trust anybody.",
-  "ROLE.spy.sub": "Hide who you be. Wait make person waka go alone, den kill am (Q). Use di secret holes (E) hide and pretend say you dey do tasks make nobody suspect you.",
-  "TASKS.radio.prompt": "[E] 📻 Fix di radio", "TASKS.radio.hint": "Join di wires wey get di same colour make di antenna work again.",
-  "TASKS.decode.prompt": "[E] 🔐 Decode di secret message", "TASKS.decode.hint": "Remember di code — e go vanish after 3 seconds — den type am.",
-  "TASKS.fire.prompt": "[E] 🔥 Light di signal fire", "TASKS.fire.hint": "Hold di button make di fire burn well. Leave am and di fire go weak.",
-  "TASKS.water.prompt": "[E] 💧 Start di water cleaner", "TASKS.water.hint": "Open di valves in order 1 → 5. One mistake and you go start again.",
-  "TASKS.supply.prompt": "[E] 📦 Carry di supply box", "TASKS.supply.hint": "Press CUT when di bar dey inside di green place — 3 times one after di other.",
+  
+  
+  
+  
+  
+  
+  
   "UI.vent": "[E] Enter di secret hole", "UI.meeting": "[E] Call emergency meeting", "UI.ventToast": "🕳 You don enter di secret hole!",
   "UI.ghostToast": "💀 Dem don kill you — you be ghost for di island now, you fit still watch",
   "UI.bodyHint": "🚨 Dead body dey! Run go di campfire and sit down ([E]) to call meeting.", "UI.bodyPrompt": "[E] 🚨 Dead body — run go di fire to call meeting",
@@ -28,8 +28,8 @@ export const NG: Dict = {
   "UI.whyShot": "WHY YOU SHOOT ME??", "UI.wanted": "🕵 DEM THINK SAY YOU BE SPY — your mates dey shoot you!", "UI.firstAccuse": "Na am! Everybody, SHOOT!",
   "UI.chainRecording": "⛓ Dey write your death for chain…", "UI.chainDone": "✅ Death don enter chain · tx {0}", "UI.chainFail": "❌ E no fit write di death for chain.", "UI.retry": "Try again",
   "ENDING.killed.desc": "Dem catch you for dark — di spy strike before you fit expose am.<br>Your mission don end. Dey open di encrypted roles to show di traitor…",
-  "ENDING.crew.desc": "Di rescue signal rise enter di island sky — or dem don expose di spy. Rescue helicopter dey come.",
-  "ENDING.spy.desc": "Di squad don weak finish and no fit fight again. Mission fail — di traitor don finish im work.",
+  
+  
   "ENDING.shot.title": "☠ YOUR OWN SQUAD SHOOT YOU DEAD", "ENDING.shot.crew": "You shoot your own mate — and dem no show you mercy.<br>Trust break for di island, and dem never find di spy.",
   "ENDING.shot.spy": "Your careless gunshot expose you. Di squad shoot you because of suspicion alone — no vote, no proof, no winner.", "ENDING.shot.over": "GAME OVER — di mission end before dem find di spy.",
   "ENDING.absent.title": "🕵 DEM MARK YOU AS SPY — YOU NO COME MEETING", "ENDING.absent.crew": "Dem call meeting and you no reach di fire inside 30 seconds. Di squad believe say na only spy dey hide — dem comot you.",
@@ -39,7 +39,7 @@ export const NG: Dict = {
   "OPENERS.emergency": ["I call dis meeting to clear am: somebody dey spoil our squad from inside.", "Something no right. Everybody gather round di fire make we talk."],
   "intro.pause": "⏸ Pause", "intro.resume": "▶ Play", "intro.lang": "🌐 Language",
   "sc.0.title": "Stranded for desert island", "sc.0.cap": "ALPHA Squad jump parachute go secret mission place, but storm carry dem comot and drop dem for desert island for middle of di sea. No contact — nobody know where dem dey.", "sc.0.head": "🪂 Desert island",
-  "sc.1.title": "Survival tasks", "sc.1.cap": "Everybody go do 3 tasks for di orange stations wey dey blink: fix di radio, decode di secret message, light di signal fire, clean sea water, carry di supply box. If di whole team finish, dem go rescue una!", "sc.1.head": "Survival", "sc.1.sm": "3 tasks for each person",
+  "sc.1.title": "Survival tasks", "sc.1.head": "Survival", "sc.1.sm": "3 tasks for each person",
   "sc.2.title": "Hidden spy", "sc.2.cap": "One person among di 11 na spy wey dem don plant before — e fit be you! Dem share roles randomly and encrypt with Zama FHE: na only you fit see your own role.", "sc.2.head": "🔐 Roles dey encrypted", "sc.2.banner": "Na only you see: COMMANDO 🎖",
   "sc.3.title": "Killing & body report", "sc.3.cap": "Di spy dey secretly kill anybody wey waka go alone (Q key, one time for each round). Whoever see body must run go di campfire and sit down (E) to call meeting; everybody get 30 seconds to reach di fire — whoever no show go be spy.",
   "sc.4.title": "Meeting round di campfire", "sc.4.cap": "Di squad gather round di fire, argue, then vote in secret. Di votes dey encrypted for chain — nobody know who you vote for. Di person wey get most votes go comot.", "sc.4.banner": "Dem don comot am: na di spy true true! 🎯",

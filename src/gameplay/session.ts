@@ -10,6 +10,7 @@ import { LAND } from "../world/cinePath";
 import { groundAt } from "../world/island";
 import { scheduleDummyAct, checkpoint } from "./round";
 import { playCutscene } from "../ui/cutscene";
+import { resetHorses } from "../world/horses";
 
 /** Luồng vào game: kết nối ví → cutscene mở đầu (song song) → tạo phòng Solo → chia vai trò FHE → giải mã vai trò của mình → bắt đầu. */
 export async function startSolo() {
@@ -24,7 +25,7 @@ export async function startSolo() {
     showHud(); setRoleLabel(G.role); await roleSplash(G.role);
     window.bootLoad?.(true);                                              // dựng 11 nhân vật + thế giới có thể khựng → phủ màn Loading (chữ Z) cho mượt
     await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
-    clearBlood(); spawnAll();
+    clearBlood(); resetHorses(); spawnAll();
     entities.forEach((e, i) => { const l = LAND[i]; if (l) { e.x = l.x; e.z = l.z; e.y = groundAt(l.x, l.z); e.px = NaN; e.tx = e.x; e.tz = e.z; } });   // vào game đúng chỗ đã đáp xuống
     G.phase = "play"; scheduleDummyAct();
     requestAnimationFrame(() => window.bootLoad?.(false));

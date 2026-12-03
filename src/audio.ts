@@ -1,3 +1,4 @@
+import { HORSE_SND } from "./world/horseSounds";
 /** Âm thanh tổng hợp bằng WebAudio (không cần file mp3). Mọi hàm bọc try/catch: không có âm thanh vẫn chơi được. */
 let ac: AudioContext | null = null, nb: AudioBuffer | null = null;
 function A(): AudioContext {
@@ -27,6 +28,29 @@ function thump(f0: number, f1: number, dur: number, vol: number, delay = 0) {
   o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + dur + 0.03);
 }
 const safe = <T extends unknown[]>(f: (...a: T) => void) => (...a: T) => { try { f(...a); } catch { /* không có audio */ } };
+
+/* ───────────── Tiếng ngựa: mẫu mp3 render sẵn (world/horseSounds.ts), giải mã một lần ───────────── */
+const hBuf: Record<string, AudioBuffer> = {}; let hLoading = false;
+export function warmHorseVoices() {
+  if (hLoading) return; hLoading = true;
+  try {
+    const a = A();
+    for (const [k, b64] of Object.entries(HORSE_SND)) {
+      const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      a.decodeAudioData(u.buffer).then((b) => { hBuf[k] = b; }).catch(() => {});
+    }
+  } catch { hLoading = false; }
+}
+/** Phát một tiếng ngựa. vol 0..1 · pan -1..1 (trái/phải) · rate = cao độ/tốc độ. Trả về thời lượng (giây), 0 nếu chưa sẵn sàng. */
+export function horseVoice(name: string, vol = 1, pan = 0, rate = 1): number {
+  try {
+    warmHorseVoices(); const b = hBuf[name]; if (!b) return 0;
+    const a = A(), s = a.createBufferSource(), g = a.createGain(); s.buffer = b; s.playbackRate.value = rate; g.gain.value = Math.max(0, vol) * VOL;
+    s.connect(g);
+    if (a.createStereoPanner) { const p = a.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); g.connect(p); p.connect(a.destination); } else g.connect(a.destination);
+    s.start(); return b.duration / rate;
+  } catch { return 0; }
+}
 
 /* ───────────── Âm thanh súng / lựu đạn: lấy nguyên từ game tham khảo (src/engine/sound.js) ───────────── */
 const GUN_VOL = 1;        // to/nhỏ tiếng súng ngắn + AK (như game tham khảo)
@@ -148,6 +172,11 @@ export const sfx = {
   nadeThrow: safe(() => snd(300, 0.1, "sine", 0.04)),       // vung tay ném
   nadeLaunch: safe(() => snd(200, 0.12, "sine", 0.05)),     // lựu đạn rời tay
   hit: safe(() => thump(900, 400, 0.06, 0.18)),
+  /** Ngựa: thu phục (chuông ngân lên) · hí (kêu đau / hoảng) · vó (một nhịp gõ đất) */
+  tame: safe(() => { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.5, 0.1, "sine", i * 0.11)); thump(110, 60, 0.3, 0.35, 0.4); }),
+  neigh: safe((v: number = 1) => { if (!horseVoice(v > 1 ? "neigh_long" : "neigh_mid", Math.min(1, 0.8 * v))) { snd(1500, 0.38, "sawtooth", 0.05 * v); snd(900, 0.5, "triangle", 0.05 * v); hiss(2200, 0.3, 0.12 * v, "bandpass"); } }),   // mẫu hí render sẵn; chưa giải mã xong thì dùng tiếng tổng hợp cũ
+  fall: safe(() => { thump(120, 38, 0.3, 0.7); hiss(260, 0.3, 0.4); }),   // thân ngựa đổ xuống đất
+  hoof: safe((v: number = 1) => { thump(190, 70, 0.07, 0.3 * v); hiss(700, 0.05, 0.14 * v, "lowpass", 0.02); }),
   /** Nước (từ game tham khảo): xuống/lên nước, quạt nước, lặn, bong bóng, đạn/lựu đạn rơi xuống nước, chết đuối. */
   splash: safe((big: boolean = true, k: number = 1) => splashSnd(big, k)),
   wade: safe((k: number = 1) => wadeSnd(k)),
@@ -277,4 +306,21 @@ export const underSfx = {
     }
     uwAmb.g.gain.setTargetAtTime(0.16 * Math.max(0, Math.min(1, level)) * VOL, A().currentTime, 0.12);
   }),
+};
+
+/** Âm thanh cảnh tượng phong ấn: rung chuyển, đá nứt, còi báo động, bíp đếm ngược, nổ hạt nhân, phong ấn giữ vững. */
+export const bombSfx = {
+  rumble: safe((d: number = 3) => { thump(48, 24, d, 0.6); hiss(140, d, 0.35, "lowpass"); }),
+  crack: safe(() => { hiss(3800, 0.14, 0.45, "highpass"); thump(95, 40, 0.3, 0.7); hiss(900, 0.4, 0.3, "bandpass", 0.05); }),
+  shatter: safe(() => { hiss(2600, 0.9, 0.7, "bandpass"); thump(70, 22, 1.4, 1.2); boom(20); hiss(500, 1.6, 0.5, "lowpass", 0.1); }),
+  alarm: safe((sec: number = 6) => {
+    const a = A(), o = a.createOscillator(), f = a.createBiquadFilter(), g = a.createGain(), t = a.currentTime;
+    o.type = "sawtooth"; f.type = "lowpass"; f.frequency.value = 2000;
+    for (let k = 0; k * 0.7 < sec; k++) { const b = t + k * 0.7; o.frequency.setValueAtTime(520, b); o.frequency.exponentialRampToValueAtTime(980, b + 0.35); o.frequency.exponentialRampToValueAtTime(520, b + 0.7); }
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.16 * VOL, t + 0.1); g.gain.setValueAtTime(0.16 * VOL, t + sec - 0.3); g.gain.exponentialRampToValueAtTime(0.0001, t + sec);
+    o.connect(f); f.connect(g); g.connect(a.destination); o.start(t); o.stop(t + sec + 0.05);
+  }),
+  beep: safe((last: boolean = false) => { tone(last ? 1500 : 1100, last ? 0.5 : 0.13, 0.16, "square"); thump(80, 50, 0.12, 0.3); }),
+  nuke: safe(() => { boom(0); boom(0); thump(70, 16, 3.2, 1.6); hiss(1800, 0.5, 0.9, "lowpass"); hiss(300, 4, 0.7, "lowpass", 0.2); boom(60); }),
+  seal: safe(() => { thump(110, 45, 0.5, 0.9); hiss(1200, 0.12, 0.4, "highpass"); tone(196, 1.6, 0.1, "sine", 0.2); tone(294, 1.5, 0.08, "sine", 0.35); tone(392, 1.8, 0.07, "sine", 0.5); }),
 };

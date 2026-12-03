@@ -51,8 +51,10 @@ import { preloadVoices } from "./meetVoice";
 import { tickDeath } from "./ui/deathSeq";
 import { updateAltitude } from "./world/altitude";
 import { updateDayCycle } from "./world/daycycle";
+import { updateBomb, playBombCollapse, playSealHold } from "./world/knightbomb";
+import { updateHorses, rideStep, horseJump } from "./world/horses";
 
-bindInput({ onWeapon: selectWeapon, onReload: startReload, onGrenade: throwGrenade, onInteract: interact, onKill: doKill, onView: cycleView, onJump: () => { const m = me(); if (G.phase === "play" && m.y <= groundAt(m.x, m.z) + 0.05 && m.seat < 0 && !swimmable(m.x, m.z)) m.vy = 5.6; } });
+bindInput({ onWeapon: selectWeapon, onReload: startReload, onGrenade: throwGrenade, onInteract: interact, onKill: doKill, onView: cycleView, onJump: () => { const m = me(); if (G.phase === "play" && MV.riding) { horseJump(); return; } if (G.phase === "play" && !MV.riding && m.y <= groundAt(m.x, m.z) + 0.05 && m.seat < 0 && !swimmable(m.x, m.z)) m.vy = 5.6; } });
 initIntro(startSolo, openPvp); initPvp(); initHowTo();
 $("#bKill").onclick = doKill; $("#bView").onclick = cycleView; bindMouse(); initCombat(); warmFx();
 deathHooks.selfKilled = endBecauseKilled; hooks.lethal = lethal; hooks.friendlyKill = friendlyKill; hooks.shake = (v) => { shake.v = Math.max(shake.v, v); };
@@ -74,12 +76,13 @@ function update(dt: number) {
       // di chuyển theo hướng camera: W = tiến về phía đang nhìn
       const vx = Math.sin(rig.yaw) * f - Math.cos(rig.yaw) * r, vz = Math.cos(rig.yaw) * f + Math.sin(rig.yaw) * r, l = Math.hypot(vx, vz);
       // LĂN (Shift): chỉ trên đất liền, đang chạm đất, không ở dưới nước; hồi ROLL_CD giây
-      if ((keys.ShiftLeft || keys.ShiftRight) && MV.roll <= 0 && MV.rollCd <= 0 && !G.ghost && !MV.inWater && m.y <= groundAt(m.x, m.z) + 0.05) {
+      if ((keys.ShiftLeft || keys.ShiftRight) && !MV.riding && MV.roll <= 0 && MV.rollCd <= 0 && !G.ghost && !MV.inWater && m.y <= groundAt(m.x, m.z) + 0.05) {
         MV.dx = l ? vx / l : Math.sin(rig.yaw); MV.dz = l ? vz / l : Math.cos(rig.yaw);   // không bấm hướng nào thì lăn về phía đang nhìn
         MV.roll = ROLL_T; MV.rollCd = ROLL_CD; sfx.roll();
       }
       if (MV.roll > 0 && MV.inWater) MV.roll = 0;   // lăn xuống nước thì dừng
-      if (MV.roll > 0) {
+      if (MV.riding) rideStep(dt, vx, vz, l, rig.yaw);   // đang cưỡi ngựa: ngựa chạy nhanh dần tới x3 (world/horses.ts)
+      else if (MV.roll > 0) {
         MV.roll = Math.max(0, MV.roll - dt);
         const sp = PLAYER_SPEED * (0.5 + 1.5 * (MV.roll / ROLL_T));   // lao ra nhanh, chậm dần
         m.x += MV.dx * sp * dt; m.z += MV.dz * sp * dt; m.rot = m.legRot = Math.atan2(MV.dx, MV.dz); m.legBack = false;
@@ -101,7 +104,7 @@ function update(dt: number) {
         }
       }
     } else { MV.roll = 0; m.legRot = m.rot; m.legBack = false; }
-    if (m.seat < 0) collide(m);
+    if (m.seat < 0 && !MV.riding) collide(m);
     {   // tốc độ ngang (đã làm mượt) → trạng thái BƠI: đang xuống nước VÀ đang di chuyển; đứng yên thì chỉ đạp nước (vẫn bắn được)
       const spd = dt > 0 ? Math.hypot(m.x - MV.lx, m.z - MV.lz) / dt : 0; MV.lx = m.x; MV.lz = m.z;
       MV.speed += ((spd > 40 ? 0 : spd) - MV.speed) * Math.min(1, dt * 12);
@@ -113,7 +116,7 @@ function update(dt: number) {
     updateBots(dt); updateCombat(dt); updateHostile(dt); navPump(2.5); separate(); updateFootsteps(dt);
     // Độ cao: người chơi có trọng lực + nhảy, tự bước lên bậc 1 khối; Bot bám theo mặt đất (trượt mượt qua từng bậc)
     for (const e of entities) {
-      if (e.seat >= 0 || e.dead || e.out) continue;
+      if (e.seat >= 0 || e.dead || e.out || (MV.riding && e.i === G.slot)) continue;   // người cưỡi ngựa: độ cao do horses.ts đặt
       const gy = groundAt(e.x, e.z);
       if (e.i === G.slot) {
         const wet = !G.ghost && swimmable(e.x, e.z) && m.y <= gy + 0.6;   // đang ở trong nước (hồ hoặc biển)
@@ -153,7 +156,8 @@ function update(dt: number) {
   shake.v = Math.max(0, shake.v - dt);
   tNow += dt; updateFx(dt); updateDebris(dt); updateFire(dt); updateWeaponHud(); updateMinimap(dt); animateCrew(dt, tNow); tribunalUpdate(dt); updateMap(tNow, dt); updateSanctuary(tNow); { let n = 0; for (const e of entities) { if (e.dead || e.out) continue; const t = DW[n++]; t[0] = e.x; t[1] = e.z; t[2] = e.y; t[3] = e.i !== G.slot; } updateDoors(dt, DW, n); } updateTerrain(tNow, dt);
   cineUpdate(dt); tickDeath(dt);
-  updateCamera(dt, tNow, shake.v);
+  updateHorses(dt, tNow);   // 11 con ngựa hoang rải khắp đảo (world/horses.ts)
+  updateCamera(dt, tNow, shake.v); updateBomb(dt);   // updateBomb: cảnh vỡ vỏ tượng → lộ bom → nổ (tự đặt camera khi chạy)
   updateDayCycle(dt);   // giờ thật của người chơi (IP → múi giờ + vị trí): nắng/trăng/sao/màu trời/sương; nhường cho cảnh phim khi CINE.active
   if (!CINE.hero) followSun(m.x, m.y, m.z);   // cú máy bung dù tự đặt đèn mặt trời (backlight)
   torch.position.set(m.x, m.y + 3, m.z);
@@ -162,6 +166,8 @@ function update(dt: number) {
   updateBlizzard(dt, tNow);   // gió thổi + tuyết bay trên đỉnh núi
 }
 
+/** TEST (Solo): mở console → testBomb() xem cảnh Commando THUA (vỡ vỏ → lộ bom → nổ) · testSeal() xem cảnh Commando THẮNG (phong ấn giữ vững). */
+(window as any).testBomb = () => playBombCollapse(true); (window as any).testSeal = () => playSealHold();
 preloadVoices();   // giọng 11 lính (audio sprite) nạp nền ngay khi vào game
 let tNow = 0;
 let last = performance.now();

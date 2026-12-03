@@ -4,7 +4,7 @@ import { GUNS, GRENADE, COMBAT } from "./config";
 export const W = {
   cur: 1,                                         // súng đang chọn (index trong GUNS) — mặc định súng dài
   ammo: GUNS.map((g) => g.mag), reserve: GUNS.map((g) => g.reserve),
-  grenades: GRENADE.count, hp: COMBAT.playerHp,   // máu người chơi (Bot thù địch bắn)
+  grenades: GRENADE.count, hp: COMBAT.playerHp, maxHp: COMBAT.playerHp,   // máu người chơi (Bot thù địch bắn) · máu tối đa (cưỡi ngựa = ×3, xem world/horses.ts)
   cd: 0, grenCd: 0,                               // hồi giữa 2 phát / 2 lần ném
   reload: 0, reloadDur: 1,                        // giây nạp đạn còn lại / tổng
   ads: false, adsT: 0,                            // đang ngắm (chuột phải) / mức ngắm 0..1
@@ -21,7 +21,7 @@ export const M = { left: false, right: false, pressed: false, x: 0, y: 0 };
 
 export function refillAmmo() {
   GUNS.forEach((g, i) => { W.ammo[i] = g.mag; W.reserve[i] = g.reserve; });
-  W.grenades = GRENADE.count; W.reload = 0; W.hp = COMBAT.playerHp;
+  W.grenades = GRENADE.count; W.reload = 0; W.hp = W.maxHp;
   resetNade();
 }
 /** Về trạng thái "không cầm lựu đạn" (xong lượt / chết / ném xong). */
@@ -35,6 +35,7 @@ export const MV = {
   roll: 0, rollCd: 0, dx: 0, dz: 0,                             // giây lăn còn lại · hồi · hướng lăn
   inWater: false, swimming: false, swimK: 0, stk: 0, speed: 0,  // đang ở vùng nước · đang bơi (di chuyển) · mức chuyển sang tư thế bơi 0..1 · pha nhịp tay · tốc độ ngang
   lx: 0, lz: 0,
+  riding: false,                                                // đang cưỡi ngựa (world/horses.ts): không lăn / nhảy / bơi, chân dạng hai bên yên
   depth: 0, under: false, air: 1,                                  // độ chìm của chân dưới mức nổi (m, giữ Shift để lặn) · đầu đang chìm dưới nước · hơi thở còn lại 0..1
 };
 export const HURT = { tilt: 0, target: 0, K: 0.008, MAX: 0.2, TAU: 0.7 };   // rad nghiêng thêm cho mỗi 1 máu mất · tối đa (~11°) · giây giảm còn ~37%

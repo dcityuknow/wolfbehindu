@@ -21,8 +21,8 @@ export const EN: Dict = {
   "sc.0.title": "Stranded on a desert island",
   "sc.0.cap": "ALPHA Squad parachutes toward a secret mission zone, but a storm sweeps them away and drops them on a desert island in the middle of the sea. Contact lost — nobody knows where they are.",
   "sc.0.head": "🪂 Desert island",
-  "sc.1.title": "Survival tasks",
-  "sc.1.cap": "Everyone completes 3 tasks at the blinking orange stations: repair the radio, decrypt the secret message, light the signal fire, purify sea water, recover the supply crate. Finish them as a team and you are rescued!",
+  "sc.1.title": "Seal the bomb",
+  "sc.1.cap": "A nuclear device is hidden inside the giant statue of the sanctuary. Everyone completes 3 seal tasks at the blinking orange stations: decode the altar glyphs, cut the power feed, jam the remote trigger, tighten the seal bolts, fetch the safety codes. Finish as a team and the seal holds — fail, and the statue cracks open!",
   "sc.1.head": "Survival", "sc.1.sm": "3 tasks / person",
   "sc.2.title": "A hidden spy",
   "sc.2.cap": "One of the 11 is a spy planted in advance — it could be you! Roles are assigned randomly and encrypted with Zama FHE: only you can see your own role.",
@@ -114,6 +114,6 @@ export const EN: Dict = {
   "toast.deep": "🌊 Deep sea ahead — you can't swim any farther", "toast.swim": "🏊 Swimming — you can't shoot · stop moving to shoot", "toast.hands": "🙌 Hands busy — grenade put away",
   "toast.killed": "💀 You were killed", "toast.meetFail": "✗ Could not open the meeting on-chain — try again", "toast.sdk": "Initializing Zama SDK…", "toast.sign": "✍ Sign EIP-712 to decrypt (no gas)…",
   "gun.pistol": "Pistol", "gun.rifle": "Long Gun (AK-47)", "gun.sniper": "Sniper Rifle", "gun.grenade": "Grenade", "gun.nade": "Grenade · hold click = pull pin, release = throw",
-  "cine.skip": "Skip ⏭", "cine.alt": "⚠ CRITICAL ALTITUDE", "cine.altL": "ALT", "cine.key": "PRESS E TO DEPLOY CHUTE!", "cine.keyOk": "CHUTE DEPLOYED!", "cine.dead": "YOU DIED", "cine.dead2": "You didn't pull your chute in time — you hit the ground.", "cine.retry": "Jump again (E)",
+  "cine.skip": "Skip ⏭", "cine.alt": "⚠ CRITICAL ALTITUDE", "cine.altOk": "FREE FALL", "cine.altL": "ALT", "cine.key": "PRESS E TO DEPLOY CHUTE!", "cine.keyOk": "CHUTE DEPLOYED!", "cine.dead": "YOU DIED", "cine.dead2": "You didn't pull your chute in time — you hit the ground.", "cine.retry": "Jump again (E)",
   "voice.net": "📡 SQUAD NET", "voice.static": "📡 SQUAD NET — SIGNAL LOST", "voice.ai": "⚙ SUIT AI", "voice.private": "🔒 PRIVATE CHANNEL",
 };

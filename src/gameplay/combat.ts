@@ -23,6 +23,7 @@ import { hitMark } from "../ui/weaponHud";
 import { keys } from "../input";
 import { onFriendlyHit, hostileReset, hurtPlayer, onPlayerShot } from "./hostile";
 import { classifyHit, classifyBlast, reactHit, type HitInfo } from "../world/hitreact";
+import { horseRay, hitHorse, blastHorses } from "../world/horses";
 import type { Entity } from "../types";
 
 /**
@@ -60,7 +61,7 @@ function cyl(e: Entity): number | null {
   const sq = Math.sqrt(disc); let t = (-b - sq) / (2 * a); if (t < 0) t = (-b + sq) / (2 * a); if (t < 0) return null;
   const y = O.y + D.y * t; return y >= e.y && y <= e.y + 1.85 ? t : null;
 }
-interface Hit { t: number; e: Entity | null; head: boolean; kind: "air" | "wall" | "ground" | "water" | "ent"; mat?: "stone" | "metal" | "wood" | "leaf"; tree?: TreeRec; tbox?: TreeBox }
+interface Hit { t: number; e: Entity | null; head: boolean; kind: "air" | "wall" | "ground" | "water" | "ent" | "horse"; horse?: import("../world/horses").HorseT; mat?: "stone" | "metal" | "wood" | "leaf"; tree?: TreeRec; tbox?: TreeBox }
 const HN = new THREE.Vector3();   // pháp tuyến bề mặt trúng đạn (cho lỗ đạn)
 const VN = new THREE.Vector3();
 function trace(range: number): Hit {
@@ -78,6 +79,7 @@ function trace(range: number): Hit {
     const t = cyl(e);
     if (t !== null && t < h.t) { h.t = t; h.e = e; h.kind = "ent"; h.head = O.y + D.y * t - e.y > 1.5; }
   }
+  { const hh = horseRay(O, D, h.t); if (hh) { h.t = hh.t; h.e = null; h.kind = "horse"; h.horse = hh.h; h.head = hh.head; h.tree = undefined; h.tbox = undefined; } }   // ngựa (trúng đạn = chảy máu, mất máu)
   return h;
 }
 
@@ -110,6 +112,9 @@ function fire() {
       const fall = r.t < g.range * 0.4 ? 1 : 1 - 0.45 * ((r.t - g.range * 0.4) / (g.range * 0.6));   // xa thì yếu đi
       const dm = g.dmg * fall * (r.head ? COMBAT.headMul : 1);
       impact(P, "blood"); damageEntity(r.e, dm, r.head, classifyHit(r.e, P, D, r.head, dm));
+    } else if (r.horse) {                                                               // ngựa: máu bắn tung toé + mất máu (xem world/horses.ts)
+      const fall = r.t < g.range * 0.4 ? 1 : 1 - 0.45 * ((r.t - g.range * 0.4) / (g.range * 0.6));
+      hitHorse(r.horse, g.dmg * fall * (r.head ? COMBAT.headMul : 1), P); sfx.hit(); hitMark(r.head ? 2 : 1);
     } else if (r.kind === "water") { splash(P, g.id === "sniper" ? 1.5 : 1); sfx.waterShot(Math.hypot(me().x - P.x, me().z - P.z)); }   // đạn chạm nước: tóe nước + tiếng riêng
     else if (r.kind === "ground") { impact(P, "dust"); hole(P, HN); }
     else if (r.kind === "wall") {
@@ -228,6 +233,7 @@ function explode(p: THREE.Vector3, water = false, bot = false) {
     const dug = digCrater(p);                                                      // nổ sát đất liền → khoét hố lõm thật (bước vào được), không vẽ vệt cháy phẳng lơ lửng
     if (dug) { hideScorchNear(p.x, p.z, 4); chips(P.set(p.x, p.y + 0.3, p.z), 46, [0.32, 0.22, 0.13], U.set(0, 1, 0), 8); }
     explosion(p, GRENADE.radius, !dug); blastTrees(p, GRENADE.radius * 1.6);
+    blastHorses(p, GRENADE.radius, GRENADE.dmg);                                   // ngựa gần chỗ nổ cũng mất máu / chết
     igniteBlast(p, 4);                                                             // cây trong ~4 m (tính từ mép tán) bắt lửa → cháy lan sang cây gần nhau → còn gốc đen
   }   // cây trong ~10 m: trụi lá · gãy thân
   const m = me(); hooks.shake(Math.max(0, 1.5 * (1 - Math.hypot(m.x - p.x, m.z - p.z) / (GRENADE.radius * 5))));

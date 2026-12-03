@@ -11,23 +11,24 @@ export const GAME = { logo: "🪂 Lost Island", title: "Lost Island · The Spy A
 export const CALLSIGNS = ["You", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel", "India", "Juliet", "Kilo"];
 
 export const ROLE = {
-  crew: { name: "COMMANDO", badge: "🎖 COMMANDO", color: "#5f9", title: "YOU ARE A COMMANDO", sub: "Complete 3 survival tasks and find the spy among your 10 squadmates. Trust no one." },
-  spy: { name: "SPY", badge: "🕵 SPY", color: "#f55", title: "YOU ARE THE SPY", sub: "Keep your cover. Wait for someone to wander off alone, then assassinate them (Q). Use the secret burrows (E) to slip away and fake tasks so nobody suspects you." },
+  crew: { name: "COMMANDO", badge: "🎖 COMMANDO", color: "#5f9", title: "YOU ARE A COMMANDO", sub: "Complete 3 seal tasks to keep the nuclear device locked inside the giant statue, and find the spy among your 10 squadmates. Trust no one." },
+  spy: { name: "SPY", badge: "🕵 SPY", color: "#f55", title: "YOU ARE THE SPY", sub: "Keep your cover. Wait for someone to wander off alone, then assassinate them (Q). Use the secret burrows (E) to slip away and fake tasks — they never advance the seal. If the commandos fail, the statue cracks open and the bomb goes off." },
 };
 
 /** Tasks / mini-games. Key = TaskType (a branch in minigames.ts). */
 export const TASKS: Record<TaskType, { name: string; icon: string; prompt: string; hint: string }> = {
-  radio: { name: "Repair the radio", icon: "📻", prompt: "[E] 📻 Repair the radio", hint: "Connect the wires of the same color to restore the antenna." },
-  decode: { name: "Decrypt the secret message", icon: "🔐", prompt: "[E] 🔐 Decrypt the secret message", hint: "Memorize the code — it disappears after 3 seconds — then type it back." },
-  fire: { name: "Light the signal fire", icon: "🔥", prompt: "[E] 🔥 Light the signal fire", hint: "Hold the button to fan the flames. Let go and the fire weakens." },
-  water: { name: "Purify sea water", icon: "💧", prompt: "[E] 💧 Run the water purifier", hint: "Open the valves in order 1 → 5. One mistake and you start over." },
-  supply: { name: "Recover the supply crate", icon: "📦", prompt: "[E] 📦 Recover the supply crate", hint: "Press CUT when the marker is inside the green zone — 3 times in a row." },
+  // Chủ đề: ngăn chặn / phong ấn quả bom nguyên tử giấu trong bức tượng khổng lồ ở thánh địa. Cơ chế bấm [E] giữ nguyên, chỉ "khoác áo" lại.
+  radio: { name: "Jam the remote trigger", icon: "📡", prompt: "[E] 📡 Jam the remote trigger signal", hint: "Match the wires of the same color to scramble the detonation pulse beamed from outside the island into the statue's core." },
+  decode: { name: "Decode the seal glyphs", icon: "🔐", prompt: "[E] 🔐 Decode the seal glyphs", hint: "Study the glyphs carved on the altar — the sequence vanishes after 3 seconds — then enter it to unlock the seal." },
+  fire: { name: "Cut the power feed", icon: "⚡", prompt: "[E] ⚡ Cut the power feed to the statue", hint: "Hold the button to stabilize the magnetic field and sever the feed. Let go and the current surges back." },
+  water: { name: "Tighten the seal bolts", icon: "🔩", prompt: "[E] 🔩 Tighten the seal bolts", hint: "Lock the five safety bolts in order 1 → 5. One mistake and the seal loosens — start over." },
+  supply: { name: "Fetch the safety codes", icon: "🧰", prompt: "[E] 🧰 Fetch the safety codes", hint: "Press CUT when the marker is inside the green zone — 3 times in a row — to clip the backup code from the technical cabinet." },
 };
 
 /** HUD / buttons / actions */
 export const UI = {
   roleLabel: (spy: boolean) => `Role: <b style="color:${spy ? "#f55" : "#5f9"}">${spy ? ROLE.spy.badge : ROLE.crew.badge}</b>`,
-  tasks: (n: number) => `Tasks: ${n}/3`,
+  tasks: (n: number) => `Seal tasks: ${n}/3`,
   round: (n: number) => `Round ${n}`,
   kill: "🔪 Assassinate (Q)", killUsed: "🔪 Already struck (this round)",
   report: "[E] 🚨 Report the body", vent: "[E] Enter secret burrow", meeting: "[E] Call emergency meeting",
@@ -73,11 +74,17 @@ export const UI = {
   coldWarn: "❄ It is freezing up here — frost is covering your gear and the colours are fading. Move down the mountain or warm up at the campfire.",
 };
 
+/** Bức tượng khổng lồ ở thánh địa = công trình PHONG ẤN quả bom nguyên tử. Commando thắng → phong ấn giữ vững · Spy thắng → vỡ vỏ, lộ bom, đếm ngược, nổ. */
+export const SEAL = {
+  failed: "⚠ SEAL FAILED", exposed: "☢ NUCLEAR DEVICE EXPOSED", detonation: "DETONATION IN",
+  held: "🔒 THE SEAL HOLDS", heldSub: "The nuclear device sleeps inside the statue — sealed forever.",
+};
+
 /** End screens */
 export const ENDING = {
   killed: { title: "☠ ASSASSINATED", desc: "You were taken out in the dark — the spy got to you before you could expose them.<br>The mission is over for you. Unlocking the encrypted roles to reveal the traitor…" },
-  crew: { title: "🎖 COMMANDOS WIN", desc: "A distress signal climbs into the island sky — or the spy has been exposed. A rescue helicopter is on its way." },
-  spy: { title: "🕵 THE SPY WINS", desc: "The squad was whittled down until it could no longer fight back. The mission failed — the traitor completed their orders." },
+  crew: { title: "🎖 COMMANDOS WIN — THE SEAL HOLDS", desc: "The last lock clicks shut. The nuclear device sleeps inside the giant statue, sealed forever — or the spy has been exposed. A rescue helicopter is on its way." },
+  spy: { title: "🕵 THE SPY WINS — THE STATUE CRACKS", desc: "The seal failed. The statue's shell split open, the nuclear device inside was armed and the island vanished in a flash. The traitor completed their orders." },
   shot: {
     title: "☠ EXECUTED BY YOUR OWN SQUAD",
     crew: "You opened fire on your own teammates — and they showed no mercy.<br>The squad's trust shattered on the island, and the spy was never found.",
@@ -182,7 +189,7 @@ export const VOICE: VoiceLine[] = [
 
 /* ───────────── Dịch theo ngôn ngữ đã chọn (xem i18n/index.ts + i18n/packs/*) ─────────────
  * Các hằng ở trên là tiếng Anh gốc; applyPaths ghi đè bằng bản dịch của ngôn ngữ hiện tại (thiếu thì giữ tiếng Anh). */
-applyPaths({ UI, ROLE, TASKS, ENDING, CHAT_LINES, OPENERS, GAME });
+applyPaths({ UI, ROLE, TASKS, ENDING, CHAT_LINES, OPENERS, GAME, SEAL });
 CALLSIGNS[0] = t("w.you");
 { // roleLabel / ejected cần ghép nhiều mảnh nên dịch riêng
   const roleWord = t("w.role");

@@ -12,7 +12,7 @@ import { beginTribunal } from "./tribunal";
 import { locale } from "../i18n";
 import { clearCombat } from "./combat";
 import { ctx } from "../web3/context";
-import { callMeeting, castVote, fetchStatuses, getRoom, parseEvents, tallyAndFinalize, reportFriendlyKill, setBotPlan } from "../web3/chain";
+import { callMeeting, castVote, fetchStatuses, getRoom, parseEvents, tallyAndFinalize, reportFriendlyKill, setBotPlan, botsCatchUp } from "../web3/chain";
 import { ensureActed, finish, nextRound, checkpoint } from "./round";
 import { splash, hideSplash } from "../ui/hud";
 import { UI } from "../story";
@@ -32,6 +32,10 @@ export function openCall(why: string, caller: number) {
   G.call = { why, caller, t: CALL_SECONDS }; G.reporting = true; G.reporter = -1; beat = -1; sfx.siren();
   clearCombat(); clearTimeout(G.scheduleTimer); hide("#mini"); G.mini = false;
   toast("🚨 " + why); toast(UI.callBy(NAMES[caller]));
+  // Giấu độ trễ on-chain: trong 30 s đếm ngược, gửi sẵn phần không phụ thuộc ai ngồi. Crew: gửi luôn "act" (giống act giả vẫn gửi ngẫu nhiên). Gián điệp: chỉ chạy lượt Bot
+  // (act của gián điệp để đến lúc họp, vì còn có thể giết trong lúc đếm ngược). Khi họp bắt đầu, các bước này đã xong -> chỉ còn 1 giao dịch callMeeting.
+  void botsCatchUp().catch(() => {});
+  if (G.role === 0) void ensureActed();
 }
 /** Người chơi (E) gần lửa trại: ngồi vào ghế trống gần nhất; nếu chưa có cuộc họp thì chính việc ngồi này gọi họp. */
 export function trySit() {
@@ -67,23 +71,43 @@ async function beginMeeting(absent: Entity[]) {
   await startMeeting(c.why);
 }
 
-export async function startMeeting(why: string) {
-  if (G.phase !== "play") return;
-  G.phase = "meet"; G.voted = false; G.reporting = true; clearCombat(); clearTimeout(G.scheduleTimer); hide("#mini"); G.mini = false;
+/** Kết quả mở họp trên chuỗi (true = xong; false = lỗi đã được xử lý / ván đã đổi trạng thái). Chỉ việc BỎ PHIẾU và KIỂM PHIẾU phải chờ nó. */
+let meetReady: Promise<boolean> = Promise.resolve(true);
+const syncRoster = () => {
+  entities.forEach((e) => { e.g.visible = !e.dead && !e.out; });   // everyone is already seated around the fire
+  bodies.forEach((b) => { if (!entities.some((e) => e.g === b.g)) b.g.visible = false; });
+};
+/** Rút lui khi mở họp on-chain thất bại sau khi màn họp đã hiện: về lại ván chơi như trước đây. */
+function abortMeeting() {
+  if (G.phase !== "meet") return;
+  stopDebate(); unmountStage(); hide("#meet"); G.phase = "play"; G.reporting = false; G.voted = false; standAll(); toast(t("toast.meetFail"));
+}
+/** Chạy NỀN trong lúc cuộc họp đã diễn ra: act (nếu chưa) -> callMeeting -> đọc trạng thái + hạn bỏ phiếu SONG SONG. Ai bị giết bí mật sẽ lộ ra khi trạng thái về tới nơi. */
+async function openOnChain(): Promise<boolean> {
   try {
     await ensureActed();
     await callMeeting();
-    const st = await fetchStatuses(entities.map((e) => e.i)); // sau callMeeting, contract cấp quyền xem status cả phòng
-    st.forEach((s, i) => { if (s === 0) markDead(i, toast); });
-  } catch { G.phase = "play"; G.reporting = false; standAll(); toast(t("toast.meetFail")); return; }
-  if ((G.phase as string) === "end") return;   // bị giết ngay trước cuộc họp -> ván đã kết thúc
-  $("#callbar").style.display = "none"; setAlerts(() => false, 0);
+    const [st, room] = await Promise.all([fetchStatuses(entities.map((e) => e.i)), getRoom()]);   // sau callMeeting, contract cấp quyền xem status cả phòng
+    if (G.phase !== "meet") return false;   // bị giết ngay trước / trong lúc mở họp -> ván đã kết thúc hoặc đổi trạng thái
+    meetEnd = Math.min(meetEnd, Number(room.voteDeadline));   // đồng hồ không bao giờ vượt hạn on-chain
+    const wasGhost = G.ghost;
+    st.forEach((s, i) => { if (s === 0) { markDead(i, toast); setDead(i, true); } });   // người đã chết (bị giết bí mật) hiện ra: ô xám đi
+    syncRoster();
+    if (G.ghost && !wasGhost) { $("#skip").style.display = "none"; $("#mstat").textContent = UI.spectating; void vote(abstain()); }   // chính bạn bị giết bí mật: chuyển sang khán giả
+    else { const ms = $("#mstat"); if (ms.textContent === UI.callChain) ms.textContent = G.ghost ? UI.spectating : ""; }
+    return true;
+  } catch { abortMeeting(); return false; }
+}
 
-  const dl = Number((await getRoom()).voteDeadline);
-  meetEnd = Math.min(dl, Date.now() / 1e3 + MEET_SECONDS);   // đồng hồ họp: 100 s (hạn on-chain có thể dài hơn một chút, phần dư được phiên tòa lấp đầy)
-  entities.forEach((e) => { e.g.visible = !e.dead && !e.out; });   // everyone is already seated around the fire
-  bodies.forEach((b) => { if (!entities.some((e) => e.g === b.g)) b.g.visible = false; });
-  $("#mwhy").textContent = why; $("#chat").innerHTML = ""; $("#mstat").textContent = G.ghost ? UI.spectating : ""; $("#skip").style.display = G.ghost ? "none" : ""; show("#meet");
+export async function startMeeting(why: string) {
+  if (G.phase !== "play") return;
+  G.phase = "meet"; G.voted = false; G.reporting = true; clearCombat(); clearTimeout(G.scheduleTimer); hide("#mini"); G.mini = false;
+  // Cuộc họp mở NGAY (không chờ chuỗi): giao dịch callMeeting chạy nền, chỉ khâu bỏ phiếu / kiểm phiếu đợi nó.
+  meetEnd = Date.now() / 1e3 + MEET_SECONDS;   // đồng hồ họp: 100 s (khi chuỗi báo hạn thì mới kẹp lại)
+  meetReady = openOnChain();
+  $("#callbar").style.display = "none"; setAlerts(() => false, 0);
+  syncRoster();
+  $("#mwhy").textContent = why; $("#chat").innerHTML = ""; $("#mstat").textContent = G.ghost ? UI.spectating : UI.callChain; $("#skip").style.display = G.ghost ? "none" : ""; show("#meet");
 
   let sel: number | null = null;
   const gone = (e: Entity) => e.dead || e.out || (e.i === G.slot && G.ghost);
@@ -129,6 +153,8 @@ async function vote(t: number | null) {
   if (G.voted) return; G.voted = true; lastChoice = t;
   let trib: ReturnType<typeof beginTribunal> | null = null;
   try {
+    if (!G.ghost) $("#mstat").textContent = UI.callChain;
+    if (!(await meetReady)) return;   // chuỗi chưa mở họp xong: phiếu / kiểm phiếu phải đợi; lỗi -> abortMeeting đã đưa ván về trạng thái chơi
     if (t !== null) {
       try { await castVote(t); chat(UI.sysName, UI.sysVote); }
       catch (e: any) { if (!/Voting closed/i.test(String(e.reason || e.shortMessage || e.message))) throw e; chat(UI.sysName, UI.timesUp); }   // the deadline passed while signing: not an error, just abstain

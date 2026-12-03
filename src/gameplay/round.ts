@@ -8,16 +8,19 @@ import { captureCrew } from "../ui/snapshot";
 import { UI } from "../story";
 import { resetRound } from "./combat";
 import { standAll } from "./seats";
+import { playBombCollapse, playSealHold } from "../world/knightbomb";
 
 /** Crew gửi "act" giả vào thời điểm ngẫu nhiên để giao dịch của Impostor không nổi bật. */
 export function scheduleDummyAct() {
   clearTimeout(G.scheduleTimer);
   G.scheduleTimer = window.setTimeout(() => { if (G.phase === "play" && G.role === 0) ensureActed(); }, 12e3 + Math.random() * 25e3);
 }
+/** Giao dịch "act" gần nhất đang gửi (kill hoặc act giả). Cuộc họp chờ nó xong rồi mới callMeeting -> đúng thứ tự on-chain dù act được gửi sớm. */
+let actP: Promise<unknown> = Promise.resolve();
+export const trackAct = (p: Promise<unknown>) => { actP = p.catch(() => {}); return p; };
 export async function ensureActed() {
-  if (G.acted) return;
-  G.acted = true;
-  try { await secretAct(); } catch { /* đã act hoặc lỗi mạng */ }
+  if (!G.acted) { G.acted = true; trackAct(secretAct()); }   // đã act hoặc lỗi mạng: bỏ qua
+  await actP;
 }
 export function nextRound() {
   G.round++; G.acted = G.killUsed = G.voted = false; G.call = null; G.reporting = false; G.reporter = -1; G.bodyKnown = false; standAll();
@@ -31,8 +34,14 @@ export function finish(winner: number) { // 1 = Crewmates, 2 = Impostors (3 = fr
   if (G.phase === "end") return;   // already over (e.g. executed by the squad) — never overwrite that ending
   const massacre = winner === 1 && G.role === 0 && alone();   // biệt kích tự tay bắn hạ cả đội (gồm cả gián điệp) → kết cục riêng
   captureCrew(); G.phase = "end";
-  showEnd(winner === 1, (winner === 2) === (G.role === 1), massacre);
-  $("#ed").insertAdjacentHTML("beforeend", '<br><br><div id="reveal"></div>'); void revealPanel();   // ván xong -> mở khoá vai trò để ai cũng đối chiếu được
+  const showResult = () => {
+    showEnd(winner === 1, (winner === 2) === (G.role === 1), massacre);
+    $("#ed").insertAdjacentHTML("beforeend", '<br><br><div id="reveal"></div>'); void revealPanel();   // ván xong -> mở khoá vai trò để ai cũng đối chiếu được
+  };
+  // Cao trào gắn với bức tượng phong ấn: Spy thắng → vỡ vỏ, lộ bom, đếm ngược, nổ · Commando thắng → phong ấn giữ vững (không hiệu ứng rườm rà)
+  if (winner === 2) void playBombCollapse().then(showResult);
+  else if (winner === 1) void playSealHold().then(showResult);
+  else showResult();
 }
 let cpTimer = 0, pendingRep = 0;
 /**

@@ -160,6 +160,7 @@ a{color:#8fb0ff}
 #cineDead h2{margin:0 0 10px;font:900 clamp(30px,6vw,64px) ui-monospace,monospace;color:#ff4040;letter-spacing:.1em;text-shadow:0 0 30px #ff2020}
 #cineDead p{margin:0 0 22px;font-size:clamp(15px,2.2vw,22px);color:#ffd9d9}
 #cineAlt{position:absolute;left:50%;top:30%;transform:translateX(-50%);opacity:0;pointer-events:none;text-align:center;padding:16px 34px;border:3px solid #ff2a2a;border-radius:16px;background:#200505cc;box-shadow:0 0 40px #ff2a2a99,inset 0 0 24px #ff2a2a55;font-family:ui-monospace,monospace}
+#cineAlt.ok{border-color:#35d63a;background:#04200acc;box-shadow:0 0 40px #35d63a88,inset 0 0 24px #35d63a44}#cineAlt.ok i{color:#6dff78}#cineAlt.ok b{color:#d4ffd8}
 #cineAlt i{display:block;font-style:normal;color:#ff4a4a;font-size:clamp(16px,3vw,28px);font-weight:800;letter-spacing:.12em}#cineAlt b{display:block;margin-top:6px;color:#ffd2d2;font-size:clamp(22px,4.5vw,42px)}
 
 /* ───── Đồng đội phản ứng khi bị bắn nhầm ───── */

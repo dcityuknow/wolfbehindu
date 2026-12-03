@@ -4,13 +4,13 @@ export const ID: Dict = {
   "html.title": "Pulau Hilang · Mata-Mata di Antara Kita",
   "html.lockhint": "🖱 Klik layar untuk mengunci mouse · Klik kiri: tembak · Klik kanan: bidik (sniper pakai scope) · R: isi ulang · 1 pistol · 2 senjata panjang · 3 sniper · 4 granat (tahan = cabut pin, lepas = lempar) · G: granat cepat · Shift: berguling · V: ganti sudut pandang",
   "view.third": "Orang ketiga", "view.first": "Orang pertama",
-  "ROLE.crew.sub": "Selesaikan 3 tugas bertahan hidup dan temukan mata-mata di antara 10 rekanmu. Jangan percaya siapa pun.",
-  "ROLE.spy.sub": "Jaga penyamaran. Tunggu seseorang menyendiri lalu bunuh (Q). Pakai lubang rahasia (E) untuk menghilang dan pura-pura mengerjakan tugas agar tak dicurigai.",
-  "TASKS.radio.prompt": "[E] 📻 Perbaiki radio", "TASKS.radio.hint": "Sambungkan kabel berwarna sama untuk memulihkan antena.",
-  "TASKS.decode.prompt": "[E] 🔐 Pecahkan pesan rahasia", "TASKS.decode.hint": "Hafalkan kodenya — hilang setelah 3 detik — lalu ketik ulang.",
-  "TASKS.fire.prompt": "[E] 🔥 Nyalakan api sinyal", "TASKS.fire.hint": "Tahan tombol untuk mengipasi api. Lepas, api mengecil.",
-  "TASKS.water.prompt": "[E] 💧 Jalankan penyaring air", "TASKS.water.hint": "Buka katup berurutan 1 → 5. Sekali salah, ulang dari awal.",
-  "TASKS.supply.prompt": "[E] 📦 Ambil peti pasokan", "TASKS.supply.hint": "Tekan POTONG saat penanda di zona hijau — 3 kali berturut-turut.",
+  
+  
+  
+  
+  
+  
+  
   "UI.vent": "[E] Masuk lubang rahasia", "UI.meeting": "[E] Panggil rapat darurat", "UI.ventToast": "🕳 Kamu masuk ke lubang rahasia!",
   "UI.ghostToast": "💀 Kamu dibunuh — sekarang kamu hantu pulau, masih bisa mengamati",
   "UI.bodyHint": "🚨 Ada mayat! Lari ke api unggun dan duduk ([E]) untuk memanggil rapat.", "UI.bodyPrompt": "[E] 🚨 Ada mayat — lari ke api unggun untuk memanggil rapat",
@@ -28,8 +28,8 @@ export const ID: Dict = {
   "UI.whyShot": "KENAPA KAMU NEMBAK AKU??", "UI.wanted": "🕵 KAMU DIANGGAP MATA-MATA — rekanmu menembakmu!", "UI.firstAccuse": "Itu dia! Semua, TEMBAK!",
   "UI.chainRecording": "⛓ Mencatat kematianmu di chain…", "UI.chainDone": "✅ Kematian tercatat di chain · tx {0}", "UI.chainFail": "❌ Gagal mencatat kematian di chain.", "UI.retry": "Coba lagi",
   "ENDING.killed.desc": "Kamu dihabisi dalam gelap — mata-mata bergerak sebelum kamu sempat membongkarnya.<br>Misimu berakhir di sini. Membuka peran terenkripsi untuk menunjukkan si pengkhianat…",
-  "ENDING.crew.desc": "Sinyal darurat melesat ke langit pulau — atau mata-mata sudah terbongkar. Helikopter penyelamat sedang menuju ke sini.",
-  "ENDING.spy.desc": "Regu terkuras habis hingga tak sanggup melawan. Misi gagal — si pengkhianat menuntaskan perintahnya.",
+  
+  
   "ENDING.shot.title": "☠ DIEKSEKUSI REGU SENDIRI", "ENDING.shot.crew": "Kamu menembak rekanmu sendiri — dan mereka tak berbelas kasihan.<br>Kepercayaan regu runtuh di pulau ini, dan mata-mata tak pernah ditemukan.",
   "ENDING.shot.spy": "Tembakan ceroboh membongkar penyamaranmu. Regu menembakmu hanya karena curiga — tanpa pemungutan suara, tanpa bukti, tanpa pemenang.", "ENDING.shot.over": "GAME OVER — misi berakhir sebelum mata-mata ditemukan.",
   "ENDING.absent.title": "🕵 DICAP MATA-MATA — KAMU TIDAK HADIR RAPAT", "ENDING.absent.crew": "Rapat dipanggil dan kamu tak sampai ke api unggun dalam 30 detik. Regu menganggap hanya mata-mata yang menghindar — dan menyingkirkanmu.",
@@ -39,7 +39,7 @@ export const ID: Dict = {
   "OPENERS.emergency": ["Aku panggil rapat ini untuk meluruskan: regu kita sedang disabotase dari dalam.", "Ada yang tak beres. Semua berkumpul di api unggun dan bicara."],
   "intro.pause": "⏸ Jeda", "intro.resume": "▶ Putar", "intro.lang": "🌐 Bahasa",
   "sc.0.title": "Terdampar di pulau terpencil", "sc.0.cap": "Regu ALPHA terjun payung menuju zona misi rahasia, tetapi badai menyapu mereka dan menjatuhkan mereka di pulau terpencil di tengah laut. Kontak terputus — tak ada yang tahu di mana mereka.", "sc.0.head": "🪂 Pulau terpencil",
-  "sc.1.title": "Tugas bertahan hidup", "sc.1.cap": "Setiap orang mengerjakan 3 tugas di stasiun oranye yang berkedip: perbaiki radio, pecahkan pesan rahasia, nyalakan api sinyal, saring air laut, ambil peti pasokan. Selesai bersama, kalian diselamatkan!", "sc.1.head": "Bertahan hidup", "sc.1.sm": "3 tugas / orang",
+  "sc.1.title": "Tugas bertahan hidup", "sc.1.head": "Bertahan hidup", "sc.1.sm": "3 tugas / orang",
   "sc.2.title": "Mata-mata tersembunyi", "sc.2.cap": "Satu dari 11 orang adalah mata-mata yang sudah disusupkan — bisa jadi kamu! Peran dibagi acak dan dienkripsi dengan Zama FHE: hanya kamu yang bisa melihat peranmu sendiri.", "sc.2.head": "🔐 Peran terenkripsi", "sc.2.banner": "Hanya kamu yang melihat: KOMANDO 🎖",
   "sc.3.title": "Pembunuhan & laporan mayat", "sc.3.cap": "Mata-mata diam-diam membunuh siapa pun yang menyendiri (tombol Q, maksimal sekali per ronde). Penemu mayat harus lari ke api unggun dan duduk (E) untuk memanggil rapat; semua punya 30 detik ke api — yang tak datang dicap mata-mata.",
   "sc.4.title": "Rapat di api unggun", "sc.4.cap": "Regu berkumpul di sekitar api, berdebat, lalu memilih secara rahasia. Suara dienkripsi di chain — tak ada yang tahu siapa pilihanmu. Pemilik suara terbanyak diusir.", "sc.4.banner": "Diusir: dia MEMANG mata-matanya! 🎯",

@@ -37,12 +37,12 @@ export interface GunDef {
 }
 /** Chỉnh cân bằng súng ở đây. Phím 1..3 chọn theo thứ tự mảng này, phím 4 = lựu đạn. */
 export const GUNS: GunDef[] = [
-  { id: "pistol", name: "Pistol", icon: "🔫", dmg: 30, pellets: 1, mag: 12, reserve: 48, rate: 5, auto: false, reload: 1.6, spread: 0.006, bloom: 0.02, range: 70, recoil: 0.02 },
-  { id: "rifle", name: "Long Gun (AK-47)", icon: "🔫", dmg: 22, pellets: 1, mag: 30, reserve: 120, rate: 9, auto: true, reload: 2.3, spread: 0.008, bloom: 0.045, range: 110, recoil: 0.016 },
+  { id: "pistol", name: "Pistol", icon: "🔫", dmg: 30, pellets: 1, mag: 12, reserve: 168, rate: 5, auto: false, reload: 1.6, spread: 0.006, bloom: 0.02, range: 70, recoil: 0.02 },
+  { id: "rifle", name: "Long Gun (AK-47)", icon: "🔫", dmg: 22, pellets: 1, mag: 30, reserve: 420, rate: 9, auto: true, reload: 2.3, spread: 0.008, bloom: 0.045, range: 110, recoil: 0.016 },
   { id: "sniper", name: "Sniper Rifle", icon: "🎯", dmg: 100, pellets: 1, mag: 5, reserve: 20, rate: 0.9, auto: false, reload: 3.2, spread: 0.05, bloom: 0, range: 220, recoil: 0.09 },
 ];
 /** Lựu đạn: pin = giây giữ chuột để giật chốt xong · draw = giây móc túi hông lấy lựu đạn · throwT = giây vung tay ném · speed/speedMax = vận tốc ném (giữ lâu sau khi rút chốt = ném xa hơn) */
-export const GRENADE = { count: 3, fuse: 2.3, radius: 6.5, dmg: 140, speed: 12, speedMax: 18, gravity: 17, cooldown: 0.8, pin: 1, draw: 0.6, throwT: 0.35 };
+export const GRENADE = { count: 6, fuse: 2.3, radius: 6.5, dmg: 140, speed: 12, speedMax: 18, gravity: 17, cooldown: 0.8, pin: 1, draw: 0.6, throwT: 0.35 };
 /** Thời gian đổi súng (giây): cất súng cũ về dây đeo · tay đưa sang chỗ súng mới · rút súng mới ra trước ngực. */
 export const SWAP = { stow: 0.2, reach: 0.1, draw: 0.3 };
 /** Chiến đấu: đồng đội trúng đạn → ngất tạm thời (không lệch trạng thái on-chain). Chỉ GIÁN ĐIỆP giết thật (1 lần/lượt, qua contract). */

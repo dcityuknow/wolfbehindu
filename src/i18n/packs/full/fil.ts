@@ -4,13 +4,13 @@ export const FIL: Dict = {
   "html.title": "Nawalang Isla · Espiya sa Gitna Natin",
   "html.lockhint": "🖱 I-click ang screen para i-lock ang mouse · Kaliwang click: bumaril · Kanang click: tumutok (may scope ang sniper) · R: mag-reload · 1 pistola · 2 mahabang baril · 3 sniper · 4 granada (hawakan = hugutin ang pin, bitawan = ihagis) · G: mabilis na granada · Shift: gumulong · V: palitan ang view",
   "view.third": "Third person", "view.first": "First person",
-  "ROLE.crew.sub": "Tapusin ang 3 gawain para mabuhay at hanapin ang espiya sa 10 mong kasamahan. Huwag magtiwala kaninuman.",
-  "ROLE.spy.sub": "Itago ang pagkakakilanlan. Hintayin ang sinumang mag-isang lumayo at patayin siya (Q). Gamitin ang lihim na lungga (E) para mawala at magkunwaring may ginagawa para walang maghinala.",
-  "TASKS.radio.prompt": "[E] 📻 Ayusin ang radyo", "TASKS.radio.hint": "Pagdugtungin ang mga kableng magkapareho ng kulay para bumalik ang antena.",
-  "TASKS.decode.prompt": "[E] 🔐 I-decode ang lihim na mensahe", "TASKS.decode.hint": "Tandaan ang code — mawawala ito sa loob ng 3 segundo — saka i-type.",
-  "TASKS.fire.prompt": "[E] 🔥 Magsindi ng apoy na hudyat", "TASKS.fire.hint": "Hawakan ang button para paypayan ang apoy. Kapag binitawan, hihina ang apoy.",
-  "TASKS.water.prompt": "[E] 💧 Paandarin ang panlinis ng tubig", "TASKS.water.hint": "Buksan ang mga balbula ayon sa pagkakasunod-sunod na 1 → 5. Isang mali, ulit mula umpisa.",
-  "TASKS.supply.prompt": "[E] 📦 Kunin ang kahon ng suplay", "TASKS.supply.hint": "Pindutin ang PUTULIN kapag nasa berdeng bahagi ang marka — 3 beses nang sunod-sunod.",
+  
+  
+  
+  
+  
+  
+  
   "UI.vent": "[E] Pumasok sa lihim na lungga", "UI.meeting": "[E] Magpatawag ng emergency na pulong", "UI.ventToast": "🕳 Pumasok ka sa lihim na lungga!",
   "UI.ghostToast": "💀 Pinatay ka — multo ka na ngayon sa isla, nakakapanood ka pa rin",
   "UI.bodyHint": "🚨 May bangkay! Tumakbo sa apuyan at umupo ([E]) para magpatawag ng pulong.", "UI.bodyPrompt": "[E] 🚨 May bangkay — tumakbo sa apoy para magpatawag ng pulong",
@@ -28,8 +28,8 @@ export const FIL: Dict = {
   "UI.whyShot": "BAKIT MO AKO BINARIL??", "UI.wanted": "🕵 ITINURING KANG ESPIYA — pinapaputukan ka ng mga kasamahan!", "UI.firstAccuse": "Siya iyon! Lahat, PUTOK!",
   "UI.chainRecording": "⛓ Itinatala ang pagkamatay mo sa chain…", "UI.chainDone": "✅ Naitala sa chain ang pagkamatay · tx {0}", "UI.chainFail": "❌ Hindi maitala ang pagkamatay sa chain.", "UI.retry": "Subukan ulit",
   "ENDING.killed.desc": "Pinatay ka sa dilim — nauna ang espiya bago mo siya mabisto.<br>Tapos na ang misyon mo. Binubuksan ang mga naka-encrypt na papel para ipakita ang taksil…",
-  "ENDING.crew.desc": "Umangat ang hudyat ng saklolo sa langit ng isla — o nabisto na ang espiya. Papunta na ang rescue helicopter.",
-  "ENDING.spy.desc": "Sobrang nanghina ang iskwad at hindi na kayang lumaban. Bigo ang misyon — natapos ng taksil ang utos niya.",
+  
+  
   "ENDING.shot.title": "☠ BINARIL NG SARILING IKSWAD", "ENDING.shot.crew": "Binaril mo ang sarili mong kakampi — at hindi ka nila pinatawad.<br>Nawasak ang tiwala sa isla, at hindi kailanman natagpuan ang espiya.",
   "ENDING.shot.spy": "Nabisto ka ng walang-ingat mong putok. Binaril ka ng iskwad dahil lang sa hinala — walang botohan, walang ebidensya, walang panalo.", "ENDING.shot.over": "GAME OVER — natapos ang misyon bago natagpuan ang espiya.",
   "ENDING.absent.title": "🕵 ITINURING NA ESPIYA — HINDI KA DUMALO", "ENDING.absent.crew": "Nagpatawag ng pulong at hindi ka nakarating sa apuyan sa loob ng 30 segundo. Inisip ng iskwad na espiya lang ang umiiwas — kaya inalis ka nila.",
@@ -39,7 +39,7 @@ export const FIL: Dict = {
   "OPENERS.emergency": ["Ipinatawag ko ang pulong na ito para luminaw: may sumisira sa iskwad natin mula sa loob.", "May hindi tama. Magtipon tayo sa apuyan at mag-usap."],
   "intro.pause": "⏸ Pause", "intro.resume": "▶ Play", "intro.lang": "🌐 Wika",
   "sc.0.title": "Na-stranded sa tigang na isla", "sc.0.cap": "Nagpaparasyut ang ALPHA Squad papunta sa lihim na lugar ng misyon, pero tinangay sila ng bagyo at inihulog sa isang tigang na isla sa gitna ng dagat. Putol ang komunikasyon — walang nakakaalam kung nasaan sila.", "sc.0.head": "🪂 Tigang na isla",
-  "sc.1.title": "Mga gawain para mabuhay", "sc.1.cap": "Bawat isa ay gagawa ng 3 gawain sa mga kumukurap na orange na istasyon: ayusin ang radyo, i-decode ang lihim na mensahe, magsindi ng apoy na hudyat, linisin ang tubig-dagat, kunin ang kahon ng suplay. Kapag natapos ng buong grupo, maliligtas kayo!", "sc.1.head": "Pagpapakabuhay", "sc.1.sm": "3 gawain bawat tao",
+  "sc.1.title": "Mga gawain para mabuhay", "sc.1.head": "Pagpapakabuhay", "sc.1.sm": "3 gawain bawat tao",
   "sc.2.title": "Nakatagong espiya", "sc.2.cap": "Isa sa 11 ay espiyang isiningit na — maaaring ikaw! Random ang pamamahagi ng papel at naka-encrypt gamit ang Zama FHE: ikaw lang ang makakakita ng sarili mong papel.", "sc.2.head": "🔐 Naka-encrypt ang mga papel", "sc.2.banner": "Ikaw lang ang nakakakita: KOMANDO 🎖",
   "sc.3.title": "Pagpatay at pag-ulat ng bangkay", "sc.3.cap": "Palihim na pinapatay ng espiya ang sinumang mag-isang lumayo (Q key, isang beses kada round). Ang makakita ng bangkay ay dapat tumakbo sa apuyan at umupo (E) para magpatawag ng pulong; may 30 segundo ang lahat para makarating — ang hindi darating ay ituturing na espiya.",
   "sc.4.title": "Pulong sa apuyan", "sc.4.cap": "Nagtitipon ang iskwad sa paligid ng apoy, nagtatalo, saka palihim na bumoboto. Naka-encrypt sa chain ang mga boto — walang nakakaalam kung sino ang binoto mo. Ang may pinakamaraming boto ang papalayasin.", "sc.4.banner": "Pinalayas: SIYA nga ang espiya! 🎯",
