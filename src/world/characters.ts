@@ -144,10 +144,14 @@ export function animateCrew(dt: number, t: number) {
     if (u.painT > 0 && !e.dead && e.stun <= 0) { u.painT -= dt; if (u.painT <= 0) u.face?.(0); }   // nét mặt đau sau khi trúng đạn rồi trở lại bình thường
     if (e.dead || e.stun > 0) continue;
     const sp = dt > 0 ? Math.hypot(e.x - u.lx, e.z - u.lz) / dt : 0; u.lx = e.x; u.lz = e.z;
-    const k = Math.min(1, sp / 3) * (e.i === G.slot && e.y - groundAt(e.x, e.z) > 0.3 ? 0.3 : 1); u.ph += Math.min(sp, 8) * dt * 2.3;
+    const rid = e.i === G.slot && MV.riding, k = rid ? 0 : Math.min(1, sp / 3) * (e.i === G.slot && e.y - groundAt(e.x, e.z) > 0.3 ? 0.3 : 1); u.ph += Math.min(sp, 8) * dt * 2.3;
     const isMe = e.i === G.slot && G.phase === "play" && !G.ghost && e.seat < 0, back = isMe && e.legBack ? -1 : 1;   // đi lùi: chân đạp ngược chiều
     const sw = Math.sin(u.ph) * 0.8 * k * back, br = Math.sin(t * 2 + e.i) * 0.03;
-    u.legL.rotation.x = sw; u.legR.rotation.x = -sw; bendKnees(u);
+    u.legL.rotation.x = sw; u.legR.rotation.x = -sw; u.legL.rotation.y = u.legR.rotation.y = u.legL.rotation.z = u.legR.rotation.z = 0; bendKnees(u);   // trả chân về thẳng hàng (tư thế cưỡi ngựa bên dưới dạng chân bằng rotation.z — không reset thì xuống ngựa chân vẫn dạng)
+    if (rid) {   // cưỡi ngựa: hông ngồi trên yên, đùi đưa ra trước + dạng rộng vắt qua hai bên thân ngựa (thân ngựa rộng ~0,7 m), gối gập, bàn chân đặt ở bàn đạp ngoài thân — không xuyên vào ngựa
+      u.legL.rotation.set(-1.1, 0, -0.9); u.legR.rotation.set(-1.1, 0, 0.9);
+      for (const l of [u.legL, u.legR]) { const kn = l.userData.knee; if (kn) kn.rotation.x = 1.1; }
+    }
     // thân (e.rot) xoay theo chuột, CHÂN (hông trở xuống) giữ hướng legRot — chỉ quay theo khi di chuyển
     const tw = isMe && e.legRot !== undefined ? Math.atan2(Math.sin(e.legRot - e.rot), Math.cos(e.legRot - e.rot)) : 0;
     if (u.hip) {

@@ -18,10 +18,27 @@ export const DIVE = {
 };
 export const diveReset = () => Object.assign(DIVE, { armed: false, ok: false, fail: false, ft: 0, tc: -1, tr: -1, hit: false, press: 0, nb: 0, th: false, uo: null, traj: null, bounces: [], treeHit: null, cur: { hs: 0, contact: false, fall: 0 } });
 /** Số giây kéo dài thêm cho đoạn người chơi rơi tự do (góc nhìn xuống đất) trước khi bung dù. */
-export const EXT = 16;   // +2 so với trước: thêm 2 giây rơi tự do để có đủ thời gian cho cảnh cảnh báo + bấm E
-/** Thứ tự 10 đồng đội bung dù (id) và giây (tính từ đầu phân cảnh 4) họ bung — camera lia tới từng người lúc họ bung. */
-export const DEP_ORDER = [3, 5, 1, 6, 2, 4, 7, 8, 9, 10];
-export const T_DEP = (i: number) => 3.2 + 1.0 * DEP_ORDER.indexOf(i);
+export const EXT = 14;   // rút từ 16 → 14: chỉ còn 3–6 cú cận cảnh; phần còn lại là cảnh người chơi rơi tự do, thấy các bot khác bung dù từ xa
+/** 10 đồng đội đều bung dù (có dù trên trời), NHƯNG camera chỉ quay cận cảnh ngẫu nhiên 3–6 người (SHOTS), rồi về lại góc nhìn người chơi.
+ *  DEP_ORDER = id xếp theo giờ bung · SHOTS = id được quay cận cảnh (theo thứ tự quay) · T_DEP(i) = giây (từ đầu phân cảnh 4) người i bung. rollDeploy() bốc lại mỗi ván (cineBegin). */
+export const DEP_ORDER: number[] = [3, 5, 1, 6, 2, 4, 7, 8, 9, 10];
+export const SHOTS: number[] = [];
+const TDEP = new Map<number, number>();
+export const T_DEP = (i: number) => TDEP.get(i) ?? 3.2 + 1.0 * DEP_ORDER.indexOf(i);
+export const SHOT_T0 = 2.0, SHOT_DT = 1.25;   // cú quay đầu tiên · khoảng cách giữa các cú (mỗi cú ~1,2 s: lia tới → zoom dù → lia về)
+export function rollDeploy() {
+  const ids = [3, 5, 1, 6, 2, 4, 7, 8, 9, 10].sort(() => Math.random() - 0.5), n = 3 + Math.floor(Math.random() * 4);   // 3..6
+  const shots = ids.slice(0, n), rest = ids.slice(n), last = SHOT_T0 + SHOT_DT * (n - 1);
+  TDEP.clear(); shots.forEach((id, j) => TDEP.set(id, SHOT_T0 + SHOT_DT * j));
+  // Bot KHÔNG được quay vẫn đang rơi tự do (chưa bung) suốt các cú cận cảnh; chỉ bung SAU khi máy đã lia về người chơi → người chơi thấy từ xa từng chiếc dù bung ra
+  const lo = last + 0.8 + 0.4, hi = Math.max(lo + 1, EXT - ALERT_LEAD + 0.5);
+  rest.forEach((id, j) => TDEP.set(id, lo + (hi - lo) * ((j + 0.5) / rest.length)));
+  SHOTS.length = 0; SHOTS.push(...shots);
+  DEP_ORDER.length = 0; DEP_ORDER.push(...ids.sort((x, y) => TDEP.get(x)! - TDEP.get(y)!));
+}
+/** Giây (từ đầu phân cảnh 4) cú cận cảnh cuối kết thúc, camera đã lia về người chơi đang rơi tự do → từ đây hiện đồng hồ độ cao (xanh) cho tới lúc cảnh báo đỏ. */
+export const shotsEnd = () => SHOT_T0 + SHOT_DT * (SHOTS.length - 1) + 1.0;
+rollDeploy();
 export const PL = { x0: -212, y: 650, v: 22 };                     // máy bay bay theo +x, cao 650m (để có ~25s rơi tự do trong bão), 22 m/s
 const turb = (ct: number) => 0.07 * Math.sin(ct * 3.1) + 0.04 * Math.sin(ct * 7.3);
 export const planeAt = (ct: number) => ({ x: PL.x0 + PL.v * ct, y: PL.y + turb(ct), z: 0 });

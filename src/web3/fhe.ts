@@ -4,8 +4,11 @@ import { toast } from "../ui/dom";
 import { emit } from "./events";
 import { showCrypt } from "../ui/cryptFx";
 
+/** Nhường trình duyệt vẽ xong khung hình hiện tại (hiệu ứng, toast) TRƯỚC khi bắt đầu mã hoá nặng — phần WASM đồng bộ sẽ chặn luồng chính. */
+const frame = () => new Promise<void>((res) => requestAnimationFrame(() => setTimeout(res, 0)));
 /** Mã hoá 1 giá trị uint8 phía client (vote / mục tiêu kill). */
 export async function encrypt8(v: number, sender: string = ctx.account) {   // the proof is bound to the address that SENDS the tx (player wallet or its session wallet)
+  await frame();
   const b = ctx.inst.createEncryptedInput(ctx.address, sender);
   b.add8(v);
   return b.encrypt(); // { handles, inputProof }
@@ -13,6 +16,7 @@ export async function encrypt8(v: number, sender: string = ctx.account) {   // t
 
 /** Mã hoá NHIỀU giá trị uint8 trong CÙNG một input proof (phiếu của cả lô Bot: castBotVotes). */
 export async function encryptMany(vs: number[], sender: string = ctx.account) {
+  await frame();
   const b = ctx.inst.createEncryptedInput(ctx.address, sender);
   vs.forEach((v) => b.add8(v));
   return b.encrypt(); // { handles[], inputProof }

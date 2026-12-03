@@ -12,8 +12,9 @@ import { groundAt, walkable, H, slopeAt, CAMP_Y, CORE_R } from "./island";
 import { reachable } from "./nav";
 import { cineSfx } from "../audio";
 import { say, voicePreload, voiceStop } from "../voice";
-import { N, EXT, DEP_ORDER, T_DEP, PLANE_YAW, SEAT, planeAt, toWorld, RANK, TJ, DZ, LAND, stateOf, smooth, lerp, storm, DIVE, DEP, ALERT_LEAD, diveReset } from "./cinePath";
+import { N, EXT, DEP_ORDER, SHOTS, rollDeploy, shotsEnd, T_DEP, PLANE_YAW, SEAT, planeAt, toWorld, RANK, TJ, DZ, LAND, stateOf, smooth, lerp, storm, DIVE, DEP, ALERT_LEAD, diveReset } from "./cinePath";
 import { CALLSIGNS } from "../story";
+import { t as t_ } from "../i18n";
 import { cloudTexture } from "./cloudTex";
 
 /**
@@ -488,6 +489,7 @@ let GL: number[] = [], env: any = null;
 let ovFade: HTMLElement | null, ovFlash: HTMLElement | null, ovBlur: HTMLElement | null, ovLidT: HTMLElement | null, ovLidB: HTMLElement | null, ovAlt: HTMLElement | null, ovAltV: HTMLElement | null, ovVig: HTMLElement | null, ovRays: HTMLElement | null;
 let ovGrade: HTMLElement | null = null, ovDof: HTMLElement | null = null, ovFlare: HTMLElement | null = null;
 let ovStatic: HTMLElement | null, ovTag: HTMLElement | null, tagId = -2, ovKey: HTMLElement | null = null, ovKeyBar: HTMLElement | null = null, ovDead: HTMLElement | null = null;
+let depPrev = -1;
 let LZ = 0, fired = new Set<number>();   // LZ: vị trí dọc khoang của camera (để đặt đèn đỏ bên cạnh khuôn mặt)
 const V = new THREE.Vector3(), P0 = new THREE.Vector3(), T0 = new THREE.Vector3(), P1 = new THREE.Vector3(), T1 = new THREE.Vector3(), CEN = new THREE.Vector3();
 
@@ -511,7 +513,7 @@ function pickLandings() {
 /** Dựng trực thăng voxel (~0.4s) lần đầu bắt đầu phim, không làm chậm lúc tải game. */
 function ensureBH() { if (rotorMain) return; const bh = buildBlackHawk({ tipR, tipG }); plane.add(bh.body); doors = bh.doors; rotorMain = bh.rotorMain; rotorTail = bh.rotorTail; }
 export function cineBegin() {
-  ensureBH();
+  ensureBH(); rollDeploy();   // bốc ngẫu nhiên 3–6 bot được quay cận cảnh khi bung dù
   pickLandings();
   buildRigs();
   GL = LAND.map((l) => groundAt(l.x, l.z));
@@ -698,6 +700,61 @@ const setFov = (f: number) => { if (Math.abs(camera.fov - f) > 0.05) { camera.fo
 const Wv = (ct: number, lx: number, ly: number, lz: number, v: THREE.Vector3) => { const w = toWorld(ct, lx, ly, lz); return v.set(w.x, w.y, w.z); };
 /** Chớp sét theo từng phân cảnh (giây trong phân cảnh). */
 const flashAt: Record<number, number[]> = { 1: [2.2, 4.9, 8.4, 10.6], 2: [0.8, 1.05, 3.7, 5.0, 8.2, 8.5, 11.9, 12.1, 14.6], 3: [0.3, 2.6, 4.9, 7.4, 9.9, 12.4, EXT + 0.3] };
+/* ───────────── Tia sét NHÌN THẤY được (phân cảnh 3 rơi vào tâm bão + đoạn rơi tự do của phân cảnh 4) ─────────────
+ * Trước đây mỗi lần chớp chỉ có tiếng sấm + loé trắng cả màn hình, không thấy tia sét. Giờ mỗi lần chớp (flashAt) còn có một TIA SÉT thật:
+ * đường zigzag từ tầng mây xuống, có nhánh, 3 lớp cộng sáng (lõi trắng · quầng xanh), đánh 2 nhịp (đánh – tắt – đánh lại) và mây / bầu trời / sương sáng bừng theo.
+ * Là hàm thuần của (phân cảnh, t): hình dạng chọn theo chỉ số lần chớp nên bấm bỏ qua / nhảy cảnh vẫn đúng. Vị trí chốt vào thế giới ngay lúc đánh
+ * (ở trước mặt máy quay, lệch trái/phải theo BOLT_ANCH) rồi đứng yên → máy quay xoay 360° thì tia sét trôi theo đúng hướng như thật. */
+const BOLT_H = 240, BOLT_D = 210;
+const BOLT_LAYERS: [number, number, number][] = [[14, 0x6f93ff, 0.16], [5, 0xb4cdff, 0.5], [1.5, 0xffffff, 1]];   // [bề rộng m, màu, độ sáng]
+const BOLT_ANCH = [-26, 22, -8, 34, -38, 14, -18, 28];   // lệch ngang (độ) so với hướng nhìn, theo thứ tự lần chớp
+const LN_CLOUD = new THREE.Color(0xcfdcff), LN_SKY = new THREE.Color(0x9db8f0);
+const boltGroup = new THREE.Group(); boltGroup.visible = false; root.add(boltGroup);
+const boltMats = BOLT_LAYERS.map(([, c, o]) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+const boltShapes: THREE.Group[] = [11, 23, 37].map((seed) => {
+  let sd = seed; const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  const polys: number[][][] = [], main: number[][] = []; let x = 0;
+  for (let i = 0; i <= 20; i++) { main.push([x, BOLT_H / 2 - (BOLT_H * i) / 20]); x += (rnd() - 0.5) * 22 - x * 0.12; }
+  polys.push(main);
+  for (let k = 0; k < 3; k++) { const st = main[3 + Math.floor(rnd() * 12)], dir = rnd() < 0.5 ? -1 : 1, br: number[][] = [[st[0], st[1]]]; let bx = st[0], by = st[1];
+    for (let i = 0; i < 6; i++) { bx += dir * (6 + rnd() * 10); by -= 10 + rnd() * 14; br.push([bx, by]); } polys.push(br); }   // 3 nhánh rẽ ra hai bên
+  const g = new THREE.Group(); g.visible = false;
+  BOLT_LAYERS.forEach(([w], li) => {
+    const pos: number[] = [], idx: number[] = [];
+    polys.forEach((pl, pi) => { const hw = (pi === 0 ? w : w * 0.55) / 2, base = pos.length / 3;
+      pl.forEach(([px, py], i) => { const tk = pi === 0 ? 1 : 1 - i / (pl.length * 1.3); pos.push(px - hw * tk, py, 0, px + hw * tk, py, 0); });   // nhánh mảnh dần về đầu mút
+      for (let i = 0; i < pl.length - 1; i++) { const q = base + i * 2; idx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); } });
+    const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx);
+    const m = new THREE.Mesh(geo, boltMats[li]); m.frustumCulled = false; g.add(m);
+  });
+  boltGroup.add(g); return g;
+});
+const _bv = new THREE.Vector3(), _bf = new THREE.Vector3(), BS = { b: -1, k: -1, x: 0, y: 0, z: 0 };
+/** Cập nhật tia sét của khung hình hiện tại. Trả về độ sáng 0..1 của cú chớp (để làm mây / trời / sương sáng theo). */
+function updateBolt(b: number, t: number): number {
+  boltGroup.visible = false;
+  if (b !== 2 && b !== 3) return 0;
+  const fl = flashAt[b] ?? []; let k = -1;
+  for (let i = 0; i < fl.length; i++) if (t >= fl[i] && (b !== 3 || fl[i] < EXT)) k = i;   // phân cảnh 4: chỉ các cú chớp trước lúc dù bung
+  if (k < 0) return 0;
+  const age = t - fl[k], I = Math.max(Math.exp(-age * 9), age > 0.11 ? 0.85 * Math.exp(-(age - 0.11) * 13) : 0);   // đánh · tắt · đánh lại
+  if (I < 0.03) return I;
+  if (BS.b !== b || BS.k !== k || age < 0.1) {   // chốt vị trí trong 0.1 s đầu: tia đánh đúng chỗ người xem đang nhìn, sau đó đứng yên trong thế giới
+    camera.getWorldDirection(_bf);
+    let hx = _bf.x, hz = _bf.z;
+    if (Math.hypot(hx, hz) < 0.35) { _bv.set(0, 1, 0).applyQuaternion(camera.quaternion); hx = _bv.x; hz = _bv.z; }   // máy nhìn thẳng xuống: lấy hướng "lên" của màn hình
+    const yaw = Math.atan2(hx, hz) + (BOLT_ANCH[k % BOLT_ANCH.length] * Math.PI) / 180;
+    BS.b = b; BS.k = k; BS.x = camera.position.x + Math.sin(yaw) * BOLT_D; BS.z = camera.position.z + Math.cos(yaw) * BOLT_D;
+    BS.y = camera.position.y + Math.max(-0.6, Math.min(0.6, _bf.y)) * BOLT_D * 0.5;
+  }
+  boltGroup.position.set(BS.x, BS.y, BS.z);
+  boltGroup.rotation.y = Math.atan2(camera.position.x - BS.x, camera.position.z - BS.z);   // luôn quay mặt về máy quay (tia thẳng đứng nên chỉ cần xoay quanh trục Y)
+  boltGroup.scale.x = k % 2 ? -1 : 1;
+  boltShapes.forEach((g, i) => { g.visible = i === k % boltShapes.length; });
+  const e = Math.min(1, I * 1.4); boltMats.forEach((m, i) => { m.opacity = BOLT_LAYERS[i][2] * e; });
+  boltGroup.visible = true;
+  return I;
+}
 /** Tim đập dồn dần: nhịp thưa lúc toàn cảnh, nhanh hơn ở cuối. */
 const HEARTS: number[] = (() => { const o: number[] = []; for (let t = 1.5; t < CAB - 0.5; t += t < 12 ? 1.1 : t < 22 ? 0.9 : 0.7) o.push(t); return o; })();
 /** Âm thanh theo mốc thời gian trong từng phân cảnh. */
@@ -713,7 +770,7 @@ const EV: { t: number; f: () => void }[][] = [
   [{ t: 0.8, f: () => say("v3") }, { t: 5.4, f: () => say("v17") }, ...[2.4, 6.4, 9.2].map((t) => ({ t, f: () => cineSfx.cut() })), ...[...Array(N).keys()].map((k) => ({ t: TJ(k) - 0.05, f: () => cineSfx.whoosh() }))],
   [...[0.8, 3.7, 5.0, 8.2, 14.6].map((t) => ({ t: t + 0.15, f: () => cineSfx.thunder(false) })), { t: 12.0, f: () => cineSfx.thunder(true) }, { t: 2.0, f: () => say("v4a") }, { t: 5.2, f: () => say("v4b") }, { t: 8.0, f: () => say("v4c") }, { t: 4.6, f: () => cineSfx.static(0.5, 0.6) }, { t: 7.5, f: () => cineSfx.static(0.5, 0.6) }],
   [...[-2.1, -1.6, -1.1, -0.6, -0.1, 0.4, 0.9, 1.4, 1.9].map((t) => ({ t: t + EXT, f: () => cineSfx.alarm() })), { t: EXT - ALERT_LEAD, f: () => say("v5e") }, ...[-1.9, -1.3, -0.7, -0.1, 0.5, 1.1, 1.7].map((t) => ({ t: t + EXT, f: () => { if (!DIVE.ok && !DIVE.fail) cineSfx.breath(); } })),
-    ...DEP_ORDER.flatMap((i) => [{ t: T_DEP(i) - 0.45, f: () => cineSfx.whoosh() }, { t: T_DEP(i), f: () => cineSfx.pop() }])],   // mỗi đồng đội bung dù: camera lia tới (vút) + tiếng dù bung            // cảnh báo độ cao · dù bung "BOOM"
+  ],   // tiếng vút + dù bung của từng đồng đội: bắn động theo T_DEP/SHOTS mỗi ván (xem cineUpdate)   // mỗi đồng đội bung dù: camera lia tới (vút) + tiếng dù bung            // cảnh báo độ cao · dù bung "BOOM"
   [{ t: 2.35, f: () => cineSfx.crack() }, { t: 2.5, f: () => cineSfx.crack() }, { t: 2.9, f: () => cineSfx.thud() },
     ...[4.2, 5.3, 6.9, 8.4].map((t) => ({ t, f: () => cineSfx.drip() })), ...[5.0, 7.2, 9.0].map((t) => ({ t, f: () => cineSfx.cricket() })), { t: 10.0, f: () => cineSfx.beep(0.6) }, { t: 6.4, f: () => say("v6") }],   // rừng đêm · bíp ở 0:58
 ];
@@ -796,6 +853,7 @@ function failCam(t: number, win: { x: number; y: number; z: number }[]) {
  * h = đồng hồ của cú máy (0 = lúc dù bung), được co giãn nhẹ (HERO.K ≤ 1) để cú máy luôn kết thúc đúng cuối phân cảnh dù bấm sớm hay muộn.
  * Ánh sáng 3 điểm: KEY = đèn điểm xanh lạnh cạnh máy · RIM/BACK = mặt trời thấp ấm đặt phía sau chủ thể · FILL = hemisphere. */
 const DEPLOY_LAG = 0.25;   // giây từ lúc bấm E tới lúc dù bung
+const FOG_H = { hi: 650, lo: 70, e: 2.3, col: 0x6b7886, tint: 0.55 };   // sương mù theo độ cao khi nhảy dù: hi = độ cao sương đặc nhất (m) · lo = dưới mức này sương tan hết · e = độ đặc (2.3 ≈ che 90% mặt đất bên dưới; tăng = đặc hơn, 4.6 ≈ 99%) · col/tint = màu sương
 let SUN_AZ = 2.2, SUN_EL = 0.24;   // hướng mặt trời (phương vị trên mặt phẳng xz, độ cao); phương vị được đặt lại theo góc camera lúc bấm E
 const SUNDIR = new THREE.Vector3();
 function setSun(az: number, el: number) { SUN_AZ = az; SUN_EL = el; SUNDIR.set(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el)); }
@@ -894,8 +952,8 @@ function camera3d(b: number, t: number, ct: number, win: { x: number; y: number;
     P0.set(w0.x, w0.y + 1.6, w0.z); let fovF = lerp(lerp(lerp(62, 70, pre), 86, smooth(0, 2.4, u)), 58, kUp);
     T0.set(P0.x + 1, P0.y - 8, P0.z + 2); T1.set(P0.x + 0.4, P0.y + 6, P0.z + 0.3); T0.lerp(T1, kUp); T0.y -= droop * 2;
     let shake = u < 2.4 ? 0.05 + 0.07 * pre : 0.5 * Math.exp(-(u - 2.4) * 3) + 0.01, roll = 0, wmax = 0;
-    if (t < EXT + 0.3) for (let k = 0; k < DEP_ORDER.length; k++) {   // lia tới từng người đang bung dù
-      const i = DEP_ORDER[k], td = T_DEP(i), wk = smooth(td - SH_A, td - SH_A + 0.22, t) * (1 - smooth(td + SH_B, td + SH_B + 0.22, t));
+    if (t < EXT + 0.3) for (let k = 0; k < SHOTS.length; k++) {   // lia tới 3–6 người được chọn ngẫu nhiên (SHOTS) lúc họ bung dù, rồi về lại góc người chơi
+      const i = SHOTS[k], td = T_DEP(i), wk = smooth(td - SH_A, td - SH_A + 0.22, t) * (1 - smooth(td + SH_B, td + SH_B + 0.22, t));
       if (wk <= 0.001) continue;
       const f = shotOf(k, Math.min(1, Math.max(0, (t - td + SH_A) / (SH_A + SH_B))), t - td, win[i], i, P1, T1);
       P0.lerp(P1, wk); T0.lerp(T1, wk); fovF = lerp(fovF, f, wk); wmax = Math.max(wmax, wk);
@@ -956,7 +1014,12 @@ export function cineUpdate(dt: number) {
   { const fl = 1 - 0.2 * Math.max(0, Math.sin(S.clock * 23) * Math.sin(S.clock * 7.3)); cabLampMat.color.setHex(mixHex(0xb0a080, 0xfff4d8, fl)); cabPoolMat.opacity = (0.32 + 0.2 * (1 - LOOK_DAY)) * fl * (1 + 0.5 * wf); }   // đèn khoang chập chờn nhẹ, chớp sáng thêm khi có sét
   const u = (sky.material as THREE.ShaderMaterial).uniforms, fog = scene.fog as THREE.FogExp2;
   u.top.value.setHex(L.top); u.mid.value.setHex(L.mid); u.hor.value.setHex(L.hor); (scene.background as THREE.Color).setHex(L.hor); fog.color.setHex(L.fog); fog.density = L.fogD; u.fogCol.value.setHex(L.fog);
-  if (b === 3) fog.density = Math.min(L.fogD, 0.0013);   // nhảy dù từ 650 m: sương mỏng đi để thấy đảo + biển bên dưới mờ mờ qua làn sương (trước đây dày tới mức che kín thành tấm trắng)
+  if (b === 3) {   // v30: SƯƠNG MÙ DÀY THEO ĐỘ CAO — trên cao che gần kín đảo (chỉ thấy loáng thoáng), càng rơi sâu sương càng tan, tới ~FOG_H.lo m thì trong trở lại như cũ
+    const h = Math.max(0, win[0].y - GL[0]), s = smooth(FOG_H.lo, FOG_H.hi, h);   // h = độ cao người chơi so với mặt đất chỗ hạ cánh (không phụ thuộc máy quay lắc)
+    const kd = h > 1 ? Math.sqrt(FOG_H.e * s) / h : 0;   // FogExp2: độ che = 1 - exp(-(k·d)²); chọn k sao cho mặt đất ngay bên dưới (d ≈ h) bị che ~ 1 - exp(-FOG_H.e·s) → 90% lúc mới nhảy, giảm dần theo s
+    fog.density = Math.max(Math.min(L.fogD, 0.0013), kd);
+    fog.color.setHex(mixHex(L.fog, FOG_H.col, FOG_H.tint * s)); u.fogCol.value.copy(fog.color);   // sương hơi xám xanh nhạt hơn nền bão ở trên cao
+  }
   { const farW = b >= 2 ? 6000 : 1500; if (camera.far !== farW) { camera.far = farW; camera.updateProjectionMatrix(); } }   // tầm nhìn xa để thấy biển tới tận chân trời
   hemi.groundColor.setHex(hero ? mixHex(env.hg, 0x6a4632, smooth(0, 0.8, S.clock - DIVE.press)) : env.hg); hemi.color.setHex(L.hemiC); hemi.intensity = L.hemi + 4 * flash + (b === 0 ? (shotAt(t) ? 0.55 : 1.5) + 0.5 * wf : 0); sun.color.setHex(L.sunC); sun.intensity = L.sun; torch.intensity = b >= 4 ? env.torchI * smooth(0, 1, L.hemi) : 0;
   cloudMat.color.setHex(L.cloud); u.cloudCol.value.setHex(L.cloud); u.uSunI.value = 0; starMat.opacity = L.stars; stars.visible = L.stars > 0.01; sunOrb.visible = L.orb > 0.5; if (sunOrb.visible) (sunOrb.material as THREE.MeshBasicMaterial).color.setHex(ORB_C); clouds.position.x = -6 * ct * (b <= 3 ? 1 : 0);
@@ -975,6 +1038,11 @@ export function cineUpdate(dt: number) {
     if (ovTag) { const id = sd ? sd.id : -1; if (id !== tagId) { tagId = id; ovTag.textContent = id >= 0 ? CALLSIGNS[id].toUpperCase() : ""; } ovTag.style.opacity = sd ? String(smooth(0.2, 0.5, t - sd.a) * (1 - smooth(sd.e - sd.a - 0.35, sd.e - sd.a - 0.05, t - sd.a))) : "0"; }
   } else { ghost.visible = false; if (ovTag) ovTag.style.opacity = "0"; }
   sky.position.copy(camera.position); stars.position.copy(camera.position);
+  { const ln = updateBolt(b, t);   // tia sét nhìn thấy được + mây / bầu trời / sương sáng bừng theo cú chớp
+    if (ln > 0.01) { const k = Math.min(1, ln * 0.8);
+      cloudMat.color.lerp(LN_CLOUD, 0.7 * k); u.cloudCol.value.lerp(LN_CLOUD, 0.7 * k);
+      u.mid.value.lerp(LN_SKY, 0.5 * k); u.hor.value.lerp(LN_SKY, 0.6 * k); (scene.background as THREE.Color).lerp(LN_SKY, 0.6 * k);
+      fog.color.lerp(LN_SKY, 0.5 * k); u.fogCol.value.lerp(LN_SKY, 0.5 * k); } }
 
   // mưa xiên theo gió
   rain.visible = rainK > 0.01; rainMat.opacity = 0.5 * rainK;
@@ -1002,7 +1070,12 @@ export function cineUpdate(dt: number) {
     const k = hero ? H_FLARE.k : 0; ovFlare.style.opacity = k > 0.01 ? String(k) : "0";
     if (k > 0.01) { const cx = innerWidth / 2, cy = innerHeight / 2, ch = ovFlare.children, dx = H_FLARE.x - cx, dy = H_FLARE.y - cy, ps = [1, 1, -0.22, -0.5, -0.85];
       for (let q = 0; q < ch.length; q++) { const e = ch[q] as HTMLElement, f = ps[q] ?? 1; e.style.left = (q < 2 ? H_FLARE.x : cx + dx * f) + "px"; e.style.top = (q < 2 ? H_FLARE.y : cy + dy * f) + "px"; } } }
-  if (ovAlt) { const on = b === 3 && t >= EXT - ALERT_LEAD - 0.1 && t < EXT + 2.45 && !DIVE.fail && !DIVE.ok; ovAlt.style.opacity = on ? String(0.6 + 0.4 * Math.sin(S.clock * 14)) : "0"; if (on && ovAltV) ovAltV.textContent = String(Math.max(0, Math.round(win[0].y - GL[0]))); }
+  if (ovAlt) {   // đồng hồ độ cao: XANH khi camera đã về người chơi đang rơi tự do → ĐỎ nhấp nháy (cảnh báo, bấm E) khi tới độ cao nguy hiểm
+    const live = b === 3 && !DIVE.fail && !DIVE.ok, warn = live && t >= EXT - ALERT_LEAD - 0.1 && t < EXT + 2.45, green = live && !warn && t >= shotsEnd();
+    ovAlt.classList.toggle("ok", green);
+    ovAlt.style.opacity = warn ? String(0.6 + 0.4 * Math.sin(S.clock * 14)) : green ? String(smooth(shotsEnd(), shotsEnd() + 0.4, t)) : "0";
+    if ((warn || green) && ovAltV) { ovAltV.textContent = String(Math.max(0, Math.round(win[0].y - GL[0]))); const h = ovAlt.firstElementChild; if (h) h.textContent = t_(green ? "cine.altOk" : "cine.alt"); }
+  }
   if (ovKey) {   // nút E nhấp nháy vàng + thanh đếm ngược; bấm xong hiện xác nhận "ĐÃ BUNG DÙ"
     const show = b === 3 && DIVE.armed && !DIVE.ok, confirm = b === 3 && DIVE.ok && S.clock - DIVE.press < 1.1;
     ovKey.style.opacity = show || confirm ? "1" : "0"; ovKey.classList.toggle("ok", DIVE.ok); ovKey.style.pointerEvents = show ? "auto" : "none";
@@ -1019,4 +1092,9 @@ export function cineUpdate(dt: number) {
   else if (b === 3) { const u = t - EXT; if (DIVE.fail) { const sc = DIVE.tc >= 0 ? u - DEP - DIVE.tc : -1; cineSfx.ambSet(sc < 0 ? 0.55 : 0, 130, sc < 0 ? 0.7 : 0, 1500); } else if (u < (DIVE.uo ?? 2.4)) cineSfx.ambSet(0.35, 130, 0.3 + 0.2 * smooth(0, EXT, t), 1500); else cineSfx.ambSet(0.3 * (1 - fade), 110, 0.22 * (1 - fade), 1500); }   // dù mở: gió + sấm rền còn nguyên, tắt dần cùng màn hình tối   // gió rít mạnh dần khi rơi gần đất
   else cineSfx.ambSet(0.04 * smooth(2.5, 4, t), 90, 0.02 * smooth(2.5, 4, t), 3200);
   const ev = EV[b] ?? []; for (let e = 0; e < ev.length; e++) if (!fired.has(e) && t >= ev[e].t) { fired.add(e); if (t - ev[e].t < 0.7) ev[e].f(); }
+  if (b === 3) {   // tiếng vút (chỉ người được quay) + tiếng dù bung (tất cả bot): bắn theo giờ bung của ván này
+    const fx = (x: number, f: () => void) => { if (depPrev < x && x <= t && t - x < 0.7) f(); };
+    for (const i of DEP_ORDER) { const td = T_DEP(i); if (SHOTS.includes(i)) fx(td - 0.45, () => cineSfx.whoosh()); fx(td, () => cineSfx.pop()); }
+    depPrev = t;
+  } else depPrev = -1;
 }

@@ -266,6 +266,7 @@ anim.push((t) => nd.update(t));
  * Mặt đất dưới chân là PAD tròn r=22 (island.ts → KNIGHT_XZ) nên phẳng tuyệt đối, cây rừng không mọc vào.
  * Không đổ bóng (182 nghìn tam giác, tránh vẽ lại vào shadow map mỗi khung hình) nhưng vẫn NHẬN bóng. Chỉ 1 mesh = 1 draw call. */
 const [KX, KZ] = KNIGHT_XZ;
+const VBK = new VoxelBatch(true);   // rêu/cỏ mọc TRÊN thân tượng: batch riêng để ẩn cùng tượng khi quả bom phát nổ (knightbomb.ts)
 const knight = createBlackKnight({ castShadow: false, receiveShadow: true, tint: mossTint, material: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.25 }) });
 const KY = Math.max(0, groundAt(KX, KZ));
 knight.rotation.y = Math.PI / 2; knight.position.set(KX, KY, KZ); scene.add(knight); knight.updateMatrixWorld(true);
@@ -275,10 +276,13 @@ col(KX, KZ + 10.5, 6.8, 11.2); col(KX, KZ - 10.5, 6.8, 11.2); col(KX + 9.65, KZ 
   const kg = getBlackKnightGrid();
   registerVoxelTarget(new VoxelTarget(knight, kg.C, kg.R, kg.NZ, (c, y, z) => kg.G[kg.gi(c, y, z)] > 0, new THREE.Matrix4().makeTranslation(kg.cx0, 0, kg.ZO).multiply(new THREE.Matrix4().makeScale(kg.K, kg.K, kg.K)), "metal"));
   // thảm thực vật bỏ hoang: trên thân tượng (toạ độ mô hình → thế giới: x = KX + lz, z = KZ − lx; mô hình xoay +90°) và dưới chân
-  knightFlora(kg, (lx, ly, lz, sx, sy, sz, c, j) => box(KX + lz, KY + ly, KZ - lx, sz, sy, sx, c, j ?? 0.07));
+  knightFlora(kg, (lx, ly, lz, sx, sy, sz, c, j) => VBK.box(KX + lz, KY + ly, KZ - lx, sz, sy, sx, c, j ?? 0.07));
   groundFlora(box, (x, z) => Math.max(0, groundAt(x, z)), KX + 2, KZ);
 }
 
+const kflora = buildChunked(VBK, 48, false, true); scene.add(kflora);
+/** Tượng hiệp sĩ đen = công trình phong ấn quả bom nguyên tử (knightbomb.ts: vỡ vỏ → lộ bom → nổ). */
+export const KNIGHT = { mesh: knight, flora: kflora, x: KX, y: KY, z: KZ };
 scene.add(buildChunked(VB, 48, true, true), GLB.build());   // chia ô 48 m → frustum culling (kể cả pass đổ bóng)
 
 /** Hoạt ảnh: đèn lồng chập chờn, thuyền nhấp nhô. Gọi mỗi khung hình (main.ts). */

@@ -199,15 +199,45 @@ for (let x = -105; x <= 105; x += 6) for (let z = -95; z <= 105; z += 6) {
   bush(px, pz, [0x3a9a48, 0x2f8a40, 0x4aa850][(Math.abs(x + z) | 0) % 3]);
 }
 
-// Trạm nhiệm vụ: cột totem gỗ + tấm đá phát sáng (Mesh `m` giữ API cũ: đổi emissive khi xong) + chùm sáng chỉ đường
+/** Diện mạo trạm [E] theo chủ đề ngăn chặn / phong ấn quả bom nguyên tử trong tượng (chỉ là vỏ ngoài: luồng task + checkpoint không đổi). OY đã đặt sẵn. */
+function sealProp(type: TaskType, x: number, z: number) {
+  if (type === "decode") {   // bệ thờ / bảng khắc cổ: ký hiệu niêm phong phát sáng xanh
+    B.box(x, 0.35, z, 2.4, 0.7, 1.6, 0xa8a291, 0.06); B.box(x, 0.8, z, 1.9, 0.2, 1.2, 0xbab4a5, 0.06); B.box(x, 1.9, z - 0.3, 1.5, 2.2, 0.3, 0x8f8a7a, 0.07); B.box(x, 3.05, z - 0.3, 1.8, 0.2, 0.4, 0xa8a291);
+    for (let r = 0; r < 4; r++) for (let c = -1; c <= 1; c++) if ((r + c) % 2 === 0) GL.add(x + c * 0.42, 1.3 + r * 0.45, z - 0.12, 0.1, 0x4dd8ff, 2, r + c, 0.35);
+    for (const dx of [-1, 1]) { B.box(x + dx, 0.95, z + 0.3, 0.14, 0.3, 0.14, 0xeee7cf); GL.add(x + dx, 1.2, z + 0.3, 0.12, 0xffc34d, 6 + dx, 1, 0.5); }
+  } else if (type === "fire") {   // cột dẫn năng lượng: trụ kim loại, vòng cảnh báo, đỉnh phóng điện
+    B.box(x, 0.4, z, 2.0, 0.8, 2.0, 0x4a4f48); B.box(x, 2.6, z - 0.5, 0.9, 4.4, 0.9, 0x5c625a);
+    for (let k = 0; k < 4; k++) B.box(x, 1.0 + k * 1.0, z - 0.5, 1.15, 0.28, 1.15, k % 2 ? 0x1b1b1b : 0xf2c200);
+    for (let k = 0; k < 3; k++) B.box(x, 3.2 + k * 0.5, z - 0.5, 1.5 - k * 0.3, 0.18, 1.5 - k * 0.3, 0xc98a4a);
+    GL.add(x, 5.0, z - 0.5, 0.7, 0x7fd8ff, 11, 0, 0.35); GL.add(x, 5.0, z - 0.5, 0.35, 0xffffff, 13, 1, 0.5);
+    for (let i = 0; i < 4; i++) B.box(x + 0.5 + i * 0.5, 0.1, z + 0.4 - i * 0.3, 0.5, 0.12, 0.14, 0x15120f);
+  } else if (type === "radio") {   // đài quan sát / ăng-ten: cột giàn, đĩa thu, đèn đỏ
+    B.box(x, 0.3, z, 2.0, 0.6, 2.0, 0x6e7468);
+    for (const [dx, dz] of [[-0.6, -0.6], [0.6, -0.6], [-0.6, 0.6], [0.6, 0.6]]) B.box(x + dx * 0.7, 3.3, z + dz * 0.7 - 0.4, 0.16, 6, 0.16, 0xa9afa6);
+    for (let k = 0; k < 5; k++) B.box(x, 1.0 + k * 1.2, z - 0.4, 1.1, 0.1, 1.1, 0x8d9388);
+    B.box(x, 6.4, z - 0.4, 0.2, 1.4, 0.2, 0xd8dcd2); B.box(x + 0.5, 5.4, z - 0.4, 0.2, 1.5, 1.7, 0xdfe3da); GL.add(x, 7.2, z - 0.4, 0.3, 0xff3b30, 4, 0, 0.1);
+  } else if (type === "supply") {   // hòm tiếp tế / tủ linh kiện kỹ thuật
+    B.box(x - 0.6, 0.9, z, 1.0, 1.8, 0.9, 0x5a6b45); B.box(x + 0.6, 0.9, z, 1.0, 1.8, 0.9, 0x4f5f3d); B.box(x, 2.0, z, 2.3, 0.25, 1.0, 0x3f4c31);
+    B.box(x - 0.6, 1.0, z + 0.47, 0.8, 0.12, 0.05, 0xf2c200); B.box(x + 0.6, 1.0, z + 0.47, 0.8, 0.12, 0.05, 0xf2c200);
+    GL.add(x - 0.6, 1.5, z + 0.5, 0.1, 0xff9a3a, 3, 0, 0.5); GL.add(x + 0.6, 1.5, z + 0.5, 0.1, 0x6fff9a, 5, 1, 0.5);
+    B.box(x + 1.8, 0.35, z + 0.5, 0.9, 0.7, 0.9, 0xb5833f); B.box(x - 1.7, 0.3, z + 0.7, 1.0, 0.6, 0.7, 0x3a3f55);
+  } else {   // bàn điều khiển phụ gần tượng: bàn nghiêng + 5 đèn chốt niêm phong
+    B.box(x, 0.55, z, 2.6, 1.1, 1.1, 0x40463d); B.box(x, 1.2, z - 0.15, 2.5, 0.16, 0.95, 0x2d3029);
+    for (let k = 0; k < 5; k++) GL.add(x - 1.0 + k * 0.5, 1.35, z + 0.05, 0.09, k % 2 ? 0xffb02a : 0x6fff9a, 3 + k, k, 0.35);
+    for (const dx of [-1.15, 1.15]) B.box(x + dx, 2.0, z - 0.4, 0.14, 1.8, 0.14, 0x6e7468);
+    B.box(x, 2.9, z - 0.4, 2.5, 0.3, 0.3, 0xf2c200); GL.add(x, 3.2, z - 0.4, 0.25, 0xff3b30, 4, 2, 0.1);
+  }
+}
+
+// Trạm nhiệm vụ (phong ấn bom): vật thể riêng theo loại (sealProp) + tấm phát sáng + tấm đá phát sáng (Mesh `m` giữ API cũ: đổi emissive khi xong) + chùm sáng chỉ đường
 const TYPES: TaskType[] = ["radio", "decode", "water", "fire", "supply"];
 const ICON: Record<TaskType, number> = { radio: 0xffd24d, decode: 0x4dc3ff, fire: 0xff7a1a, water: 0x6fe08a, supply: 0xff9ec4 };
 export const stations: Station[] = STATION_XZ.map(([x, z], i) => {
   const type = TYPES[i]; OY = groundAt(x, z);
-  B.box(x, 0.5, z, 1.7, 1, 1, 0x8a5a32); B.box(x - 0.75, 1.5, z, 0.22, 1.9, 0.22, 0x6b4423); B.box(x + 0.75, 1.5, z, 0.22, 1.9, 0.22, 0x6b4423); B.box(x, 2.5, z, 1.9, 0.22, 0.3, 0x4a3018);
-  GL.add(x, 2.95, z, 0.3, ICON[type], 2, x, 0.5); B.box(x, 0.06, z, 3.2, 0.12, 3.2, 0xb9a26e, 0.05);
+  sealProp(type, x, z); B.box(x, 0.06, z, 3.2, 0.12, 3.2, type === "decode" ? 0x8f8a7a : 0x6e7468, 0.05);   // "khoác áo" chủ đề phong ấn bom nguyên tử: mỗi trạm một vật thể riêng
+  GL.add(x, 3.0 + (type === "fire" ? 3.2 : type === "radio" ? 4.6 : 0), z, 0.3, ICON[type], 2, x, 0.5);
   const m = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.8, 0.14), new THREE.MeshStandardMaterial({ color: 0x1d2a2e, emissive: 0x2a1a00, roughness: 0.4 }));
-  m.position.set(x, 1.4 + OY, z); m.rotation.x = -0.35; m.castShadow = true; scene.add(m);
+  m.position.set(x, 1.3 + OY, z + 0.9); m.rotation.x = -0.35; m.castShadow = true; scene.add(m);
   const beam = new THREE.Group();
   const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 7, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xffaa33, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
   cyl.position.y = 3.5; const dia = new THREE.Mesh(new THREE.OctahedronGeometry(0.35), new THREE.MeshBasicMaterial({ color: 0xffcc55, toneMapped: false }));

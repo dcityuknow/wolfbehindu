@@ -6,3 +6,6 @@ export const VO = { speaker: -1, glitch: 0 };
 
 /** Cờ phiên tòa ở đống lửa (gameplay/tribunal.ts) đang chạy: camera.ts nhường quyền camera cho tribunal. */
 export const TRIB = { active: false };
+
+/** Cảnh vỡ vỏ tượng → lộ bom → nổ (world/knightbomb.ts) đang chạy: camera.ts nhường quyền camera. */
+export const BOMB = { active: false };

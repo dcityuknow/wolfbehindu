@@ -54,7 +54,7 @@ const SLING: Record<GunId, { p: [number, number, number]; dir: [number, number, 
   pistol: { p: [0.275, 0.74, 0.02], dir: [0, -1, 0.05], s: 1, mid: -0.1 },       // bao súng hông phải, báng chúc lên
 };
 export const POUCH = new THREE.Vector3(-0.3, 0.86, 0.14);          // túi băng đạn hông trái (toạ độ thân)
-const NADE_HOOK: [number, number, number][] = [[-0.285, 0.76, 0.1], [-0.285, 0.76, 0.01], [-0.285, 0.76, -0.08]];   // 3 quả lựu đạn móc ở hông trái
+const NADE_HOOK: [number, number, number][] = [[-0.285, 0.76, 0.1], [-0.285, 0.76, 0.01], [-0.285, 0.76, -0.08], [-0.285, 0.66, 0.1], [-0.285, 0.66, 0.01], [-0.285, 0.66, -0.08]];   // 6 quả lựu đạn móc ở hông trái (2 hàng × 3)
 
 /** Trạng thái hoạt ảnh của giá súng đầy đủ (gunpose.ts đọc / ghi). */
 export interface PoseState {

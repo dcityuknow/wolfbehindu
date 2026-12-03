@@ -174,16 +174,51 @@ export function buildSoldier(def: any, mat: THREE.Material, band: number) {
     const fv = new VB(); fv.box(0, -2.75 * PX, 0, 3.9 * PX, 5.5 * PX, 3.9 * PX, (i, j, k) => U(i + (sx > 0 ? 4 : 0), j + 3, k + 3, 0, 0, 0)); fv.box(0, 0, 0, 4.3 * PX, 0.9 * PX, 4.3 * PX, shade(def.uni.pal[0], 0.55)); fv.box(0, -5 * PX, 0, 4.3 * PX, 1.0 * PX, 4.3 * PX, 0xd8c690);   // cẳng tay dày bằng bắp tay + vòng bo cổ tay màu kem như ảnh mẫu
        // cẳng tay + vòng khuỷu + bo cổ tay áo
     const ep = new VB(); ep.box(0, 0.2 * PX, -1.9 * PX, 3.2 * PX, 2.2 * PX, 1.4 * PX, shade(def.uni.pal[0], 0.7)); elbow.add(fv.mesh(mat), ep.mesh(mat));   // mỏm cùi chỏ nhô ra sau
-    const hand = new THREE.Group(); hand.position.set(0, -5.5 * PX, 0); hand.scale.setScalar(0.74); elbow.add(hand);                  // cổ tay (bàn tay giữ nguyên tỉ lệ 1:1, to gần bằng cẳng tay như ảnh mẫu)
-    // BÀN TAY nắm đấm to, vuông vức như ảnh mẫu: lòng bàn tay là một khối 4.4x2.6x4.4, 4 ngón là 4 khối dày xếp cạnh nhau (rãnh nhỏ giữa các ngón) gập về phía trong, ngón cái to chắc ở phía trước
-    const fingers: THREE.Group[] = [], inw = -sx;                                                         // inw = phía trong (về phía thân)
-    // BÀN TAY ROBLOX: một khối nắm đấm liền mạch, bo tròn mịn — lòng bàn tay + 4 ngón gập sát nhau (rãnh nông giữa các ngón) hợp thành MỘT mesh
-    { const fb = new SB(); fb.add(rbox(4.7, 3.3, 4.8, 1.55, 4), skin, T(0, -1.5, 0));
-      for (let f = 0; f < 4; f++) fb.add(rbox(2.2, 3.1, 1.22, 0.6, 3), shade(skin, f & 1 ? 0.96 : 1.0), T(inw * 2.3, -2.75, 1.72 - f * 1.15));
-      const fm = fb.mesh(mat); fm.scale.setScalar(PX); hand.add(fm); }
-    for (let f = 0; f < 4; f++) { const fg = new THREE.Group(), tip = new THREE.Group(); fg.add(tip); fg.userData.tip = tip; hand.add(fg); fingers.push(fg); }   // khớp ngón giữ lại cho curlArm (không còn hình riêng — ngón đã liền khối)
-    const th = new THREE.Group(); th.position.set(inw * 1.5 * PX, -0.8 * PX, 2.7 * PX); hand.add(th);   // ngón cái: khối bo tròn to chắc ở phía trước bàn tay
-    th.add(SMB(mat, 2.2, 3.4, 2.1, 0.95, 0, -1.3, 0, shade(skin, 1.03)));
+    const hand = new THREE.Group(); hand.position.set(0, -5.5 * PX, 0); hand.scale.setScalar(0.74); elbow.add(hand);
+    // BÀN TAY GĂNG RIG XƯƠNG: lòng bàn tay bo mềm + 3 đốt riêng cho từng ngón.
+    // Dùng THREE.Bone để các đốt ngón chuyển động độc lập; giữ API cũ cho gunpose.ts.
+    const fingers: THREE.Object3D[] = [], inw = -sx;
+    const gloveMat = new THREE.MeshStandardMaterial({ color: 0x343d2d, roughness: 0.9, metalness: 0.01 });
+    const gloveDark = new THREE.MeshStandardMaterial({ color: 0x1b211a, roughness: 0.92 });
+    const glovePad = new THREE.MeshStandardMaterial({ color: 0x4a5542, roughness: 0.86 });
+    const gloveSeam = new THREE.MeshStandardMaterial({ color: 0x707b62, roughness: 0.9 });
+    const spherePart = (parent: THREE.Object3D, x: number, y: number, z: number, sx: number, sy: number, sz: number, material: THREE.Material) => {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), material);
+      m.position.set(x * PX, y * PX, z * PX); m.scale.set(sx * PX, sy * PX, sz * PX);
+      m.castShadow = true; m.receiveShadow = true; parent.add(m); return m;
+    };
+    const capsulePart = (parent: THREE.Object3D, radius: number, length: number, y: number, material: THREE.Material) => {
+      const m = new THREE.Mesh(new THREE.CapsuleGeometry(radius * PX, length * PX, 4, 10), material);
+      m.position.y = y * PX; m.castShadow = true; m.receiveShadow = true; parent.add(m); return m;
+    };
+    spherePart(hand, 0, -0.15, 0, 2.35, 0.82, 2.3, gloveDark);
+    spherePart(hand, 0, -1.55, 0, 2.28, 1.65, 2.12, gloveMat);
+    spherePart(hand, 0, -1.95, 0.05, 1.92, 0.72, 1.78, gloveDark);
+    spherePart(hand, 0, -2.05, 0.12, 1.48, 0.24, 1.42, glovePad);
+    spherePart(hand, 0, -0.58, 0, 2.32, 0.22, 2.28, glovePad);
+    spherePart(hand, 0, -0.61, 0.05, 0.95, 0.12, 0.18, gloveSeam);
+    const fingerZ = [1.58, 0.52, -0.52, -1.58];
+    for (let f = 0; f < 4; f++) {
+      const root = new THREE.Bone(); root.name = `finger_${f}_proximal`; root.position.set(0, -2.55 * PX, fingerZ[f] * PX);
+      const middle = new THREE.Bone(); middle.name = `finger_${f}_middle`; middle.position.y = -1.05 * PX; root.add(middle);
+      const distal = new THREE.Bone(); distal.name = `finger_${f}_distal`; distal.position.y = -0.82 * PX; middle.add(distal);
+      capsulePart(root, f === 3 ? 0.43 : 0.47, 0.78, -0.47, gloveMat);
+      spherePart(root, 0, -0.78, 0, 0.46, 0.24, 0.43, glovePad);
+      capsulePart(middle, 0.40, 0.54, -0.30, gloveMat);
+      spherePart(middle, 0, -0.55, 0, 0.39, 0.19, 0.38, glovePad);
+      capsulePart(distal, 0.37, 0.38, -0.22, gloveMat);
+      spherePart(distal, 0, -0.40, 0, 0.36, 0.18, 0.36, gloveDark);
+      hand.add(root); fingers.push(root); root.userData.mid = middle; root.userData.tip = distal;
+    }
+    const th = new THREE.Bone(); th.name = 'thumb_proximal';
+    th.position.set(inw * 1.72 * PX, -1.02 * PX, 1.92 * PX); th.rotation.z = -inw * 0.42;
+    capsulePart(th, 0.48, 0.82, -0.40, gloveMat);
+    spherePart(th, 0, -0.70, 0, 0.48, 0.22, 0.46, glovePad);
+    const thumbTip = new THREE.Bone(); thumbTip.name = 'thumb_distal'; thumbTip.position.y = -0.86 * PX; th.add(thumbTip);
+    capsulePart(thumbTip, 0.40, 0.50, -0.28, gloveMat);
+    spherePart(thumbTip, 0, -0.48, 0, 0.38, 0.18, 0.38, gloveDark);
+    hand.add(th); th.userData.tip = thumbTip;
+    for (let f = 0; f < 4; f++) spherePart(hand, 0, -0.83, fingerZ[f], 0.48, 0.20, 0.43, glovePad);
     q.userData = { hand, fingers, thumb: th, elbow, inw }; return q;
   };
   const armL = mkArm(-1), armR = mkArm(1);

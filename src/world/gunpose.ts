@@ -36,7 +36,20 @@ export function reach(arm: THREE.Object3D, sh: THREE.Vector3, target: THREE.Vect
 }
 const relax = (arm: THREE.Object3D, x: number, z: number) => { arm.quaternion.setFromEuler(_e.set(x, 0, z)); arm.scale.y = 1; if (arm.userData.elbow) arm.userData.elbow.rotation.set(ELBOW_REST - Math.max(0, -x) * 0.5, 0, 0); };
 /** Nắm các ngón tay (c = độ nắm 0..1.6). */
-export function curlArm(arm: THREE.Object3D, c: number, th: number) { const u = arm.userData; if (!u.fingers) return; const w = u.inw as number; (u.fingers as THREE.Group[]).forEach((f, k) => { f.rotation.z = w * c * (1 + 0.05 * k) * 0.9; (f.userData.tip as THREE.Object3D).rotation.z = w * c * 0.9; }); (u.thumb as THREE.Object3D).rotation.z = w * th * 0.8; }
+export function curlArm(arm: THREE.Object3D, c: number, th: number) {
+  const u = arm.userData; if (!u.fingers) return; const w = u.inw as number;
+  (u.fingers as THREE.Object3D[]).forEach((f, k) => {
+    const curl = c * (1 + 0.035 * k);
+    f.rotation.z = w * curl * 0.48;
+    const mid = f.userData.mid as THREE.Object3D | undefined;
+    const tip = f.userData.tip as THREE.Object3D | undefined;
+    if (mid) mid.rotation.z = w * curl * 0.34;
+    if (tip) tip.rotation.z = w * curl * 0.24;
+  });
+  const thumb = u.thumb as THREE.Object3D; thumb.rotation.z = w * th * 0.52;
+  const thumbTip = thumb.userData.tip as THREE.Object3D | undefined;
+  if (thumbTip) thumbTip.rotation.z = w * th * 0.38;
+}
 /* ───── XOAY CỔ TAY KHI CẦM SÚNG ─────
  * Bàn tay dựng sẵn: 4 ngón xếp chồng nhau theo trục z của bàn tay (ngón trỏ ở +z cạnh ngón cái, ngón út ở -z), mặt ngón nằm ở phía x = inw.
  * reach() chỉ xoay cả cánh tay theo cung ngắn nhất (không xoay quanh trục cẳng tay) nên trục xếp ngón của bàn tay đứng thẳng như đang nắm cột cờ,

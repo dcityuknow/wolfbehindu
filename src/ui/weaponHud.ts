@@ -1,7 +1,7 @@
 import { t } from "../i18n";
 import { $ } from "./dom";
 import { GUNS } from "../config";
-import { W } from "../weaponState";
+import { W, MV } from "../weaponState";
 import { G } from "../state";
 
 /** HUD vũ khí GỌN (góc dưới phải, phía trên nút bấm — không che khung radio/thông báo ở góc dưới trái): ô chọn súng 1-4, tên súng + đạn + lựu đạn trên một dòng, thanh máu/nạp đạn mỏng + dấu trúng đạn giữa màn hình. */
@@ -27,7 +27,7 @@ export function updateWeaponHud() {
     el.gren.textContent = "💣" + W.grenades;
     el.slots.forEach((s, i) => s.classList.toggle("a", i === (W.nade ? GUNS.length : W.cur)));
   }
-  el.hp.style.width = (W.hp / 1.2) + "%"; el.hp.style.background = W.hp < 40 ? "#ff4d4d" : "#5fe08a";
+  { const f = W.hp / W.maxHp; el.hp.style.width = (f * 100) + "%"; el.hp.style.background = f < 1 / 3 ? "#ff4d4d" : MV.riding ? "#ffd24d" : "#5fe08a"; }   // cưỡi ngựa: máu ×3 (thanh vàng)
   el.rel.style.display = W.reload > 0 && !W.nade ? "block" : "none";
   if (W.reload > 0) el.bar.style.width = (1 - W.reload / W.reloadDur) * 100 + "%";
 }

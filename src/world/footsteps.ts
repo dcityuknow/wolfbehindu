@@ -19,7 +19,7 @@ export function updateFootsteps(dt: number) {
     const spd = Math.hypot(e.x - p.x, e.z - p.z) / dt;
     if (spd < 0.8 || spd > 30) continue;   // standing still / teleported
     const self = e.i === G.slot;
-    if (self && (G.ghost || MV.inWater || MV.roll > 0 || Math.abs((e as any).vy ?? 0) > 0.5)) continue;
+    if (self && (G.ghost || MV.riding || MV.inWater || MV.roll > 0 || Math.abs((e as any).vy ?? 0) > 0.5)) continue;
     const d = Math.hypot(e.x - m.x, e.z - m.z);
     if (!self && d > RANGE) continue;
     const v = self ? 0.75 : Math.pow(Math.max(0, 1 - d / RANGE), 1.5) * 0.95;

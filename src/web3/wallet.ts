@@ -17,6 +17,10 @@ export async function connect() {
   ctx.game = new ethers.Contract(deployment.address, deployment.abi, ctx.signer);
   toast(t("toast.sdk"));
   const L = window.relayerSDK;
-  await L.initSDK();
+  // Mã hoá FHE nặng CPU: cần đa luồng (crossOriginIsolated, header COOP/COEP — xem vite.config.ts / public/_headers). Chừa 1 nhân cho vòng lặp vẽ 3D.
+  const cores = navigator.hardwareConcurrency || 4, thread = Math.max(2, Math.min(8, cores - 1));
+  await L.initSDK(window.crossOriginIsolated ? { thread } : undefined);
+  if (!window.crossOriginIsolated) console.warn("[FHE] Trang chưa 'cross-origin isolated' (thiếu header COOP/COEP) -> mã hoá chạy 1 luồng, game sẽ đơ vài giây mỗi lần mã hoá.");
+  else console.info("[FHE] mã hoá đa luồng:", thread, "luồng");
   ctx.inst = await L.createInstance({ ...L.SepoliaConfig, network: window.ethereum });
 }
