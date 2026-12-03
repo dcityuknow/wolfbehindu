@@ -15,7 +15,7 @@
 
 | | |
 | :--- | :--- |
-| 🎮 **Live Demo** | `[https://wolfbehindu.vercel.app/]` |
+| 🎮 **Live Demo** | `https://wolfbehindu.vercel.app/` |
 | 🎬 **Video Pitch** | `[https://youtu.be/your-video-id]` |
 | 🐦 **X (Twitter) Post** | `[https://x.com/your-handle/status/...]` |
 | 📖 **Architecture Docs** | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
