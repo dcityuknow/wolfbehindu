@@ -6,6 +6,13 @@ import type { Dict } from "../index";
  * file này chứa phần còn lại: intro, luật chơi, màn hình kết thúc, thẻ mở khoá vai trò, HUD…
  */
 export const EN: Dict = {
+  "gw.cnote": "Staking tokens are cUSDT (confidential): the balance is encrypted and lives in your GAME wallet, which signs everything by itself. Press Decrypt to read it (no popup).", "gw.cout": "↩ Withdraw cUSDT to main wallet",
+  "gw.reveal": "🔓 Decrypt cUSDT balance", "gw.getc": "🪙 Get 100 test cUSDT", "gw.minting": "Getting test cUSDT… {0} (confirm in your wallet)",
+  "gw.h": "🎮 Your game wallet", "gw.intro": "Log in with your EVM wallet and the game opens YOUR game wallet — the same one on every browser and device. It holds your game assets and signs every in-game action itself, so you get no popups while playing.",
+  "gw.connect": "🔗 Log in with wallet", "gw.main": "Main wallet", "gw.game": "Game wallet", "gw.copy": "Copy", "gw.copied": "Copied {0}",
+  "gw.top": "⛽ Add {0} test-ETH", "gw.out": "↩ Withdraw all to main wallet", "gw.working": "Waiting for your wallet…", "gw.waitTx": "Waiting for the transfer to confirm…", "gw.done": "✓ Done",
+  "gw.sent": "✓ Sent to your main wallet: {0}", "gw.nothing": "Nothing to withdraw.", "gw.rpc": "Could not read balances (RPC busy) — try ↻.",
+  "gw.drift": "⚠ This wallet signs differently each time (smart-contract wallet?) so the game wallet address changed. Use a normal wallet (MetaMask, Rabby, Ledger).",
   "conn.pvp": "👥 Multiplayer table (PvP) · optional cUSDT stake",
   "w.you": "You", "w.youTag": "(you)", "w.role": "Role", "w.crew": "COMMANDO", "w.spy": "SPY",
   "html.title": "Lost Island · The Spy Among Us",
@@ -16,7 +23,7 @@ export const EN: Dict = {
   /* ── intro ── */
   "intro.step0": "1 · Intro", "intro.step1": "2 · Rules", "intro.step2": "3 · Play",
   "intro.back": "← Back", "intro.next0": "See the rules →", "intro.next1": "Got it, next →",
-  "intro.rulesH": "The rules in 1 minute", "intro.playH": "Ready to play",
+  "gw.tab": "Wallet", "intro.rulesH": "The rules in 1 minute", "intro.playH": "Ready to play",
   "intro.pause": "⏸ Pause", "intro.resume": "▶ Play", "intro.lang": "🌐 Language",
   "sc.0.title": "Stranded on a desert island",
   "sc.0.cap": "ALPHA Squad parachutes toward a secret mission zone, but a storm sweeps them away and drops them on a desert island in the middle of the sea. Contact lost — nobody knows where they are.",
@@ -76,20 +83,20 @@ export const EN: Dict = {
   /* ── connect (step 3) ── */
   /* ── "Why connect a wallet" diagram (walletDiagram.ts) ── */
   "wd.you": "You", "wd.you2": "your browser",
-  "wd.mm": "MetaMask", "wd.mm2": "your own wallet", "wd.confirm": "✋ you press confirm",
-  "wd.sess": "Session wallet", "wd.sess2": "auto-created, throw-away", "wd.sess3": "funded ~0.03 test-ETH",
+  "wd.mm": "MetaMask", "wd.mm2": "your main wallet", "wd.confirm": "✋ 1 signature + top-up",
+  "wd.sess": "Game wallet", "wd.sess2": "made from your signature", "wd.sess3": "holds test-ETH + cUSDT",
   "wd.chain": "Sepolia", "wd.chain2": "TEST network", "wd.chain3": "game rules + FHE encryption",
-  "wd.a": "YOUR actions", "wd.a2": "tasks · kills · votes",
-  "wd.c": "BOT turns", "wd.c2": "🤖 the session wallet signs — no popups for you",
-  "wd.e": "🔐 Decrypt YOUR role", "wd.e2": "1 signature · no gas · only you see it",
-  "wd.p1": "No real money — only free Sepolia ETH (faucet)", "wd.p2": "Never asks for your seed phrase / private key", "wd.p3": "Your own actions cost a little test-ETH as gas",
+  "wd.a": "ONE-TIME SETUP", "wd.a2": "unlock game wallet · send test-ETH",
+  "wd.c": "EVERYTHING IN-GAME", "wd.c2": "🤖 the game wallet signs tasks · kills · votes · bots — no popups",
+  "wd.e": "🔐 Decrypt YOUR role", "wd.e2": "automatic · no popup · only you see it",
+  "wd.p1": "No real money — only free Sepolia test-ETH and test cUSDT", "wd.p2": "Never asks for your seed phrase / private key", "wd.p3": "The game wallet pays the gas — top up from MetaMask, withdraw anytime",
   "conn.why.h": "🔗 Why connect a wallet?",
-  "conn.why.b": `<p>The game runs on <b>Sepolia</b> — Ethereum's <b>test network</b>. Your wallet (MetaMask) is the “account” that signs your actions: create the room, do tasks, assassinate, vote.</p>
-  <ul><li>💸 <b>No real money.</b> You only need Sepolia ETH (free — search “Sepolia faucet”).</li>
-  <li>🔑 A throw-away <b>session wallet</b> is created in your browser and funded once with ~0.03 test-ETH. Starting a game is <b>one</b> transaction. It signs the bots’ actions (bot turns, bot votes, tally) so MetaMask only asks you for <b>your own</b> actions. It can never act as you.</li>
-  <li>⛽ Your own actions (tasks, kills, votes, deaths) still cost a little test-ETH gas and need your confirmation.</li>
-  <li>✍️ One gas-free signature lets you <b>decrypt your role</b> (only you can see it).</li>
-  <li>🔑 The game <b>never</b> asks for your seed phrase / private key.</li></ul>`,
+  "conn.why.b": `<p>The game runs on <b>Sepolia</b> — Ethereum's <b>test network</b>. Your main wallet (MetaMask) is used only to <b>unlock your game wallet</b> (one signature) and to send it some test-ETH. After that, the game wallet signs every action for you.</p>
+  <ul><li>💸 <b>No real money.</b> You need free Sepolia ETH (search “Sepolia faucet”); test cUSDT comes from the 👛 Wallet menu.</li>
+  <li>🎮 The <b>game wallet</b> is made from your signature (same wallet on every browser). It holds the test-ETH for gas and your cUSDT, and signs tasks, kills, votes, bot turns and stakes by itself — <b>no popups</b> while you play.</li>
+  <li>↩ You can withdraw ETH and cUSDT from the game wallet back to MetaMask at any time (👛 Wallet menu).</li>
+  <li>✍️ Decrypting <b>your role</b> is automatic: no popup, no gas, and only you can see it.</li>
+  <li>⚠️ Its key lives in your browser tab, so keep only test funds in it. The game <b>never</b> asks for your seed phrase / private key.</li></ul>`,
   "conn.chk.h": "✅ Quick check", "conn.tip": "Tip: use a separate wallet for testing, never one that holds real funds.",
   "conn.play": "🔗 Connect wallet & Deploy (you + 10 Bot squadmates)",
   "chk.none": `❌ No wallet found. Install <a href="https://metamask.io/download" target="_blank" rel="noopener">MetaMask</a> and reload the page.`,

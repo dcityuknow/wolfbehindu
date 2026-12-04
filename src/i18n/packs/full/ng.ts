@@ -61,7 +61,6 @@ export const NG: Dict = {
   "rules.7.h": "🔐 Why blockchain?",
   "rules.7.b": `<p>Roles, who dem wan kill, votes and task progress dey <b>encrypted</b> for Sepolia (Zama FHE): even person wey dey watch di transactions no fit know who be spy. Deaths — even when your squad shoot you — dem dey write am for di contract. Na only movement and chat dey run for your computer.</p>`,
   "conn.why.h": "🔗 Why you must connect wallet?",
-  "conn.why.b": `<p>Di game dey run for <b>Sepolia</b> — Ethereum <b>test network</b>. Your wallet (MetaMask) na di “account” wey dey sign wetin you do: create room, do tasks, kill, vote.</p><ul><li>💸 <b>No real money.</b> You only need Sepolia ETH (free — search “Sepolia faucet”).</li><li>🔑 Dem go create one throw-away <b>session wallet</b> for your browser and put about 0.03 test-ETH for am one time. To start game na <b>one</b> transaction. E dey sign di Bots' actions so MetaMask go only ask you about <b>your own</b> actions. E no fit act as you.</li><li>⛽ Your own actions (tasks, kills, votes, death) still cost small test-ETH gas and you must confirm.</li><li>✍️ One signature wey no cost gas go allow you <b>decrypt your role</b> (na only you fit see am).</li><li>🔑 Di game <b>no dey ever</b> ask for your seed phrase / private key.</li></ul>`,
   "conn.chk.h": "✅ Quick check", "conn.tip": "Tip: use separate wallet for testing, never use di one wey get real money.",
   "chk.none": `❌ No wallet found. Install <a href="https://metamask.io/download" target="_blank" rel="noopener">MetaMask</a> and reload di page.`, "chk.ok": "✅ Wallet dey your browser.", "chk.sep": "✅ You dey Sepolia network.",
   "chk.notsep": "⚠️ You never dey Sepolia — di game go ask you to switch network when you press Play.", "chk.later": "ℹ️ Dem go check di network when you press Play.",
@@ -78,5 +77,5 @@ export const NG: Dict = {
   "voice.v4a": "Mayday... we don lose formation!...", "voice.v4b": "Off-course... [STATIC]...", "voice.v4c": "...abort, abort—", "voice.v5": "Warning. Danger height. Emergency parachute don open.", "voice.v6": "Game don start. Make you survive... old friends.",
   "voice.v13": "I be medic. I dey fix pipo, I no dey hurt dem.", "voice.v14": "Check di sat-link logs. Whoever leak am don leave footprint.", "voice.v15": "I dey watch una all. One wrong move only.", "voice.v16": "First mission... I no ready die for here.", "voice.v17": "I dey just behind you! Jump, jump!",
   "UI.coldWarn": "❄ Cold dey kill person for here — frost dey cover your cloth and colour dey fade. Go down di mountain or warm for di campfire.",
-  "UI.opSetup": "🔑 Dey prepare session wallet (e dey sign for di Bots)…", "UI.opFunding": "⛽ Dey put small test-ETH inside di session wallet…", "UI.opReady": "✓ Session wallet ready — Bot actions go run without wallet pop-up", "UI.opFallback": "⚠ Session wallet no dey available — we go use MetaMask for Bot actions",
+  "UI.opFunding": "⛽ Dey put small test-ETH inside di session wallet…", 
 };

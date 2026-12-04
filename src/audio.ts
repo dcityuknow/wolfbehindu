@@ -324,3 +324,49 @@ export const bombSfx = {
   nuke: safe(() => { boom(0); boom(0); thump(70, 16, 3.2, 1.6); hiss(1800, 0.5, 0.9, "lowpass"); hiss(300, 4, 0.7, "lowpass", 0.2); boom(60); }),
   seal: safe(() => { thump(110, 45, 0.5, 0.9); hiss(1200, 0.12, 0.4, "highpass"); tone(196, 1.6, 0.1, "sine", 0.2); tone(294, 1.5, 0.08, "sine", 0.35); tone(392, 1.8, 0.07, "sine", 0.5); }),
 };
+
+/** Tiếng cánh quạt trực thăng Black Hawk "phạch phạch" (blade-slap).
+ *  Không dùng file mẫu: dựng sẵn MỘT vòng lặp 4 giây từ số liệu thật của UH-60 — rotor chính 4 cánh quay ~4,3 vòng/giây → 17 nhịp/giây,
+ *  mỗi nhịp = tiếng đập trầm (~48 Hz) + một cú "tạch" nhiễu ngắn; cứ 4 nhịp (1 vòng) có một nhịp nhấn; rotor đuôi = nhiễu băng cao rung ~86 Hz.
+ *  set(level, open, recede): level = độ to; open 0 = bị bóp nghẹt trong khoang (chỉ nghe thình thịch), 1 = cửa mở (tạch sắc, đầy đủ);
+ *  recede 0..1 = đang rơi xa trực thăng (chậm nhịp nhẹ kiểu Doppler + nhỏ dần). */
+let heli: { s: AudioBufferSourceNode; lp: BiquadFilterNode; g: GainNode; whine: OscillatorNode; wg: GainNode } | null = null;
+let heliBuf: AudioBuffer | null = null;
+function heliBuffer(a: AudioContext) {
+  if (heliBuf) return heliBuf;
+  const sr = a.sampleRate, N = sr * 4, PULSES = 68, buf = a.createBuffer(1, N, sr), d = buf.getChannelData(0);
+  let seed = 12345; const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);   // ngẫu nhiên có hạt giống: vòng lặp luôn giống nhau
+  for (let k = 0; k < PULSES; k++) {
+    const amp = (k % 4 === 0 ? 1 : 0.78) * (0.92 + 0.16 * rnd()), start = Math.round((k / PULSES) * N + (rnd() - 0.5) * 0.003 * sr), len = Math.round(sr * 0.11);
+    let lp = 0;
+    for (let i = 0; i < len; i++) {
+      lp += 0.16 * ((rnd() * 2 - 1) - lp);                                              // nhiễu lọc thấp ~1 kHz = "tạch"
+      const atk = 1 - Math.exp(-i / (sr * 0.0015)), slap = lp * Math.exp(-i / (sr * 0.016)) * 1.6, boom = Math.sin((2 * Math.PI * 48 * i) / sr) * Math.exp(-i / (sr * 0.03)) * 0.9;
+      d[(start + i + N) % N] += amp * atk * (slap + boom);
+    }
+  }
+  let tail = 0;
+  for (let i = 0; i < N; i++) { tail += 0.55 * ((rnd() * 2 - 1) - tail); d[i] += 0.07 * (tail - 0.0) * (0.5 + 0.5 * Math.sin((2 * Math.PI * 86 * i) / sr)); }   // rotor đuôi (86 Hz × 4 s = số nguyên chu kỳ → khít vòng lặp)
+  let pk = 0; for (let i = 0; i < N; i++) pk = Math.max(pk, Math.abs(d[i])); for (let i = 0; i < N; i++) d[i] *= 0.9 / (pk || 1);
+  return (heliBuf = buf);
+}
+export const heliSfx = {
+  start: safe(() => {
+    if (heli) return; const a = A(), s = a.createBufferSource(), lp = a.createBiquadFilter(), g = a.createGain(), whine = a.createOscillator(), wg = a.createGain();
+    s.buffer = heliBuffer(a); s.loop = true; lp.type = "lowpass"; lp.frequency.value = 450; g.gain.value = 0;
+    s.connect(lp); lp.connect(g); g.connect(a.destination);
+    whine.type = "sine"; whine.frequency.value = 2100; wg.gain.value = 0; whine.connect(wg); wg.connect(a.destination);   // tiếng rít tuabin rất nhỏ
+    s.start(); whine.start(); heli = { s, lp, g, whine, wg };
+  }),
+  set: safe((level: number, open: number = 0, recede: number = 0) => {
+    if (!heli) return; const a = A(), t = a.currentTime, L = Math.max(0, Math.min(1, level)), o = Math.max(0, Math.min(1, open)), r = Math.max(0, Math.min(1, recede));
+    heli.g.gain.setTargetAtTime(1.1 * L * VOL, t, 0.12);
+    heli.lp.frequency.setTargetAtTime((450 + 3300 * o) * (1 - 0.55 * r), t, 0.12);
+    heli.s.playbackRate.setTargetAtTime(1 - 0.08 * r, t, 0.2);
+    heli.wg.gain.setTargetAtTime(0.012 * L * (0.4 + 0.6 * o) * VOL, t, 0.2);
+  }),
+  stop: safe(() => {
+    if (!heli) return; const h = heli; heli = null; const t = A().currentTime; h.g.gain.setTargetAtTime(0, t, 0.1); h.wg.gain.setTargetAtTime(0, t, 0.1);
+    setTimeout(() => { try { h.s.stop(); h.whine.stop(); } catch { /* đã dừng */ } }, 600);
+  }),
+};

@@ -3,18 +3,31 @@ import { ethers } from "ethers";
 import deployment from "../config/deployment.json";
 import { ctx } from "./context";
 import { toast } from "../ui/dom";
+import { unlockGameWallet } from "./gamewallet";
 
-export async function connect() {
+let hooked = false;
+/** Đăng nhập ví (nhẹ, không khởi tạo FHE): lấy signer + contract. Dùng ở menu để hiện ví game; gọi lại nhiều lần được. */
+export async function loginWallet() {
   if (!deployment.address) throw new Error("Contract not deployed: run npm run deploy");
   if (!window.ethereum) throw new Error("MetaMask is not installed — get it at metamask.io and reload the page");
   await window.ethereum.request({ method: "eth_requestAccounts" });
   try { await window.ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: "0xaa36a7" }] }); } catch { /* user tự đổi mạng */ }
   const provider = new ethers.BrowserProvider(window.ethereum);
   if ((await provider.getNetwork()).chainId !== 11155111n) throw new Error("Please switch MetaMask to the Sepolia network and try again");
-  ctx.signer = await provider.getSigner();
-  ctx.account = await ctx.signer.getAddress();
+  ctx.mainSigner = await provider.getSigner();
+  ctx.mainAccount = await ctx.mainSigner.getAddress();
+  // Từ đây VÍ GAME là người chơi: nó ký mọi giao dịch / chữ ký của game (không popup). MetaMask chỉ dùng để mở khoá ví game (1 chữ ký, lần đầu mỗi tab) và nạp ETH.
+  const gw = await unlockGameWallet();
+  ctx.signer = gw; ctx.account = gw.address;
   ctx.address = deployment.address;
-  ctx.game = new ethers.Contract(deployment.address, deployment.abi, ctx.signer);
+  ctx.game = new ethers.Contract(deployment.address, deployment.abi, gw);
+  ctx.opGame = ctx.game; ctx.pvpKey = true;
+  if (!hooked) { hooked = true; window.ethereum.on?.("accountsChanged", () => location.reload()); window.ethereum.on?.("chainChanged", () => location.reload()); }   // đổi ví / đổi mạng → nạp lại để ví game đổi theo
+}
+/** Đăng nhập ví + khởi tạo FHE (nặng, chỉ làm 1 lần). */
+export async function connect() {
+  await loginWallet();
+  if (ctx.inst) return;
   toast(t("toast.sdk"));
   const L = window.relayerSDK;
   // Mã hoá FHE nặng CPU: cần đa luồng (crossOriginIsolated, header COOP/COEP — xem vite.config.ts / public/_headers). Chừa 1 nhân cho vòng lặp vẽ 3D.

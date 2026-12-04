@@ -1,11 +1,12 @@
 import { $ } from "./dom";
 import { clipHtml, mountClips } from "./ruleStage";
 import { walletDiagram } from "./walletDiagram";
+import { walletPanelHtml, mountWalletPanel } from "./walletPanel";
 import { t, LANGS, locale, chooseLang, type Lang } from "../i18n";
 import "../i18n/packs";
 
 /**
- * Intro screen for new players, 2 steps:  1) Intro & rules (one page: every rule card has a short clip made with the game's real 3D characters)  2) Connect wallet & play.
+ * Intro screen for new players, 2 steps + ví xổ xuống:  1) Intro & rules (one page: every rule card has a short clip made with the game's real 3D characters)  2) Connect wallet & play.
  * Nothing touches the blockchain until the player presses the button in step 3.
  * Mọi chữ lấy từ i18n (src/i18n/packs/*); thanh chọn ngôn ngữ ở góc trên (như game tham khảo).
  */
@@ -60,7 +61,8 @@ export function initIntro(onPlay: () => void, onPvp?: () => void) {
   const ob = $("#ob");
   ob.innerHTML = `
   <div id="obTop"><span class="logo">🪂 Lost Island</span>
-   <nav id="obSteps"><b data-s="0">1 · ${stripNum(t("intro.step0"))} &amp; ${stripNum(t("intro.step1"))}</b><b data-s="1">2 · ${stripNum(t("intro.step2"))}</b></nav></div>
+   <div class="obR"><nav id="obSteps"><b data-s="0">1 · ${stripNum(t("intro.step0"))} &amp; ${stripNum(t("intro.step1"))}</b><b data-s="1">2 · ${stripNum(t("intro.step2"))}</b></nav><button id="obWallet" class="wbtn" aria-expanded="false">👛 ${t("gw.tab")} ▾</button></div></div>
+  <div id="gwDrop" style="display:none">${walletPanelHtml()}</div>
   ${langBar()}
   <section data-s="0"><h2>${t("intro.rulesH")}</h2>${rulesHtml()}</section>
   <section data-s="1"><h2>${t("intro.playH")}</h2>${connectHtml()}</section>
@@ -83,7 +85,16 @@ export function initIntro(onPlay: () => void, onPvp?: () => void) {
   $("#obBack").onclick = () => set(step - 1); $("#obNext").onclick = () => set(step + 1);
   $("#bPlay").onclick = onPlay;
   $("#bPvp").onclick = () => onPvp?.();
-  mountClips(ob);
+  mountClips(ob); mountWalletPanel();
+  // Ví: bấm nút ở góc trên phải → bảng ví xổ xuống đè lên trang (không phải một bước riêng); bấm ra ngoài / Esc để đóng
+  const drop = $("#gwDrop"), wbtn = $("#obWallet");
+  const place = () => { const r = wbtn.getBoundingClientRect(); drop.style.top = r.bottom + 6 + "px"; drop.style.maxHeight = `calc(100vh - ${r.bottom + 18}px)`; };
+  const toggle = (open: boolean) => { drop.style.display = open ? "block" : "none"; wbtn.setAttribute("aria-expanded", String(open)); wbtn.classList.toggle("a", open); if (open) place(); };
+  wbtn.onclick = (e) => { e.stopPropagation(); toggle(drop.style.display === "none"); };
+  drop.addEventListener("click", (e) => e.stopPropagation());
+  document.addEventListener("click", () => toggle(false));
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") toggle(false); });
+  window.addEventListener("resize", () => { if (drop.style.display !== "none") place(); });
   // sau khi đổi ngôn ngữ (tải lại trang) thì quay lại đúng bước đang xem; lần sau: nhảy thẳng tới bước chơi (bấm “1 · …” để xem lại luật)
   let back = -1; try { back = Number(sessionStorage.getItem("si_step") ?? -1); sessionStorage.removeItem("si_step"); } catch { /* bỏ qua */ }
   set(back >= 0 && back <= 1 ? back : store.get() ? 1 : 0);

@@ -52,7 +52,7 @@ export async function open() {
   $("#pvp").style.display = "flex"; $("#menu").style.display = "none";
   toastHook.fn = log;
   body().innerHTML = `<section class="card">${U.cardHead(U.ico("lock", "#5666f0", "lg"), "Encrypted table (PvP)", "Connecting your wallet…")}</section>${logBox()}`;
-  try { await connect(); ctx.opGame = null; await home(); } catch (e: any) { body().innerHTML = `<section class="card">${U.cardHead(U.ico("skull", "#ff6b6b", "lg"), "Couldn't connect", "")}<p class="bad">✗ ${esc(String(e.message || e))}</p><div class="pv-btnrow"><button data-act="close" class="g">← Back to menu</button></div></section>${logBox()}`; }
+  try { await connect(); await home(); } catch (e: any) { body().innerHTML = `<section class="card">${U.cardHead(U.ico("skull", "#ff6b6b", "lg"), "Couldn't connect", "")}<p class="bad">✗ ${esc(String(e.message || e))}</p><div class="pv-btnrow"><button data-act="close" class="g">← Back to menu</button></div></section>${logBox()}`; }
 }
 
 /* ───────────────────────────── screens ───────────────────────────── */

@@ -45,8 +45,8 @@ export const VI: Dict = {
   "UI.again": "Chơi lại",
   "UI.mateDead": (n: string) => `☠ ${n} đã chết hẳn — bắn nhầm đồng đội được ghi lên chuỗi`,
   "UI.coldWarn": "❄ Trên này lạnh cóng — băng đang phủ lên quần áo và màu sắc nhạt dần. Hãy xuống núi hoặc về sưởi ấm bên lửa trại.",
-  "UI.opSetup": "🔑 Đang chuẩn bị ví phiên (ký thay cho các Bot)…", "UI.opFunding": "⛽ Đang nạp một ít test-ETH vào ví phiên…",
-  "UI.opReady": "✓ Ví phiên sẵn sàng — hành động của Bot chạy không cần bật cửa sổ ví", "UI.opFallback": "⚠ Không dùng được ví phiên — dùng MetaMask cho hành động của Bot",
+  "UI.opSetup": "🔑 Đang mở ví game…", "UI.opFunding": "⛽ Đang nạp một ít test-ETH vào ví game…",
+  "UI.opReady": "✓ Ví game sẵn sàng — mọi thứ được ký tự động, không popup", "UI.opFallback": "⚠ Không nạp được gas cho ví game",
   "UI.spectating": "💀 Bạn đã chết — chỉ có thể xem. Đội đang bỏ phiếu mà không có bạn…", "UI.timesUp": "⏱ Hết giờ — phiếu của bạn tính là bỏ qua.",
   "UI.retryVote": "Thử lại", "UI.voteFail": "❌ Không thể hoàn tất cuộc bỏ phiếu.",
   "UI.whyShot": "SAO MÀY BẮN TAO??", "UI.wanted": "🕵 BẠN BỊ COI LÀ GIÁN ĐIỆP — đồng đội đang bắn bạn!", "UI.firstAccuse": "Hắn đó! Cả đội, BẮN!",
@@ -88,7 +88,7 @@ export const VI: Dict = {
   /* ── intro ── */
   "intro.step0": "1 · Giới thiệu", "intro.step1": "2 · Luật chơi", "intro.step2": "3 · Chơi",
   "intro.back": "← Quay lại", "intro.next0": "Xem luật chơi →", "intro.next1": "Hiểu rồi, tiếp →",
-  "intro.rulesH": "Luật chơi trong 1 phút", "intro.playH": "Sẵn sàng chơi",
+  "gw.tab": "Ví", "intro.rulesH": "Luật chơi trong 1 phút", "intro.playH": "Sẵn sàng chơi",
   "intro.pause": "⏸ Tạm dừng", "intro.resume": "▶ Phát", "intro.lang": "🌐 Ngôn ngữ",
   "sc.0.title": "Mắc kẹt trên đảo hoang",
   "sc.0.cap": "Đội ALPHA nhảy dù tới khu vực làm nhiệm vụ bí mật, nhưng một cơn bão cuốn họ đi và thả xuống một hòn đảo hoang giữa biển. Mất liên lạc — không ai biết họ ở đâu.",
@@ -148,21 +148,28 @@ export const VI: Dict = {
   /* ── bước 3 ── */
   /* ── sơ đồ "Vì sao cần kết nối ví" (walletDiagram.ts) ── */
   "wd.you": "Bạn", "wd.you2": "trình duyệt của bạn",
-  "wd.mm": "MetaMask", "wd.mm2": "ví của bạn", "wd.confirm": "✋ bạn bấm xác nhận",
-  "wd.sess": "Ví phiên", "wd.sess2": "tạo tự động, dùng 1 lần", "wd.sess3": "nạp ~0.03 ETH thử nghiệm",
+  "wd.mm": "MetaMask", "wd.mm2": "ví chính của bạn", "wd.confirm": "✋ 1 chữ ký + nạp ETH",
+  "wd.sess": "Ví game", "wd.sess2": "sinh ra từ chữ ký của bạn", "wd.sess3": "giữ test-ETH + cUSDT",
   "wd.chain": "Sepolia", "wd.chain2": "mạng THỬ NGHIỆM", "wd.chain3": "luật game + mã hoá FHE",
-  "wd.a": "Việc CỦA BẠN", "wd.a2": "nhiệm vụ · giết · bỏ phiếu",
-  "wd.c": "Lượt của BOT", "wd.c2": "🤖 ví phiên tự ký — không hiện popup làm phiền bạn",
-  "wd.e": "🔐 Giải mã vai trò của bạn", "wd.e2": "1 chữ ký · không tốn gas · chỉ bạn thấy",
-  "wd.p1": "Không dùng tiền thật — chỉ cần ETH Sepolia miễn phí (faucet)", "wd.p2": "Không bao giờ hỏi seed phrase / khoá riêng", "wd.p3": "Hành động của bạn tốn chút ETH thử nghiệm làm gas",
+  "wd.a": "THIẾT LẬP 1 LẦN", "wd.a2": "mở khoá ví game · gửi test-ETH",
+  "wd.c": "MỌI THỨ TRONG GAME", "wd.c2": "🤖 ví game tự ký nhiệm vụ · giết · bỏ phiếu · bot — không popup",
+  "wd.e": "🔐 Giải mã vai trò của bạn", "wd.e2": "tự động · không popup · chỉ bạn thấy",
+  "wd.p1": "Không dùng tiền thật — chỉ ETH Sepolia và cUSDT thử nghiệm miễn phí", "wd.p2": "Không bao giờ hỏi seed phrase / khoá riêng", "wd.p3": "Ví game trả gas — nạp thêm từ MetaMask, rút về bất cứ lúc nào",
   "conn.why.h": "🔗 Vì sao phải kết nối ví?",
-  "conn.why.b": `<p>Game chạy trên <b>Sepolia</b> — <b>mạng thử nghiệm</b> của Ethereum. Ví (MetaMask) là “tài khoản” ký các hành động của bạn: tạo phòng, làm nhiệm vụ, ám sát, bỏ phiếu.</p>
-  <ul><li>💸 <b>Không dùng tiền thật.</b> Bạn chỉ cần Sepolia ETH (miễn phí — tìm “Sepolia faucet”).</li>
-  <li>🔑 Một <b>ví phiên</b> dùng một lần được tạo ngay trong trình duyệt và nạp ~0,03 test-ETH một lần. Bắt đầu ván chơi chỉ tốn <b>một</b> giao dịch. Ví này ký hành động của các Bot (lượt Bot, phiếu Bot, kiểm phiếu) nên MetaMask chỉ hỏi bạn về <b>hành động của chính bạn</b>. Nó không bao giờ hành động thay bạn.</li>
-  <li>⛽ Hành động của bạn (nhiệm vụ, ám sát, bỏ phiếu, cái chết) vẫn tốn chút test-ETH tiền gas và cần bạn xác nhận.</li>
-  <li>✍️ Một chữ ký không tốn gas giúp bạn <b>giải mã vai trò</b> (chỉ mình bạn thấy).</li>
-  <li>🔑 Game <b>không bao giờ</b> hỏi cụm từ khôi phục / khoá riêng của bạn.</li></ul>`,
+  "conn.why.b": `<p>Game chạy trên <b>Sepolia</b> — <b>mạng thử nghiệm</b> của Ethereum. Ví chính (MetaMask) chỉ dùng để <b>mở khoá ví game</b> (một chữ ký) và gửi cho nó ít test-ETH. Sau đó ví game tự ký mọi hành động thay bạn.</p>
+  <ul><li>💸 <b>Không dùng tiền thật.</b> Bạn cần Sepolia ETH miễn phí (tìm “Sepolia faucet”); cUSDT thử nghiệm lấy trong menu 👛 Ví.</li>
+  <li>🎮 <b>Ví game</b> được sinh từ chữ ký của bạn (trình duyệt nào cũng ra cùng một ví). Nó giữ test-ETH làm gas và cUSDT của bạn, tự ký nhiệm vụ, ám sát, bỏ phiếu, lượt Bot và tiền cược — <b>không bật popup</b> lúc chơi.</li>
+  <li>↩ Bạn có thể rút ETH và cUSDT từ ví game về MetaMask bất cứ lúc nào (menu 👛 Ví).</li>
+  <li>✍️ Giải mã <b>vai trò của bạn</b> diễn ra tự động: không popup, không gas, chỉ mình bạn thấy.</li>
+  <li>⚠️ Khoá của nó nằm trong tab trình duyệt nên chỉ để tiền thử nghiệm. Game <b>không bao giờ</b> hỏi cụm từ khôi phục / khoá riêng của bạn.</li></ul>`,
   "conn.chk.h": "✅ Kiểm tra nhanh", "conn.tip": "Mẹo: dùng ví riêng để thử nghiệm, đừng bao giờ dùng ví đang giữ tiền thật.",
+  "gw.cnote": "Token cược là cUSDT (bảo mật): số dư được mã hoá và nằm ở ví GAME, ví game tự ký mọi thứ. Bấm Giải mã để xem (không popup).", "gw.cout": "↩ Rút cUSDT về ví chính",
+  "gw.reveal": "🔓 Giải mã số dư cUSDT", "gw.getc": "🪙 Lấy 100 cUSDT thử nghiệm", "gw.minting": "Đang lấy cUSDT thử nghiệm… {0} (xác nhận trong ví)",
+  "gw.h": "🎮 Ví game của bạn", "gw.intro": "Đăng nhập bằng ví EVM là game mở đúng VÍ GAME của ví đó — trên trình duyệt hay máy nào cũng là cùng một ví. Ví game giữ tài sản chơi game và tự ký mọi hành động, nên lúc chơi không bị bật popup.",
+  "gw.connect": "🔗 Đăng nhập bằng ví", "gw.main": "Ví chính", "gw.game": "Ví game", "gw.copy": "Sao chép", "gw.copied": "Đã chép {0}",
+  "gw.top": "⛽ Nạp thêm {0} test-ETH", "gw.out": "↩ Rút hết về ví chính", "gw.working": "Đang chờ ví của bạn…", "gw.waitTx": "Đang chờ giao dịch chuyển tiền xác nhận…", "gw.done": "✓ Xong",
+  "gw.sent": "✓ Đã gửi về ví chính: {0}", "gw.nothing": "Không có gì để rút.", "gw.rpc": "Không đọc được số dư (RPC bận) — bấm ↻ thử lại.",
+  "gw.drift": "⚠ Ví này mỗi lần ký ra kết quả khác nhau (ví hợp đồng?) nên địa chỉ ví game bị đổi. Hãy dùng ví thường (MetaMask, Rabby, Ledger).",
   "conn.play": "🔗 Kết nối ví & Triển khai (bạn + 10 đồng đội Bot)",
   "chk.none": `❌ Không tìm thấy ví. Hãy cài <a href="https://metamask.io/download" target="_blank" rel="noopener">MetaMask</a> rồi tải lại trang.`,
   "chk.ok": "✅ Đã phát hiện ví trong trình duyệt.", "chk.sep": "✅ Bạn đang ở mạng Sepolia.",

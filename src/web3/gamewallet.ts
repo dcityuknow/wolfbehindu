@@ -1,0 +1,106 @@
+import { ethers } from "ethers";
+import { ctx } from "./context";
+
+/**
+ * VÍ GAME (thay cho "ví phiên" ngẫu nhiên lưu trong localStorage).
+ *
+ * Khoá của ví game được SINH TỪ CHỮ KÝ của ví chính (MetaMask…) lên một thông điệp cố định:
+ *     key = keccak256("lost-island/game-wallet/v1" ‖ signature)
+ * → cùng một ví chính luôn ra cùng một ví game, trên mọi trình duyệt / profile / máy, không cần server và không phải lưu khoá ở đâu cả.
+ *
+ * An toàn:
+ *  · Ví game CHỈ trả gas và ký thay các bước kỹ thuật (operator). Tiền cược / tiền thưởng / danh tính vẫn ở ví chính → ví game lộ thì thiệt hại chỉ là vài xu test-ETH.
+ *  · Chữ ký (= khoá) chỉ giữ trong bộ nhớ + sessionStorage của tab này, KHÔNG ghi vào localStorage, không gửi đi đâu.
+ *  · Thông điệp ghi rõ "chỉ để tạo ví game, không chuyển tiền".
+ *  · Ví hợp đồng (Safe, Coinbase Smart Wallet…) ký không cố định → ví game sẽ đổi giữa các lần: ta lưu địa chỉ lần đầu (localStorage) và cảnh báo nếu địa chỉ lệch.
+ */
+export const RPC = "https://ethereum-sepolia-rpc.publicnode.com";
+export const FUND = "0.05";   // ví game trả gas cho MỌI thứ (mint/approve/wrap cUSDT, vào phòng, cược…) nên nạp dư hơn trước
+export const MIN = ethers.parseEther("0.008");
+export const provider = new ethers.JsonRpcProvider(RPC);
+
+const LEGACY_KEY = "li_session_key";   // ví phiên cũ (khoá ngẫu nhiên) — vẫn rút được tiền còn dư
+const kKey = (a: string) => "li_gw2_key_" + a.toLowerCase();
+const kAddr = (a: string) => "li_gw2_addr_" + a.toLowerCase();
+
+let wallet: ethers.Wallet | null = null, owner = "";
+/** drift = địa chỉ ví game lần này khác lần trước của cùng ví chính (ví ký không cố định). */
+export const gwState = { drift: false };
+
+export const gwMessage = (account: string) => [
+  "Lost Island - game wallet", "",
+  "Sign ONCE to create / unlock your in-game wallet for this account.",
+  "The game wallet signs in-game transactions by itself and holds your TEST-network game assets.",
+  "This signature does NOT move any funds from your main wallet.", "",
+  "Owner: " + account.toLowerCase(), "Chain: Sepolia (11155111)", "Version: 2",
+].join("\n");
+
+const ss = {
+  get: (k: string) => { try { return sessionStorage.getItem(k); } catch { return null; } },
+  set: (k: string, v: string) => { try { sessionStorage.setItem(k, v); } catch { /* tab riêng tư */ } },
+};
+const ls = {
+  get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* bỏ qua */ } },
+};
+
+export const gameWallet = () => wallet;
+/** Có khoá đã mở khoá sẵn trong tab này cho ví chính `account` (không cần ký lại)? */
+export const hasCachedKey = (account: string) => !!ss.get(kKey(account));
+
+function adopt(account: string, key: string) {
+  const w = new ethers.Wallet(key, provider);
+  const prev = ls.get(kAddr(account));
+  gwState.drift = !!prev && prev.toLowerCase() !== w.address.toLowerCase();
+  if (!prev) ls.set(kAddr(account), w.address);
+  wallet = w; owner = account.toLowerCase();
+  return w;
+}
+
+/** Mở khoá ví game của ví chính đang đăng nhập (ctx.account). Lần đầu trong tab: 1 chữ ký MetaMask; sau đó dùng lại. */
+export async function unlockGameWallet(): Promise<ethers.Wallet> {
+  const account = ctx.mainAccount; if (!account) throw new Error("Connect your wallet first");
+  if (wallet && owner === account.toLowerCase()) return wallet;
+  const cached = ss.get(kKey(account)); if (cached) return adopt(account, cached);
+  const sig: string = await ctx.mainSigner.signMessage(gwMessage(account));
+  const key = ethers.solidityPackedKeccak256(["string", "bytes"], ["lost-island/game-wallet/v2", sig]);
+  ss.set(kKey(account), key);
+  return adopt(account, key);
+}
+
+/** Số dư ETH công khai của một địa chỉ. (cUSDT là token bảo mật: số dư được mã hoá, đọc ở web3/ctoken.ts.) */
+export const ethBalance = (addr: string) => provider.getBalance(addr);
+export const fmtEth = (v: bigint) => Number(ethers.formatEther(v)).toFixed(4);
+export const short = (a: string) => a.slice(0, 6) + "…" + a.slice(-4);
+
+/** Ví chính chuyển một khoản test-ETH vào ví game (cần 1 lần bấm xác nhận trong MetaMask). */
+export async function topUp(amount = FUND) {
+  const w = await unlockGameWallet();
+  return ctx.mainSigner.sendTransaction({ to: w.address, value: ethers.parseEther(amount) });
+}
+
+/** Rút hết ETH còn dư từ ví game (và ví phiên cũ, nếu còn) về ví chính. Trả về các dòng mô tả. cUSDT không nằm ở ví game nên không cần rút. */
+export async function withdrawAll(): Promise<string[]> {
+  const out: string[] = [], dest = ctx.mainAccount, ws: ethers.Wallet[] = [await unlockGameWallet()];
+  const old = ls.get(LEGACY_KEY); if (old) { try { ws.push(new ethers.Wallet(old, provider)); } catch { /* khoá cũ hỏng */ } }
+  for (const w of ws) {
+    const bal = await provider.getBalance(w.address), fee = await provider.getFeeData();
+    const mf = ((fee.maxFeePerGas ?? fee.gasPrice ?? 0n) * 12n) / 10n, tip = fee.maxPriorityFeePerGas && fee.maxPriorityFeePerGas < mf ? fee.maxPriorityFeePerGas : mf / 10n;
+    const reserve = mf * 21000n;
+    if (bal > reserve) {
+      await (await w.sendTransaction({ to: dest, value: bal - reserve, gasLimit: 21000n, maxFeePerGas: mf, maxPriorityFeePerGas: tip })).wait();
+      out.push("ETH " + fmtEth(bal - reserve));
+    }
+  }
+  return out;
+}
+
+/** Đảm bảo ví game đủ gas để tự ký: nếu thiếu thì ví chính chuyển FUND test-ETH (1 popup, chỉ khi ví game gần cạn), rồi chờ số dư về. */
+export async function ensureGas(onNote: (m: string) => void = () => {}) {
+  const w = await unlockGameWallet();
+  if ((await provider.getBalance(w.address)) >= MIN) return;
+  onNote("⛽ Funding game wallet…");
+  await (await ctx.mainSigner.sendTransaction({ to: w.address, value: ethers.parseEther(FUND) })).wait();
+  for (let i = 0; i < 40 && (await provider.getBalance(w.address)) < MIN; i++) await new Promise((r) => setTimeout(r, 1000));   // RPC công cộng có thể trễ
+  if ((await provider.getBalance(w.address)) < MIN) throw new Error("Game wallet has no gas yet");
+}
