@@ -74,7 +74,7 @@ export function buildRifleSmooth(): THREE.Group {
   slide.add(L.mesh(SMAT)); mag.add(M.mesh(SMAT)); mag.rotation.x = 0.25;
   const home = new THREE.Vector3(0, -0.12, 0.2); mag.position.copy(home);
   g.add(mag, slide);
-  Object.assign(g.userData, { muzzle: new THREE.Vector3(0, 0.035, 1.02), fore: new THREE.Vector3(0, -0.03, 0.38), mag, magHome: home.clone(), slide, travel: 0.07, my: 0.035, mz: 1.02 });
+  Object.assign(g.userData, { muzzle: new THREE.Vector3(0, 0.035, 1.02), fore: new THREE.Vector3(0, -0.04, 0.46), mag, magHome: home.clone(), slide, travel: 0.07, my: 0.035, mz: 1.02 });
   return g;
 }
 
@@ -111,7 +111,7 @@ export function buildPistolSmooth(): THREE.Group {
   /* băng đạn */
   M.add(rbox(0.034, 0.1, 0.05, 0.008, 3), BLK, T(0, 0, 0)); M.add(rbox(0.04, 0.014, 0.058, 0.006, 2), OLV, T(0, -0.057, 0));
   M.add(rbox(0.036, 0.008, 0.052, 0.003, 1), YEL, T(0, -0.035, 0));
-  return finish(S, G, L, M, V(0, -0.115, -0.022), 0.18, { muzzle: V(0, 0.05, 0.3), fore: V(0, -0.03, 0.06), travel: 0.05, my: 0.05, mz: 0.3 });
+  return finish(S, G, L, M, V(0, -0.115, -0.022), 0.18, { muzzle: V(0, 0.05, 0.3), fore: V(0, -0.05, 0.17), travel: 0.05, my: 0.05, mz: 0.3 });
 }
 
 /**
@@ -136,10 +136,10 @@ export function buildSniperSmooth(): THREE.Group {
   S.add(tube([V(0, -0.012, 0.06), V(0, -0.05, 0.085), V(0, -0.048, 0.14), V(0, -0.012, 0.16)], 0.006, 18, 6), BLK);
   S.add(rbox(0.008, 0.028, 0.01, 0.003, 1), STEEL, T(0, -0.025, 0.095, 0.2, 0, 0));
   /* ốp lót tay ô-liu + rãnh M-LOK + sọc vàng */
-  S.add(rbox(0.072, 0.078, 0.55, 0.028, 3), OLV, T(0, 0.028, 0.83));
-  S.add(rbox(0.078, 0.084, 0.026, 0.01, 2), DK, T(0, 0.028, 0.565));
-  for (const sx of [-1, 1]) for (let i = 0; i < 6; i++) S.add(rbox(0.006, 0.013, 0.05, 0.003, 1), BLK, T(sx * 0.0365, 0.028, 0.68 + i * 0.07));
-  for (const z of [0.7, 0.98]) S.add(rbox(0.074, 0.012, 0.022, 0.004, 1), YEL, T(0, 0.063, z));
+  S.add(rbox(0.072, 0.078, 0.55, 0.028, 3), OLV, T(0, 0.028, 0.735));
+  S.add(rbox(0.078, 0.084, 0.026, 0.01, 2), DK, T(0, 0.028, 0.47));
+  for (const sx of [-1, 1]) for (let i = 0; i < 6; i++) S.add(rbox(0.006, 0.013, 0.05, 0.003, 1), BLK, T(sx * 0.0365, 0.028, 0.585 + i * 0.07));
+  for (const z of [0.605, 0.885]) S.add(rbox(0.074, 0.012, 0.022, 0.004, 1), YEL, T(0, 0.063, z));
   /* nòng dài + hãm đầu nòng + vòng vàng */
   S.add(cylZ(0.0125, 0.55, 18), STEEL, T(0, 0.04, 1.06));
   S.add(cylZ(0.021, 0.12, 20), DK, T(0, 0.04, 1.325));
@@ -161,5 +161,5 @@ export function buildSniperSmooth(): THREE.Group {
   /* băng đạn */
   M.add(rbox(0.054, 0.11, 0.088, 0.014, 3), BLK, T(0, 0, 0)); M.add(rbox(0.06, 0.014, 0.094, 0.007, 2), OLV, T(0, -0.062, 0));
   M.add(rbox(0.056, 0.008, 0.09, 0.003, 1), YEL, T(0, -0.038, 0));
-  return finish(S, G, L, M, V(0, -0.105, 0.22), 0, { muzzle: V(0, 0.04, 1.38), fore: V(0, -0.03, 0.4), travel: 0.09, my: 0.04, mz: 1.38 });
+  return finish(S, G, L, M, V(0, -0.105, 0.22), 0, { muzzle: V(0, 0.04, 1.38), fore: V(0, -0.045, 0.52), travel: 0.09, my: 0.04, mz: 1.38 });
 }

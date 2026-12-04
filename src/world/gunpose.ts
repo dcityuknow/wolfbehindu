@@ -185,7 +185,7 @@ export function poseFull(e: Entity, rig: GunRig, armL: THREE.Object3D, armR: THR
     /* ───── SÚNG: sẵn sàng bắn / nạp đạn / đổi súng ───── */
     nade.visible = false; showHooks(W.grenades); st.rp.copy(GP.rest);
     const ptA = Math.max(-1.2, Math.min(1.35, -e.pitch)) * 0.9, pt = ptA * e.aim + 0.04 * (1 - e.aim);   // e.pitch dương = nhìn xuống; chưa ngắm thì hạ nòng chếch xuống
-    const ak = e.aim, pis = id === "pistol", xA = pis ? 0.12 : 0.18, yA = pis ? 0.1 : id === "rifle" ? 0.03 : 0.07, zA = pis ? 0.42 : id === "rifle" ? 0.3 : 0.36;   // ngắm: báng súng áp vai, thân súng ngang cằm, tay cầm báng cùi chỏ gập dưới sườn · chưa ngắm: súng ngang trước ngực
+    const ak = e.aim, pis = id === "pistol", xA = pis ? 0.12 : 0.18, yA = pis ? 0.1 : id === "rifle" ? 0.03 : 0.07, zA = pis ? 0.42 : id === "rifle" ? 0.3 : 0.3;   // ngắm: báng súng áp vai, thân súng ngang cằm, tay cầm báng cùi chỏ gập dưới sườn · chưa ngắm: súng ngang trước ngực
     RP.set(0.16 + (xA - 0.16) * ak, -0.2 + (yA + 0.2) * ak, 0.34 + (zA - 0.34) * ak).applyAxisAngle(AX, -pt);   // tay giữ nguyên chỗ cũ, thân súng được nâng lên ngang vai / cằm, báng nằm trong tay
     RP.y += 1.344; READYQ.setFromEuler(_e.set(-pt, 0, 0));   // đưa về toạ độ thân (vai ở y=1.344) + xoay súng theo góc ngẩng/cúi  ← dòng này trước đây bị nuốt vào comment nên súng nằm dưới đất
     let handType: GunId | null = id, magOn = true, rack = 0; const L = K5;

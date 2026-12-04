@@ -80,7 +80,7 @@ export const trailDist = (x: number, z: number) => {
  *  [x, z] = điểm giữa hai bàn chân (gốc toạ độ của mô hình). Thân rộng ~37 m (theo trục z), sâu ~20 m (theo trục x, mũi kiếm cắm xuống đất ở phía trước = +x). */
 export const KNIGHT_XZ: [number, number] = [140, 246];
 
-/** Mặt phẳng được san bằng quanh công trình. [x, z, bán kính phẳng, (tuỳ chọn) bán kính ao] — ao: lõm xuống 2 khối và có nước. */
+/** Mặt phẳng được san bằng quanh công trình. [x, z, bán kính phẳng, (tuỳ chọn) bán kính ao — hiện không còn dùng: hồ nước giờ là LAKE]. */
 export const PADS: { x: number; z: number; r: number; pond?: number }[] = [
   { x: CAMP[0], z: CAMP[1], r: 9 },
   ...STATION_XZ.map(([x, z]) => ({ x, z, r: 4.5 })),
@@ -93,9 +93,7 @@ export const PADS: { x: number; z: number; r: number; pond?: number }[] = [
   { x: VOLCANO_XZ[0], z: VOLCANO_XZ[1], r: 6.5 },
   { x: BEACH_XZ[0], z: BEACH_XZ[1], r: 7 },
   { x: SUPPLY_CRATES_XZ[0], z: SUPPLY_CRATES_XZ[1], r: 3.5 },
-  { x: 32, z: 23, r: 9, pond: 6.5 }, { x: -23, z: 41, r: 8.5, pond: 6 }, { x: 26, z: -27, r: 8, pond: 5.5 },   // 3 ao gần trại
-  { x: -118, z: -62, r: 17, pond: 13 }, { x: 178, z: 48, r: 15, pond: 11 },                                     // 2 hồ lớn ngoài hoang dã
-  { x: -10, z: 235, r: 17, pond: 12 }, { x: -205, z: 128, r: 16, pond: 11 },                                    // 2 hồ mới ở vùng mở rộng (Nam, Tây-Nam)
+  // (đã bỏ 7 ao/vũng nước tròn nhỏ — thay bằng 1 HỒ LỚN duy nhất, xem LAKE bên dưới)
   ...RUINS_EXTRA_XZ.map(([x, z]) => ({ x, z, r: 7 })),
   ...ROCK_EXTRA_XZ.map(([x, z]) => ({ x, z, r: 4 })),
   ...VILLAGE_XZ.map(([x, z]) => ({ x, z, r: 5.5 })),
@@ -171,6 +169,32 @@ export const SANCT_PAD = { ...SANCT, y: SANCT_Y, cx: SANCT_CX, cz: SANCT_CZ, wid
 const SANCT_BLEND = 18;                                    // vuốt sân thánh địa vào địa hình xung quanh (m)
 const padH = new Map<number, number>();
 const padHeight = (i: number) => { let h = padH.get(i); if (h === undefined) { const p = PADS[i]; h = Math.max(1, Math.round(baseH(p.x, p.z))); padH.set(i, h); } return h; };
+/* ═════════════════════ HỒ LỚN DUY NHẤT (Tây-Nam, giữa đồng bằng) ═════════════════════
+ * Thay cho 7 vũng nước tròn nhỏ cũ. Bờ hồ KHÔNG phải hình tròn: hình elip dài (~136 × 80 m) bị bẻ cong bằng sóng theo góc + nhiễu fbm 2 tầng → có vịnh, mũi đất, bờ lượn.
+ * Mặt nước phẳng ở LAKE.y; xung quanh bờ được nâng nhẹ lên tới tối thiểu LAKE.bank (mặt nước + 0,8) rồi vuốt về địa hình tự nhiên; phía nào đất tự nhiên cao hơn thì thành vách/dốc đá đổ thẳng xuống hồ.
+ * Lòng hồ hình bát: sát bờ nông 2 khối, ra giữa sâu tới 6 khối (bơi / lặn được). */
+export const LAKE_C: [number, number] = [-70, 215];
+const LAKE_A = 68, LAKE_B = 40, LAKE_ROT = -0.5, LK_COS = Math.cos(LAKE_ROT), LK_SIN = Math.sin(LAKE_ROT);
+/** "Khoảng cách chuẩn hoá" tới tâm hồ: < 1 là trong hồ, = 1 là đúng mép nước. */
+function lakeU(x: number, z: number): number {
+  const dx = x - LAKE_C[0], dz = z - LAKE_C[1];
+  const px = (dx * LK_COS + dz * LK_SIN) / LAKE_A, pz = (-dx * LK_SIN + dz * LK_COS) / LAKE_B, a = Math.atan2(pz, px);
+  const harm = 1 + 0.13 * Math.sin(2 * a + 0.8) + 0.1 * Math.sin(3 * a + 2.3) + 0.06 * Math.sin(5 * a + 4.1);
+  return Math.hypot(px, pz) / harm + (fbm(x * 0.03 + 21, z * 0.03 + 7) - 0.5) * 0.55 + (fbm(x * 0.09 + 5, z * 0.09 + 33) - 0.5) * 0.16;
+}
+const LAKE = (() => {
+  const hs: number[] = []; let rmax = 0;
+  for (let k = 0; k < 120; k++) {                           // đi theo từng hướng tới mép hồ, đo độ cao đất tự nhiên ở đó → chọn mực nước
+    const a = (k / 120) * Math.PI * 2, ux = Math.cos(a), uz = Math.sin(a); let r = 5;
+    while (r < 160 && lakeU(LAKE_C[0] + ux * r, LAKE_C[1] + uz * r) < 1.1) r += 1;
+    rmax = Math.max(rmax, r); hs.push(baseH(LAKE_C[0] + ux * (r + 4), LAKE_C[1] + uz * (r + 4)));
+  }
+  hs.sort((p, q) => p - q);
+  const bank = Math.max(4, Math.round(hs[Math.floor(hs.length * 0.4)]));       // mặt bờ = độ cao đất ở mép hồ, lấy mức ~40% (đa số bờ thấp & thoải, phía đất cao thành vách)
+  return { bank, y: bank - 0.8, r: rmax + 2 };
+})();
+/** Lòng hồ (khối nguyên) tại khoảng cách chuẩn hoá u < 1. */
+const lakeBed = (u: number) => LAKE.bank - 2 - Math.round(4 * smooth(0, 0.6, 1 - u));
 function heightAt(x: number, z: number): number {
   let h = baseH(x, z);
   if (h < 0) return h;
@@ -180,10 +204,13 @@ function heightAt(x: number, z: number): number {
   }
   const sd = rectDist(x, z, PREC);                         // sân thánh địa: phẳng tuyệt đối trong PREC, vuốt thoải ra ngoài
   if (sd < SANCT_BLEND) { if (sd === 0) return SANCT_Y; h = lerp(h, SANCT_Y, 1 - smooth(0, SANCT_BLEND, sd)); }
-  for (let i = 0; i < PADS.length; i++) {
-    const p = PADS[i]; if (!p.pond) continue;
-    const pr = p.pond + (hash(Math.floor(x), Math.floor(z), 9) - 0.5) * 0.9, pd = Math.hypot(x - p.x, z - p.z);
-    if (pd < pr) { const u = pd / pr, extra = p.pond >= 10 ? 3 : 2; return padHeight(i) - 2 - Math.round(extra * (1 - u * u)); }   // lòng hồ hình bát: mép nông 2 khối, hồ lớn sâu 5 khối ở giữa, ao nhỏ sâu 4 → bơi lặn được
+  if (Math.hypot(x - LAKE_C[0], z - LAKE_C[1]) < LAKE.r * 1.7) {   // hồ lớn: khoét lòng hồ, nâng bờ lên ngang mực nước
+    const u = lakeU(x, z), uj = u + (hash(Math.floor(x), Math.floor(z), 9) - 0.5) * 0.035;   // xô lệch nhẹ từng ô cho mép nước không quá mịn
+    if (uj < 1) return lakeBed(uj);
+    if (u < 1.6) {
+      h += Math.max(0, LAKE.bank - h) * (1 - smooth(1, 1.6, u));                                   // đất thấp hơn bờ thì được nâng lên ngang bờ
+      h = lerp(h, LAKE.bank, (1 - smooth(1, 1.3, u)) * (1 - smooth(LAKE.bank + 3, LAKE.bank + 7, h)));   // dải bờ ~12 m sát mép nước: san thoải ngang mực bờ để bơi lên được; chỗ đất cao hơn hẳn (> bờ+3) vẫn giữ làm bờ dốc/vách
+    }
   }
   return Math.max(0, Math.round(h));
 }
@@ -196,14 +223,15 @@ export const H = (ix: number, iz: number) => (ix < -NG || ix >= NG || iz < -NG |
 /** Sửa độ cao 1 ô (hố nổ lựu đạn). Gọi từ terrain.digCrater — luôn giữ ≥ 0 để ô đất liền không biến thành biển. */
 export const setH = (ix: number, iz: number, h: number) => { if (ix >= -NG && ix < NG && iz >= -NG && iz < NG) HT[(ix + NG) * W2 + iz + NG] = Math.max(0, h); };
 
-/** Ao nước trên cao nguyên (mỗi ao: tâm, bán kính, mực nước). */
-export const PONDS = PADS.map((p, i) => ({ p, i })).filter(({ p }) => p.pond).map(({ p, i }) => ({ x: p.x, z: p.z, r: p.pond!, y: padHeight(i) - 0.8 }));
+/** Hồ nước trên cao nguyên (mỗi hồ: tâm, bán kính bao, mực nước). Hiện chỉ có 1 hồ lớn. */
+export const PONDS = [{ x: LAKE_C[0], z: LAKE_C[1], r: LAKE.r, y: LAKE.y }];
+export const LAKE_BOX = { x0: LAKE_C[0] - LAKE.r - 6, x1: LAKE_C[0] + LAKE.r + 6, z0: LAKE_C[1] - LAKE.r - 6, z1: LAKE_C[1] + LAKE.r + 6 };
 /** Mặt nạ ao/hồ: chỉ số ao ở từng ô lưới (-1 = không phải nước ao) → tra O(1). */
 const PI = new Int8Array(W2 * W2).fill(-1);
 PONDS.forEach((o, k) => {
   for (let ix = Math.floor(o.x - o.r - 3); ix <= Math.ceil(o.x + o.r + 3); ix++) for (let iz = Math.floor(o.z - o.r - 3); iz <= Math.ceil(o.z + o.r + 3); iz++) {
     if (ix < -NG || ix >= NG || iz < -NG || iz >= NG) continue;
-    if (H(ix, iz) < o.y - 0.5 && Math.hypot(ix + 0.5 - o.x, iz + 0.5 - o.z) < o.r + 1.5) PI[(ix + NG) * W2 + iz + NG] = k;
+    if (H(ix, iz) < o.y - 0.5 && Math.hypot(ix + 0.5 - o.x, iz + 0.5 - o.z) < o.r + 1.5 && lakeU(ix + 0.5, iz + 0.5) < 1.1) PI[(ix + NG) * W2 + iz + NG] = k;   // chỉ ô nằm trong đường viền hồ mới là nước
   }
 });
 /** Ao/hồ chứa điểm (x, z), hoặc null. */

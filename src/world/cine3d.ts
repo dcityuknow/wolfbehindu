@@ -10,7 +10,7 @@ import { CINE, VO } from "./cineState";
 import { reserved, WALLS, CANOPIES } from "./map";
 import { groundAt, walkable, H, slopeAt, CAMP_Y, CORE_R } from "./island";
 import { reachable } from "./nav";
-import { cineSfx } from "../audio";
+import { cineSfx, heliSfx } from "../audio";
 import { say, voicePreload, voiceStop } from "../voice";
 import { N, EXT, DEP_ORDER, SHOTS, rollDeploy, shotsEnd, T_DEP, PLANE_YAW, SEAT, planeAt, toWorld, RANK, TJ, DZ, LAND, stateOf, smooth, lerp, storm, DIVE, DEP, ALERT_LEAD, diveReset } from "./cinePath";
 import { CALLSIGNS } from "../story";
@@ -521,7 +521,7 @@ export function cineBegin() {
   env = { hemiI: hemi.intensity, hemiC: hemi.color.getHex(), sunI: sun.intensity, sunC: sun.color.getHex(), fogC: fog.color.getHex(), fogD: fog.density, top: u.top.value.getHex(), mid: u.mid.value.getHex(), hor: u.hor.value.getHex(), bg: (scene.background as THREE.Color).getHex(), torchI: torch.intensity, hg: hemi.groundColor.getHex(), orb: sunOrb.visible, fov: camera.fov, far: camera.far };
   buildLooks(); (sky.material as THREE.ShaderMaterial).uniforms.uEnc.value = 1;   // ánh sáng cảnh phim lấy từ GIỜ THẬT (daycycle.realLook)
   ovFade = document.getElementById("cineFade"); ovFlash = document.getElementById("cineFlash"); ovBlur = document.getElementById("cineBlur"); ovLidT = document.getElementById("cineLidT"); ovLidB = document.getElementById("cineLidB");
-  ovAlt = document.getElementById("cineAlt"); ovAltV = document.getElementById("cineAltV"); ovVig = document.getElementById("cineVig"); ovRays = document.getElementById("cineRays"); fired = new Set(); cineSfx.ambStart(); voicePreload(); ovStatic = document.getElementById("cineStatic"); ovGrade = document.getElementById("cineGrade"); ovDof = document.getElementById("cineDof"); ovFlare = document.getElementById("cineFlare"); ovTag = document.getElementById("cineTag"); tagId = -2;
+  ovAlt = document.getElementById("cineAlt"); ovAltV = document.getElementById("cineAltV"); ovVig = document.getElementById("cineVig"); ovRays = document.getElementById("cineRays"); fired = new Set(); cineSfx.ambStart(); heliSfx.start(); voicePreload(); ovStatic = document.getElementById("cineStatic"); ovGrade = document.getElementById("cineGrade"); ovDof = document.getElementById("cineDof"); ovFlare = document.getElementById("cineFlare"); ovTag = document.getElementById("cineTag"); tagId = -2;
   ovKey = document.getElementById("cineKey"); ovKeyBar = document.getElementById("cineKeyBar"); ovDead = document.getElementById("cineDead"); diveReset(); DIVE.trees = CANOPIES; clearFx();
   S.beat = 0; S.t = 0; S.clock = 0; S.cut = 0; camera.far = 1500; camera.updateProjectionMatrix();
   scene.add(root); CINE.active = true;
@@ -531,7 +531,7 @@ export function cineSeek(t: number) { S.t = Math.max(0, Math.min(t, BEAT_MIN[Mat
 export function cineBeat(b: number) { S.beat = b; S.t = 0; fired = new Set(); voiceStop(); if (b === 1 || b === 2 || b === 3) S.cut = 1; }
 export function cineEnd() {
   if (!CINE.active) return;
-  CINE.active = false; SCREAM = false; cineSfx.screamStop(); scene.remove(root); cineLight.intensity = 0; cineSfx.ambStop(); voiceStop();
+  CINE.active = false; SCREAM = false; cineSfx.screamStop(); scene.remove(root); cineLight.intensity = 0; cineSfx.ambStop(); heliSfx.stop(); voiceStop();
   const u = (sky.material as THREE.ShaderMaterial).uniforms, fog = scene.fog as THREE.FogExp2;
   hemi.intensity = env.hemiI; hemi.color.setHex(env.hemiC); sun.intensity = env.sunI; sun.color.setHex(env.sunC); fog.color.setHex(env.fogC); fog.density = env.fogD;
   u.top.value.setHex(env.top); u.mid.value.setHex(env.mid); u.hor.value.setHex(env.hor); (scene.background as THREE.Color).setHex(env.bg); torch.intensity = env.torchI;
@@ -1086,11 +1086,15 @@ export function cineUpdate(dt: number) {
   if (ovRays) ovRays.style.opacity = String(b === 4 ? 0.55 * smooth(2.6, 4, t) * (1 - smooth(5.4, 8, t)) : 0);
 
   // nền âm thanh: động cơ ù ù (muffled) → gió rít khi ramp mở → bão → ù đặc như chìm dưới nước → rừng tĩnh lặng
-  if (b === 0) cineSfx.ambSet(0.3, 170, 0.1 + 0.06 * wf, 1500);   // động cơ gầm đều + gió rít ngoài vỏ máy bay
-  else if (b === 1) cineSfx.ambSet(0.3, 260, 0.5 * smooth(0.2, 1.6, t), 1800);
-  else if (b === 2) cineSfx.ambSet(0.45, 130, 0.4 + 0.3 * flash, 1400);
+  if (b === 0 || b === 1) cineSfx.ambSet(0, 170, 0, 1500);   // trong khoang + lúc mở cửa: KHÔNG gió/mưa, chỉ có tiếng trực thăng (heliSfx)
+  else if (b === 2) { const rain = smooth(0.5, 3.5, t); cineSfx.ambSet(0.45 * rain, 130, (0.4 + 0.3 * flash) * rain, 1400); }   // nhảy hết rồi mới bắt đầu mưa/gió bão, dâng dần
   else if (b === 3) { const u = t - EXT; if (DIVE.fail) { const sc = DIVE.tc >= 0 ? u - DEP - DIVE.tc : -1; cineSfx.ambSet(sc < 0 ? 0.55 : 0, 130, sc < 0 ? 0.7 : 0, 1500); } else if (u < (DIVE.uo ?? 2.4)) cineSfx.ambSet(0.35, 130, 0.3 + 0.2 * smooth(0, EXT, t), 1500); else cineSfx.ambSet(0.3 * (1 - fade), 110, 0.22 * (1 - fade), 1500); }   // dù mở: gió + sấm rền còn nguyên, tắt dần cùng màn hình tối   // gió rít mạnh dần khi rơi gần đất
   else cineSfx.ambSet(0.04 * smooth(2.5, 4, t), 90, 0.02 * smooth(2.5, 4, t), 3200);
+  // cánh quạt trực thăng "phạch phạch": trong khoang thì bị bóp nghẹt (thình thịch), cửa trượt mở ra thì tạch sắc + to dần, rồi nhỏ dần khi nhảy ra xa
+  if (b === 0) heliSfx.set(0.7, 0);                                                                              // trong khoang: CHỈ nghe trực thăng (bóp nghẹt)
+  else if (b === 1) { const o = smooth(0.2, 1.6, t); heliSfx.set(0.7 + 0.3 * o, o); }                            // mở cửa khoang: trực thăng to + sắc hơn
+  else if (b === 2) { const away = smooth(0, 4.5, t); heliSfx.set(1 - away, 1, away); }                          // nhảy hết: trực thăng xa dần rồi tắt hẳn
+  else heliSfx.set(0, 0);
   const ev = EV[b] ?? []; for (let e = 0; e < ev.length; e++) if (!fired.has(e) && t >= ev[e].t) { fired.add(e); if (t - ev[e].t < 0.7) ev[e].f(); }
   if (b === 3) {   // tiếng vút (chỉ người được quay) + tiếng dù bung (tất cả bot): bắn theo giờ bung của ván này
     const fx = (x: number, f: () => void) => { if (depPrev < x && x <= t && t - x < 0.7) f(); };

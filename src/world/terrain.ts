@@ -3,7 +3,7 @@ import { scene, sky, camera } from "./scene";
 import { DAY } from "./daycycle";
 import { CINE } from "./cineState";
 import { VoxelBatch, Glow, hash, fbm, smooth } from "./voxel";
-import { H, WATER_Y, PADS, PONDS, ISLE, SC, limit, dist6, slopeAt, isPond, groundAt, walkable, setH, diggable, NG, SANCT, SANCT_PAD, PREC, sanctZone, sanctClear } from "./island";
+import { H, WATER_Y, PADS, PONDS, ISLE, SC, limit, dist6, slopeAt, isPond, LAKE_BOX, groundAt, walkable, setH, diggable, NG, SANCT, SANCT_PAD, PREC, sanctZone, sanctClear } from "./island";
 import { WALLS, TRUNKS, CANOPIES } from "./map";
 import { registerTree, treesNear, type TreeBox, type TreeRec } from "./shootable";
 import { mergeAlignedBatches, DIRS, UVS } from "./merge";
@@ -41,6 +41,9 @@ export function kindAt(ix: number, iz: number): Kind {
   const sz = sanctZone(x, z); if (sz) return sz === 2 || sz === 3 ? "paved" : "earth";            // thánh địa: sân lát đá · đất nện · đường mòn
   const s = slopeAt(ix, iz), g = wideSlope(ix, iz, h);
   if (h > snowLine(x, z)) return (s >= 3 || g > 0.75) && hash(ix, iz, 4) < 0.35 ? "stone" : "snow";
+  if (x > LAKE_BOX.x0 && x < LAKE_BOX.x1 && z > LAKE_BOX.z0 && z < LAKE_BOX.z1 && s <= 1) {           // bờ hồ: dải sỏi/cuội rộng ~2 ô sát mép nước
+    for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) if (isPond(x + a, z + b)) return "gravel";
+  }
   if (h <= 1) return "sand";
   if (h <= 2 && limit(x, z) - dist6(x, z) < 9) return "sand";
   const sp = h > 16 ? smooth(0.45, 0.85, g) : smooth(0.8, 1.15, g);                       // sườn càng dốc càng lộ đá (từng mảng, không rải lốm đốm)
@@ -110,10 +113,12 @@ for (let ix = -N + 1; ix < N - 1; ix++) for (let iz = -N + 1; iz < N - 1; iz++) 
   if (H(ix, iz) >= 0 || H(ix, iz) < -2) continue;
   if ((H(ix - 1, iz) >= 0 || H(ix + 1, iz) >= 0 || H(ix, iz - 1) >= 0 || H(ix, iz + 1) >= 0) && hash(ix, iz, 21) < 0.6) FOAM.box(ix + 0.5, WATER_Y + 0.05, iz + 0.5, 1, 0.05, 1, 0xffffff, 0);
 }
-/* ao nước trên cao nguyên */
+/* hồ lớn trên cao nguyên (màu theo độ sâu) */
 for (const o of PONDS) for (let ix = Math.floor(o.x - o.r - 3); ix <= Math.ceil(o.x + o.r + 3); ix++) for (let iz = Math.floor(o.z - o.r - 3); iz <= Math.ceil(o.z + o.r + 3); iz++) {
   if (!isPond(ix + 0.5, iz + 0.5)) continue;
-  const bed = H(ix, iz), hh = o.y - bed; WB.box(ix + 0.5, bed + hh / 2, iz + 0.5, 1, hh, 1, 0x2f86d6, 0);
+  const bed = H(ix, iz), hh = o.y - bed, t = Math.min(1, Math.max(0, (hh - 1.2) / 4.5));   // nông → xanh ngọc nhạt, sâu → xanh thẫm
+  const mix = (a: number, b: number) => Math.round(a + (b - a) * t), col = (mix(0x4f, 0x15) << 16) | (mix(0xc0, 0x57) << 8) | mix(0xc8, 0x92);
+  WB.box(ix + 0.5, bed + hh / 2, iz + 0.5, 1, hh, 1, col, 0);
 }
 
 /* ── Cây ── */
@@ -315,7 +320,7 @@ water.rotation.x = -Math.PI / 2; water.position.y = WATER_Y; water.frustumCulled
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(24000, 24000), new THREE.MeshBasicMaterial({ color: 0x0b3560 }));
 floor.rotation.x = -Math.PI / 2; floor.position.y = -3.02; scene.add(floor);
 const foamMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false });
-const pondMat = new THREE.MeshStandardMaterial({ color: 0x2f86d6, transparent: true, opacity: 0.78, roughness: 0.2, depthWrite: false });
+const pondMat = new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.78, roughness: 0.2, depthWrite: false });
 
 /* Mặt đất (~420 nghìn khối): chỉ dựng các MẶT nhìn thấy (merge.ts) — hình ảnh y hệt, GPU nhẹ hơn ~4–5 lần */
 const tMerged = mergeAlignedBatches(T.batches(), false, true, true);

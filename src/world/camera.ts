@@ -75,22 +75,25 @@ const fpHandsR: THREE.Group[] = [];           // rig bàn tay phải gắn với
     return mesh;
   };
   type FingerRig = { root: THREE.Bone; joints: THREE.Bone[] };
-  const makeHandArm = () => {
-    const arm = new THREE.Group();
-    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.047, 0.055, 0.58, 10, 1), mSleeve);
-    sleeve.rotation.x = Math.PI / 2; sleeve.position.z = 0.30; sleeve.castShadow = true; arm.add(sleeve);
+  /** Bàn tay + cẳng tay. Quy ước: gốc = cổ tay; ống tay kéo về +z (phía vai); ngón chỉ về -z; LÒNG bàn tay quay về -y, MU bàn tay (miếng đệm khớp ngón) ở +y; ngón cái ở -x (tay phải).
+   *  left = bản lật gương (ngón cái ở +x). userData.sleeve = nhóm ống tay (co giãn theo độ dài) · userData.hand = nhóm bàn tay (xoay quanh cổ tay = khớp cổ tay).
+   *  setGrip(curl, thumb, trig): các ngón co VỀ PHÍA LÒNG BÀN TAY (góc âm quanh trục x); trig = mức co của ngón trỏ so với các ngón còn lại (ngón đặt cò co ít hơn). */
+  const makeHandArm = (left = false) => {
+    const arm = new THREE.Group(), sleeveG = new THREE.Group(), hand = new THREE.Group(); arm.add(sleeveG, hand); if (left) hand.scale.x = -1;
+    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.046, 0.58, 10, 1), mSleeve);   // đầu to về phía vai, đầu nhỏ ở cổ tay
+    sleeve.rotation.x = Math.PI / 2; sleeve.position.z = 0.30; sleeve.castShadow = true; sleeveG.add(sleeve);
     const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.049, 0.008, 6, 14), mSeam);
-    cuff.position.z = 0.055; arm.add(cuff);
+    cuff.position.z = 0.055; sleeveG.add(cuff);
     const palm = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), mPalm);
-    palm.scale.set(0.064, 0.031, 0.086); palm.position.set(0, 0, -0.035); palm.castShadow = true; arm.add(palm);
-    // Raised padded knuckle strip and subtle palm reinforcement.
+    palm.scale.set(0.064, 0.031, 0.086); palm.position.set(0, 0, -0.035); palm.castShadow = true; hand.add(palm);
+    // Miếng đệm khớp ngón nổi trên MU bàn tay (+y).
     const pad = new THREE.Mesh(new THREE.BoxGeometry(0.092, 0.012, 0.025), mKnuckle);
-    pad.position.set(0, 0.025, -0.075); pad.castShadow = true; arm.add(pad);
+    pad.position.set(0, 0.025, -0.075); pad.castShadow = true; hand.add(pad);
     const fingers: FingerRig[] = [];
-    const fingerX = [-0.047, -0.016, 0.016, 0.046];
+    const fingerX = [-0.047, -0.016, 0.016, 0.046];       // 0 = ngón trỏ (gần ngón cái) … 3 = ngón út
     const lengths = [[0.052,0.043,0.032],[0.060,0.047,0.034],[0.056,0.044,0.032],[0.046,0.037,0.028]];
     for (let i=0;i<4;i++) {
-      const root = new THREE.Bone(); root.position.set(fingerX[i], 0.002, -0.085); arm.add(root);
+      const root = new THREE.Bone(); root.position.set(fingerX[i], 0.002, -0.085); hand.add(root);
       let parent: THREE.Bone = root; const joints: THREE.Bone[] = [];
       for (let j=0;j<3;j++) {
         const len = lengths[i][j];
@@ -102,36 +105,41 @@ const fpHandsR: THREE.Group[] = [];           // rig bàn tay phải gắn với
       }
       fingers.push({root,joints});
     }
-    const thumbRoot = new THREE.Bone(); thumbRoot.position.set(-0.057, 0.002, -0.025); thumbRoot.rotation.y = -0.48; thumbRoot.rotation.z = -0.52; arm.add(thumbRoot);
+    const thumbRoot = new THREE.Bone(); thumbRoot.position.set(-0.057, 0.002, -0.025); hand.add(thumbRoot);
     const thumbMid = new THREE.Bone(); thumbRoot.add(thumbMid); thumbMid.add(capsuleAlongMinusZ(0.014,0.045,mFinger));
     const thumbTip = new THREE.Bone(); thumbTip.position.z = -0.045; thumbMid.add(thumbTip); thumbTip.add(capsuleAlongMinusZ(0.012,0.034,mFinger));
-    arm.userData.fingerRigs = fingers; arm.userData.thumbBones = [thumbRoot,thumbMid,thumbTip];
-    arm.userData.setGrip = (curl: number, thumb: number) => {
+    arm.userData.fingerRigs = fingers; arm.userData.thumbBones = [thumbRoot,thumbMid,thumbTip]; arm.userData.sleeve = sleeveG; arm.userData.hand = hand;
+    arm.userData.setGrip = (curl: number, thumb: number, trig = 0.55) => {
       fingers.forEach((f: FingerRig, i: number) => {
-        const spread = (i - 1.5) * 0.035;
-        const fingerCurl = i === 1 ? curl * 0.52 : curl * (i === 0 ? 0.92 : 1.0); // ngón trỏ cong ít hơn để đặt lên cò
-        f.root.rotation.set(-0.10, 0, spread);
-        f.joints[0].rotation.x = 0.52 * fingerCurl;
-        f.joints[1].rotation.x = 0.68 * fingerCurl;
-        f.joints[2].rotation.x = 0.42 * fingerCurl;
+        const fc = curl * (i === 0 ? trig : i === 3 ? 1.05 : 1);
+        f.root.rotation.set(-0.06 - 0.10 * fc, 0, (i - 1.5) * 0.035 * (1 - 0.6 * fc));   // nắm lại thì các ngón khép sát nhau
+        f.joints[0].rotation.x = -0.85 * fc; f.joints[1].rotation.x = -1.05 * fc; f.joints[2].rotation.x = -0.70 * fc;   // co về phía lòng bàn tay (-y)
       });
-      thumbRoot.rotation.set(0.15 + 0.42 * thumb, -0.48 + 0.16 * thumb, -0.52 - 0.48 * thumb);
-      thumbMid.rotation.x = 0.55 * thumb; thumbTip.rotation.x = 0.38 * thumb;
+      thumbRoot.rotation.set(-0.05 - 0.30 * thumb, 0.30 - 0.45 * thumb, 0);                                     // duỗi → khép dọc theo bàn tay khi nắm
+      thumbMid.rotation.x = -0.45 * thumb; thumbTip.rotation.x = -0.35 * thumb;
     };
-    (arm.userData.setGrip as (curl:number,thumb:number)=>void)(0.78,0.82);
+    (arm.userData.setGrip as (curl:number,thumb:number,trig?:number)=>void)(0.5,0.4);
     arm.visible = false;
     return arm;
   };
+  /** Đặt hướng ống tay (dir = từ cổ tay về phía vai, trong hệ của nhóm cha) và hướng bàn tay (handQ, cũng trong hệ nhóm cha) → cổ tay tự gập cho khớp. */
+  const aimArm = (arm: THREE.Group, dir: THREE.Vector3, handQ: THREE.Quaternion) => {
+    const qa = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir); arm.quaternion.copy(qa);
+    (arm.userData.hand as THREE.Group).quaternion.copy(qa).invert().multiply(handQ);
+  };
+  // Tay phải cầm báng: ngón chỉ về phía nòng (+z súng) rồi quấn quanh mặt trước báng sang trái · lòng bàn tay quay vào thân súng (+x súng) · mu bàn tay hướng ra ngoài · ngón cái ở trên (+y) dọc hông súng · ống tay chạy về phía sau-xuống-phải tới vai
+  const RH_Q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, -1, 0), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, -1)));
+  const RH_DIR = new THREE.Vector3(-0.3, -0.35, -0.9).normalize();
   for (const def of GUNS) {
     const vg = buildGun(def.id);
-    const right = makeHandArm(); right.position.set(-0.03, -0.07, -0.045); vg.add(right); fpHandsR.push(right);
+    const right = makeHandArm(); right.position.set(-0.055, -0.045, -0.075); aimArm(right, RH_DIR, RH_Q); vg.add(right); fpHandsR.push(right);
     vg.rotation.y = Math.PI; vg.visible = false; camera.add(vg); viewGuns.push(vg);
   }
-  const mkArm = () => { const a = makeHandArm(); a.visible = false; camera.add(a); return a; }; // wrist at origin; sleeve extends toward shoulder (+z)
-  for (let i = 0; i < 2; i++) swimArms.push(mkArm());
-  fpHandL = mkArm();
+  const mkArm = (left = false) => { const a = makeHandArm(left); a.visible = false; camera.add(a); return a; }; // wrist at origin; sleeve extends toward shoulder (+z)
+  swimArms.push(mkArm(false), mkArm(true));   // tay phải · tay trái (lật gương)
+  fpHandL = mkArm(true);
   viewNade = new THREE.Group(); const nm = buildGrenade(); nm.scale.setScalar(1.25); viewNade.add(nm); viewNade.userData.model = nm;
-  fpNadeHand = makeHandArm(); fpNadeHand.position.set(0, -0.02, 0.04); viewNade.add(fpNadeHand);   // tay phải cầm lựu đạn
+  fpNadeHand = makeHandArm(); fpNadeHand.position.set(0, 0.15, 0.07); aimArm(fpNadeHand, new THREE.Vector3(0.25, -0.45, 0.85).normalize(), new THREE.Quaternion()); viewNade.add(fpNadeHand);   // bàn tay úp lên quả lựu đạn (lòng bàn tay giữ cần gạt), các ngón ôm xuống phía trước   // tay phải cầm lựu đạn
   viewNade.visible = false; camera.add(viewNade);
   for (const o of [...viewGuns, viewNade, fpHandL, fpNadeHand, ...swimArms, ...fpHandsR]) o.traverse((c: THREE.Object3D) => c.layers.set(1));   // viewmodel ở layer 1: camera chính thấy, camera kính ngắm (layer 0) không thấy
   scene.add(camera);
@@ -157,18 +165,22 @@ export function nadeWorld(out: THREE.Vector3, pin = false) {
 }
 const lerpN = (a: number, b: number, t: number) => a + (b - a) * t;
 const ZAX = new THREE.Vector3(0, 0, 1), _h = new THREE.Vector3(), _s = new THREE.Vector3(), _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
-/** Đặt bàn tay ở (x,y,z) (toạ độ camera); ống tay xoay + kéo dài về phía vai cho khớp. */
-function placeArm(a: THREE.Group, x: number, y: number, z: number, sx: number, roll: number) {
+/** Đặt bàn tay ở (x,y,z) (toạ độ camera); ống tay xoay + kéo dài về phía vai. handQ (tuỳ chọn) = hướng mong muốn của BÀN TAY trong toạ độ camera → cổ tay gập cho khớp (hk = mức pha trộn 0..1). */
+function placeArm(a: THREE.Group, x: number, y: number, z: number, sx: number, roll: number, handQ?: THREE.Quaternion, hk = 1) {
   _h.set(x, y, z); _s.set(sx * 0.3, -0.5, 0.35).sub(_h); const d = _s.length() || 1e-3; _s.divideScalar(d);
   _q1.setFromUnitVectors(ZAX, _s); _q2.setFromAxisAngle(ZAX, roll); a.quaternion.copy(_q1).multiply(_q2);
-  a.position.copy(_h); a.scale.set(1, 1, Math.max(0.85, Math.min(1.4, d / 0.62))); a.visible = true;
+  a.position.copy(_h); a.scale.set(1, 1, 1); (a.userData.sleeve as THREE.Group).scale.z = Math.max(0.85, Math.min(1.4, d / 0.62)); a.visible = true;   // chỉ co giãn ống tay, không kéo méo bàn tay
+  const h = a.userData.hand as THREE.Group;
+  if (handQ) { _q2.copy(a.quaternion).invert().multiply(handQ); h.quaternion.identity().slerp(_q2, hk); } else h.quaternion.identity();
 }
 /** Bơi sải ở góc thứ nhất: súng hạ khuất xuống dưới, hai tay quạt luân phiên: vươn ra trước → kéo xuống nước → nhấc lên vòng về trước. */
 function updateSwimArms() {
   const w = MV.swimK;
   if (w < 0.02) { swimArms.forEach((a) => (a.visible = false)); return; }
   const low = -0.8 * (1 - w);
-  [[1, 0], [-1, Math.PI]].forEach(([sx, o], i) => { const f = MV.stk + o, sn = Math.sin(f); placeArm(swimArms[i], sx * (0.2 + 0.12 * sn), -0.3 - 0.2 * sn + low, -0.58 - 0.2 * Math.cos(f), sx, sx * 0.4 * sn); });
+  [[1, 0], [-1, Math.PI]].forEach(([sx, o], i) => { const f = MV.stk + o, sn = Math.sin(f); const cs = Math.cos(f), a = swimArms[i]; placeArm(a, sx * (0.2 + 0.12 * sn), -0.3 - 0.2 * sn + low, -0.58 - 0.2 * cs, sx, sx * 0.4 * sn);
+    (a.userData.hand as THREE.Group).rotation.set(0.05 - 0.35 * (0.5 - 0.5 * cs), 0, -sx * 0.08);                      // cổ tay: duỗi khi vươn, gập xuống khi kéo nước
+    (a.userData.setGrip as (c: number, t: number, g?: number) => void)(0.14 + 0.18 * (0.5 - 0.5 * cs), 0.2, 1); })   // bàn tay khép hờ, khum lại khi kéo;
 }
 
 const ray = new THREE.Raycaster(), V = new THREE.Vector3(), tgt = new THREE.Vector3(), CL = new THREE.Vector3(), CB = new THREE.Vector3();
@@ -180,6 +192,11 @@ const setDisp = (el: HTMLElement, on: boolean) => { const v = on ? "block" : "no
 /* ───── Súng / tay ở góc nhìn thứ nhất: rút súng, bắn, nạp đạn (tay trái nắm băng → vứt → túi → nhét → kéo khóa nòng), giật chốt + ném lựu đạn ───── */
 const _L = new THREE.Vector3(), _po = new THREE.Vector3(), _ro = newRelOut(), _pn = new THREE.Vector3();
 const FP_NADE = new THREE.Vector3(0.2, -0.22, -0.5), FP_LREST = new THREE.Vector3(-0.3, -0.5, -0.35);
+/** Tay trái đỡ ốp lót kiểu C-grip (toạ độ súng; nòng +z, trái người bắn = +x): bàn tay nằm dưới-bên trái ốp lót, ngón chỉ NGANG sang phải (-x) rồi quấn lên bên phải ốp lót,
+ *  lòng bàn tay hướng lên (+y), ngón cái chỉ về phía nòng dọc bên trái. LH_OFF = 0: tay đặt đúng điểm `fore` như góc thứ ba. */
+const Q_LEFT = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, -1, 0), new THREE.Vector3(1, 0, 0))), _qh = new THREE.Quaternion();
+const LH_OFF = new THREE.Vector3(0, 0, 0);   // KHÔNG dời tay khỏi điểm `fore`: góc thứ nhất và thứ ba nắm đúng cùng một chỗ (fore = điểm lòng bàn tay chạm ốp lót, xem gunsmooth.ts)
+let lhk = 0;                                                                         // mức tay trái bám hướng súng (0 khi đang nạp đạn / nhét băng)
 function fpWeapons(moving: boolean, rollK: number) {
   const hide = MV.swimK >= 0.9 || rollK >= 0.9;   // bơi / lăn: hai tay bận, súng khuất xuống dưới
   if (W.nade) { fpNade(hide, moving); return; }
@@ -197,13 +214,15 @@ function fpWeapons(moving: boolean, rollK: number) {
     reloadPose(vg, id, rel, _po.copy(home).add(FP_POUCH), _ro); mg.position.copy(_ro.mp); magOn = _ro.magOn; rack = _ro.rack; _L.copy(_ro.hv);
   } else { mg.position.copy(home); _L.copy(fore); }
   mg.visible = magOn; setSlide(vg, slideK(id, rack));
-  _L.applyMatrix4(vg.matrix);
+  lhk += ((rel >= 0 ? 0 : 1) - lhk) * 0.2;
+  _L.addScaledVector(LH_OFF, lhk).applyMatrix4(vg.matrix);   // lhk giảm dần khi nạp đạn → tay trượt mượt từ ốp lót về băng đạn
   vg.visible = !hide;
   const rightHand = fpHandsR[W.cur];
   rightHand.visible = vg.visible;
-  (rightHand.userData.setGrip as (curl:number,thumb:number)=>void)(0.76 + ads * 0.08, 0.82);
-  if (vg.visible) placeArm(fpHandL, _L.x + PV.hx, _L.y + PV.hy, _L.z, -1, -0.25);
-  (fpHandL.userData.setGrip as (curl:number,thumb:number)=>void)(rel >= 0 ? 0.58 : 0.84, 0.82);
+  const br = Math.sin(performance.now() * 0.0017) * 0.03, sq = Math.min(1, W.kick * 1.5);   // br: nhịp thở làm các ngón khẽ siết / nới · sq: giật khi bắn
+  (rightHand.userData.setGrip as (curl:number,thumb:number,trig?:number)=>void)(0.82 + ads * 0.05 + br + W.kick * 0.06, 0.8, 0.42 + sq * 0.5);   // ngón trỏ đặt cò, bóp lại khi bắn
+  if (vg.visible) placeArm(fpHandL, _L.x + PV.hx, _L.y + PV.hy, _L.z, -1, -0.25, _qh.copy(vg.quaternion).multiply(Q_LEFT), lhk);
+  (fpHandL.userData.setGrip as (curl:number,thumb:number,trig?:number)=>void)(rel >= 0 ? 0.55 : 0.80 - br, 0.8, 0.95);
 }
 function fpNade(hide: boolean, moving: boolean) {
   const g = viewNade, D = GRENADE.draw, PT = GRENADE.pin, TH = GRENADE.throwT, throwing = W.gThrowT > 0, hold = W.gHold || W.gAuto;
@@ -221,7 +240,7 @@ function fpNade(hide: boolean, moving: boolean) {
   ((g.userData.model as THREE.Object3D).userData.pin as THREE.Object3D).visible = !W.gPin;
   g.visible = !hide && W.gDrawT > -0.05;
   fpNadeHand.visible = g.visible;
-  (fpNadeHand.userData.setGrip as (curl:number,thumb:number)=>void)(0.78, 0.86);
+  (fpNadeHand.userData.setGrip as (curl:number,thumb:number,trig?:number)=>void)(0.8, 0.86, 0.95);
   if (!g.visible) return;
   if (left) {                // tay trái với tới chốt → giật ra → dang ra giữ thăng bằng
     const u = Math.min(1, W.gHoldT / PT);
@@ -230,7 +249,7 @@ function fpNade(hide: boolean, moving: boolean) {
     else if (u < 0.7) _L.lerpVectors(_pn, _po.copy(_pn).add(_ro.hv.set(-0.16, 0, 0)), e3(cl(u, 0.45, 0.7)));
     else _L.lerpVectors(_po.copy(_pn).add(_ro.hv.set(-0.16, 0, 0)), _ro.mp.set(-0.35, -0.35, -0.45), e3(cl(u, 0.7, 1)));
     placeArm(fpHandL, _L.x, _L.y, _L.z, -1, 0);
-    (fpHandL.userData.setGrip as (curl:number,thumb:number)=>void)(0.72, 0.9);
+    (fpHandL.userData.setGrip as (curl:number,thumb:number,trig?:number)=>void)(0.72, 0.9, 0.9);
   }
 }
 /** overview = họp/eject (camera cố định nhìn bàn), menu = quay quanh trạm làm nền cho màn giới thiệu. */

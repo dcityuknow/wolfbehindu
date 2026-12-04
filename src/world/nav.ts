@@ -184,7 +184,7 @@ export function waypoints() {
   for (const [x, z] of VENT_XZ) raw.push(near(x, z, 2.4));
   for (const [x, z] of HUT_XZ) raw.push([x + 3.4, z + 1]);
   raw.push(near(...HAMMOCK_XZ, 3), near(...RUINS_XZ, 4), near(...WRECK_XZ, 5), near(...VOLCANO_XZ, 5), [BEACH_XZ[0], BEACH_XZ[1] - 3], [DOCK.x, DOCK.z0 + 5], [DOCK.x, DOCK.z1 - 3]);
-  for (const o of PONDS) raw.push([o.x + o.r + 2.2, o.z]);
+  for (const o of PONDS) raw.push([o.x + o.r + 2.2, o.z]);   // (hồ lớn nằm ngoài khu chơi chính → bị lọc bỏ ở dưới)
   for (const p of PADS) if (!p.pond && Math.hypot(p.x, p.z) < 14) raw.push([p.x + p.r, p.z]);
   for (let i = 0; i < 40; i++) { const x = (hash(i, 31) - 0.5) * 2 * CORE_R, z = (hash(i, 37) - 0.5) * 2 * CORE_R, ix = Math.floor(x), iz = Math.floor(z); if (H(ix, iz) >= 3 && slopeAt(ix, iz) <= 1) raw.push([x, z]); }
   WP = raw.filter(([x, z]) => Math.hypot(x, z) <= CORE_R + 6 && reachable(x, z) && open(Math.floor(x), Math.floor(z)));

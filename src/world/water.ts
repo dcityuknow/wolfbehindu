@@ -119,7 +119,7 @@ export function updateWater(dt: number, t: number) {
   else if (fogOn) { F.color.copy(FOG0); fogOn = false; }
   ceil.visible = camUnder;
   if (camUnder) {
-    const s = pond ? 44 : 260; ceil.scale.set(s, s, 1); ceil.position.set(camera.position.x, surf, camera.position.z);
+    const s = pond ? 70 : 260; ceil.scale.set(s, s, 1); ceil.position.set(camera.position.x, surf, camera.position.z);
     (ceil.material as THREE.MeshBasicMaterial).opacity = 0.42 + 0.1 * Math.sin(t * 1.7);
   }
 
