@@ -24,7 +24,11 @@ const OPTIONAL = [
   ["contracts/modules/BountyBoard.sol", "BountyBoard", "bounty"],
   ["contracts/modules/BribeEscrow.sol", "BribeEscrow", "bribe"],
   ["contracts/modules/RoomChat.sol", "RoomChat", "chat"],
+  // Chợ đấu giá kín: vật phẩm ERC-1155 + đấu giá bằng cUSDT (chỉ deploy khi có cUSDT)
+  ["contracts/market/GameItems.sol", "GameItems", "items"],
+  ["contracts/market/ItemAuction.sol", "ItemAuction", "market"],
 ];
+const NEEDS_TOKEN = new Set(["bounty", "bribe", "market"]);
 
 const findImport = (p) => {
   for (const f of [p, path.join("node_modules", p)]) { try { return { contents: fs.readFileSync(f, "utf8") }; } catch { /* next */ } }
@@ -79,7 +83,7 @@ if (!ethers.isAddress(token)) { console.error("STAKE_TOKEN is not a valid addres
 const staking = token.toLowerCase() !== ethers.ZeroAddress;
 console.log("Stake token (cUSDT):", staking ? token : "none (staking disabled)");
 
-const deployable = Object.keys(mods).filter((k) => staking || (k !== "bounty" && k !== "bribe")).length;
+const deployable = Object.keys(mods).filter((k) => staking || !NEEDS_TOKEN.has(k)).length;
 const STEPS = 2 + (staking ? 1 : 0) + deployable + 2 + (staking ? 1 : 0);
 let step = 0;
 const bar = (label) => { step++; const w = 24, f = Math.round((step / STEPS) * w); console.log(`[${"█".repeat(f)}${"░".repeat(w - f)}] ${String(Math.round((step / STEPS) * 100)).padStart(3)}%  ${label}`); };
@@ -101,6 +105,9 @@ const dep = async (key, ...args) => { if (!mods[key]) return; const r = await de
 await dep("will", game.a);
 await dep("chat", game.a);
 if (staking) { await dep("bounty", game.a, vault.a); await dep("bribe", game.a, token); }
+// Chợ: ITEMS_FAUCET=0 tắt vòi nhận thử vật phẩm (mặc định BẬT vì đang chạy testnet); ITEMS_URI = metadata ERC-1155 (có {id})
+await dep("items", process.env.ITEMS_URI || "", process.env.ITEMS_FAUCET !== "0");
+if (staking && addr.items) await dep("market", addr.items, token);
 
 // ── wiring (each contract only accepts one wiring call, from this deployer) ──
 const hookModules = ["bounty", "bribe"].map((k) => addr[k]).filter(Boolean);       // may call the game's FHE hooks
