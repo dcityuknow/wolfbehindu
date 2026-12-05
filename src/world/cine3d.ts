@@ -699,7 +699,7 @@ const look = (p: THREE.Vector3, t: THREE.Vector3, shake = 0) => {
 const setFov = (f: number) => { if (Math.abs(camera.fov - f) > 0.05) { camera.fov = f; camera.updateProjectionMatrix(); } };
 const Wv = (ct: number, lx: number, ly: number, lz: number, v: THREE.Vector3) => { const w = toWorld(ct, lx, ly, lz); return v.set(w.x, w.y, w.z); };
 /** Chớp sét theo từng phân cảnh (giây trong phân cảnh). */
-const flashAt: Record<number, number[]> = { 1: [2.2, 4.9, 8.4, 10.6], 2: [0.8, 1.05, 3.7, 5.0, 8.2, 8.5, 11.9, 12.1, 14.6], 3: [0.3, 2.6, 4.9, 7.4, 9.9, 12.4, EXT + 0.3] };
+const flashAt: Record<number, number[]> = { 1: [2.2, 4.9, 8.4, 10.6], 2: [0.8, 1.05, 3.7, 5.0, 8.2, 8.5, 11.9, 12.1, 14.6], 3: [0.3, 2.6, 4.9, 7.4, 9.9, 12.4, EXT + 0.3, EXT + 1.7, EXT + 3.6, EXT + 5.5] };
 /* ───────────── Tia sét NHÌN THẤY được (phân cảnh 3 rơi vào tâm bão + đoạn rơi tự do của phân cảnh 4) ─────────────
  * Trước đây mỗi lần chớp chỉ có tiếng sấm + loé trắng cả màn hình, không thấy tia sét. Giờ mỗi lần chớp (flashAt) còn có một TIA SÉT thật:
  * đường zigzag từ tầng mây xuống, có nhánh, 3 lớp cộng sáng (lõi trắng · quầng xanh), đánh 2 nhịp (đánh – tắt – đánh lại) và mây / bầu trời / sương sáng bừng theo.
@@ -735,7 +735,7 @@ function updateBolt(b: number, t: number): number {
   boltGroup.visible = false;
   if (b !== 2 && b !== 3) return 0;
   const fl = flashAt[b] ?? []; let k = -1;
-  for (let i = 0; i < fl.length; i++) if (t >= fl[i] && (b !== 3 || fl[i] < EXT)) k = i;   // phân cảnh 4: chỉ các cú chớp trước lúc dù bung
+  for (let i = 0; i < fl.length; i++) if (t >= fl[i] && (b !== 3 || fl[i] < EXT || CINE.hero)) k = i;   // phân cảnh 4: chỉ các cú chớp trước lúc dù bung
   if (k < 0) return 0;
   const age = t - fl[k], I = Math.max(Math.exp(-age * 9), age > 0.11 ? 0.85 * Math.exp(-(age - 0.11) * 13) : 0);   // đánh · tắt · đánh lại
   if (I < 0.03) return I;
@@ -881,11 +881,11 @@ function heroCam(t: number, ct: number, w: { x: number; y: number; z: number }) 
   const u = t - EXT, ou = u - (DIVE.uo ?? DEP), hh = Math.max(0, heroH(u)), pk = ou > 0 ? Math.exp(-ou * 4) : 0, clk = S.clock;
   const lag = ((lagAvg(ct) - w.y) - HERO.lag0) * (ou > 0 ? Math.exp(-1.3 * ou) : 1);   // < 0 sau khi dù bung: máy tụt xuống so với người → người "bật" lên trong khung rồi lắng lại
   const orb = smooth(0.8, 5.6, hh), pull = smooth(3.6, 8.1, hh), rv = smooth(0.1, 2.4, hh), sT = smooth(0, 1.6, hh), hand = smooth(0, 0.8, hh);
-  const az = HERO.az0 + 3.1 * orb;
-  const el = lerp(lerp(HERO.el0, -0.04, smooth(0, 2.0, hh)), 0.3, smooth(1.0, 5.6, hh)) + 0.14 * pull;
-  const dist = lerp(HERO.d0, 25.5, rv) + 10 * pull;   // lùi ra để cả người lẫn tán dù (rộng ~11m, cao ~6m trên đầu) lọt trọn khung
-  const fov = lerp(HERO.fov0, 34, rv) + 6 * pk;   // + nhấp fov lúc dù bung (punch-in/out)
-  T0.set(w.x + lerp(HERO.ox, 0, sT), w.y + lerp(HERO.oy, 4.0, sT) + lag, w.z + lerp(HERO.oz, 0, sT));   // điểm ngắm: từ đúng chỗ cũ → tâm cụm người + dù
+  const az = HERO.az0 + 2.5 * orb;   // orbit ~143° (chậm, mượt hơn trước ~178°)
+  const el = lerp(lerp(HERO.el0, -0.2, smooth(0, 1.8, hh)), 0.26, smooth(1.6, 6.0, hh)) + 0.12 * pull;   // hạ thấp, ngước nhìn tán dù đè lên nền mây bão (góc anh hùng) rồi cẩu dần lên cao
+  const dist = lerp(HERO.d0, 20, rv) - 3 * smooth(1.8, 4.6, hh) + 13 * pull;   // gần hơn để người + dù đầy khung, đẩy vào nhẹ giữa cú máy rồi kéo xa toàn cảnh cuối   // lùi ra để cả người lẫn tán dù (rộng ~11m, cao ~6m trên đầu) lọt trọn khung
+  const fov = lerp(HERO.fov0, 40, rv) + 6 * pk;   // + nhấp fov lúc dù bung (punch-in/out)
+  T0.set(w.x + lerp(HERO.ox, 0, sT), w.y + lerp(HERO.oy, 3.4, sT) + lag, w.z + lerp(HERO.oz, 0, sT));   // điểm ngắm: từ đúng chỗ cũ → tâm cụm người + dù
   const ce = Math.cos(el) * dist;
   P0.set(T0.x + Math.cos(az) * ce, T0.y + Math.sin(el) * dist, T0.z + Math.sin(az) * ce);
   P0.x += hand * (0.07 * Math.sin(clk * 1.9) + 0.04 * Math.sin(clk * 3.7 + 1)); P0.y += hand * (0.06 * Math.sin(clk * 1.3 + 2) + 0.03 * Math.sin(clk * 4.1)); P0.z += hand * (0.07 * Math.sin(clk * 1.6 + 4));   // rung tay nhẹ (handheld)
@@ -904,7 +904,7 @@ function heroCam(t: number, ct: number, w: { x: number; y: number; z: number }) 
   const fw = camera.getWorldDirection(T1), dp = fw.dot(SUNDIR);
   const sp = V.copy(camera.position).addScaledVector(SUNDIR, 300).project(camera), W = innerWidth, H = innerHeight;
   H_FLARE.x = (sp.x * 0.5 + 0.5) * W; H_FLARE.y = (-sp.y * 0.5 + 0.5) * H; H_FLARE.d = Math.hypot(sp.x, sp.y);
-  H_FLARE.k = (0.25 + 0.75 * LOOK_DAY) * smooth(0.05, 0.55, dp) * smooth(0, 1.6, hh) * (1 - smooth(3.4, 5.2, hh)) * (1 - 0.35 * smooth(0.6, 1.6, H_FLARE.d));
+  H_FLARE.k = 0.1 * smooth(0.05, 0.55, dp) * smooth(0, 1.6, hh) * (1 - smooth(3.4, 5.2, hh)) * (1 - 0.35 * smooth(0.6, 1.6, H_FLARE.d));
 }
 
 /** Cảnh chờ bấm E: máy đứng NGOÀI, ba góc cắt gắt theo nhịp hoảng loạn — (A) từ dưới-trước nhìn lên khuôn mặt hoảng hốt · (B) từ trên-sau thấy ba lô + tay đang với ra sau · (C) áp sát tay mò dây giật, rung mạnh dần. */
@@ -1001,7 +1001,12 @@ export function cineUpdate(dt: number) {
   if (b === 0) { L = INTERIOR; lid = 0.085 * smooth(0, 0.8, t); vig = shotAt(t) ? 0.5 : 0.28; }   // khoang: tối, dải đen điện ảnh, viền tối góc hình
   else if (b === 1) L = mixLook(INTERIOR, NIGHT, smooth(2.0, 3.0, t));   // 0–2.4s còn trong khoang, từ 2.4s máy quay ra ngoài quay toàn cảnh trực thăng
   else if (b === 2) { L = mixLook(NIGHT, STORM, smooth(0, 3, t)); rainK = smooth(1, 4, t); }
-  else if (hero) { L = mixLook(STORM, BREAK, smooth(0, 2.2, hh)); rainK = 1 - smooth(0, 2.6, hh);   /* v28: dù bung VẪN trong bão (trước đây mưa tắt + trời vàng ngay khi dù mở) → mưa/ánh bão giữ tới lúc tối dần */ lid = 0.115 * smooth(0, 0.7, S.clock - DIVE.press); blur = 12 * smooth(4.2, 7.0, hh); vig = Math.max(0.3 * smooth(0, 0.7, S.clock - DIVE.press), smooth(3.2, 6.2, hh)); fade = smooth(6.2, 7.5, hh); }   // golden hour xé bão · letterbox 2.3:1 · ngất dần ở cuối
+  else if (hero) {
+    // v31: dù bung VẪN giữa bão — mưa xiên giữ nguyên tới lúc tối dần, KHÔNG chuyển hoàng hôn, KHÔNG dải đen (letterbox) làm bóp khung hình.
+    // Ánh sáng "bão điện ảnh": trời giữ nguyên xám thép, thêm một nguồn sáng viền (rim) lạnh bạc từ sau lưng chủ thể để tán dù + giọt mưa ánh lên giữa nền tối.
+    const rim = smooth(0, 1.2, hh);
+    L = { ...STORM, sun: STORM.sun + 1.5 * rim, sunC: mixHex(STORM.sunC, 0xcfe0ff, rim), hemi: STORM.hemi * (1 + 0.25 * rim), hemiC: mixHex(STORM.hemiC, 0xb4c8f0, 0.5 * rim) };
+    rainK = 1; lid = 0; blur = 12 * smooth(4.2, 7.0, hh); vig = Math.max(0.3 * smooth(0, 0.7, S.clock - DIVE.press), smooth(3.2, 6.2, hh)); fade = smooth(6.2, 7.5, hh); }   // bão giữ nguyên · khung hình đầy đủ · ngất dần ở cuối
   else if (b === 3) { const u = t - EXT, ue = DIVE.fail ? Math.min(u, DEP - 0.01) : u; L = mixLook(STORM, GREY, smooth(5.5, 8.5, ue)); rainK = 1 - smooth(6.6, 8.5, ue);   // bão giữ suốt lúc dù mở, chỉ dịu ở cuối blur = 14 * smooth(3.0, 7.0, ue); vig = smooth(3.4, 7.2, ue); fade = smooth(7.3, 8.5, ue);
     if (DIVE.fail && DIVE.tc >= 0) { const sc = u - DEP - DIVE.tc, sr = u - DEP - DIVE.tr; rainK = 1; blur = 5 * smooth(0, 0.6, sc); vig = 0.35 + 0.4 * smooth(0, 1.2, sc); fade = smooth(0.4, 1.6, sr); } }
   else { L = mixLook(FOREST_LOW, FOREST_HIGH, smooth(5, 11.3, t)); fade = Math.max(1 - smooth(1.9, 2.4, t), smooth(11.3, 12, t)); }
@@ -1088,7 +1093,7 @@ export function cineUpdate(dt: number) {
   // nền âm thanh: động cơ ù ù (muffled) → gió rít khi ramp mở → bão → ù đặc như chìm dưới nước → rừng tĩnh lặng
   if (b === 0 || b === 1) cineSfx.ambSet(0, 170, 0, 1500);   // trong khoang + lúc mở cửa: KHÔNG gió/mưa, chỉ có tiếng trực thăng (heliSfx)
   else if (b === 2) { const rain = smooth(0.5, 3.5, t); cineSfx.ambSet(0.45 * rain, 130, (0.4 + 0.3 * flash) * rain, 1400); }   // nhảy hết rồi mới bắt đầu mưa/gió bão, dâng dần
-  else if (b === 3) { const u = t - EXT; if (DIVE.fail) { const sc = DIVE.tc >= 0 ? u - DEP - DIVE.tc : -1; cineSfx.ambSet(sc < 0 ? 0.55 : 0, 130, sc < 0 ? 0.7 : 0, 1500); } else if (u < (DIVE.uo ?? 2.4)) cineSfx.ambSet(0.35, 130, 0.3 + 0.2 * smooth(0, EXT, t), 1500); else cineSfx.ambSet(0.3 * (1 - fade), 110, 0.22 * (1 - fade), 1500); }   // dù mở: gió + sấm rền còn nguyên, tắt dần cùng màn hình tối   // gió rít mạnh dần khi rơi gần đất
+  else if (b === 3) { const u = t - EXT; if (DIVE.fail) { const sc = DIVE.tc >= 0 ? u - DEP - DIVE.tc : -1; cineSfx.ambSet(sc < 0 ? 0.55 : 0, 130, sc < 0 ? 0.7 : 0, 1500); } else if (u < (DIVE.uo ?? 2.4)) cineSfx.ambSet(0.35, 130, 0.3 + 0.2 * smooth(0, EXT, t), 1500); else cineSfx.ambSet(0.35 * (1 - fade), 110, 0.5 * (1 - fade), 1500); }   // dù mở: gió + sấm rền còn nguyên, tắt dần cùng màn hình tối   // gió rít mạnh dần khi rơi gần đất
   else cineSfx.ambSet(0.04 * smooth(2.5, 4, t), 90, 0.02 * smooth(2.5, 4, t), 3200);
   // cánh quạt trực thăng "phạch phạch": trong khoang thì bị bóp nghẹt (thình thịch), cửa trượt mở ra thì tạch sắc + to dần, rồi nhỏ dần khi nhảy ra xa
   if (b === 0) heliSfx.set(0.7, 0);                                                                              // trong khoang: CHỈ nghe trực thăng (bóp nghẹt)

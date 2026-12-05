@@ -32,7 +32,25 @@ export const CH: any[] = [
   { k: "ua", head: "roblox", skin: 0xf1cfb4, hair: 0x6a4a2a, uni: { pal: [0x3d3a22, 0x6b6c3c, 0xa28f5c, 0x4a3a28], kind: "pix", seed: 101 }, hat: { kind: "helmet", c: "uni", badge: "ua" }, vest: 0x6a5a3c, pouch: 0x54482e, pack: 0x5a5030, glove: 0x2a2a2a, boots: 0x6b5a3c, belt: 0x4a3f2a, knee: true },
   { k: "kr", head: "roblox", skin: 0xf0d0b4, hair: 0x0d0c0b, uni: { pal: [0x2a3326, 0x47573a, 0x7a7650, 0x1f1f1a], kind: "pix", seed: 111 }, hat: { kind: "cap", c: "uni", visor: 0x1f1f1a, badge: 0xd9b13b }, boots: 0x1a1a1a, belt: 0x1f1f1a, glove: null, vest: null, pack: null },
 ];
-export const defOf = (k: string) => CH.find((c) => c.k === k) ?? CH[0];
+const baseDef = (k: string) => CH.find((c) => c.k === k) ?? CH[0];
+/** Khoá cho phép ghi đè từ vật phẩm ngoại hình (khớp DEF_KEYS trong profile/catalog.ts). Khoá khác bị bỏ qua → vật phẩm không đổi được kích thước / hitbox. */
+const OV_KEYS = ["uni", "vest", "pouch", "tabs", "boots", "belt", "knee", "hat", "gloveColor", "pack", "face"];
+const NATION_KEYS = ["uni", "vest", "pouch", "tabs", "boots", "belt", "knee"];
+/** Gộp định nghĩa gốc của 1 quốc gia với phần ghi đè từ hồ sơ: outfitNation (mượn nguyên bộ quân phục nước khác) rồi từng khoá riêng lẻ. */
+export function mergeDef(base: any, ov: { def?: Record<string, unknown>; outfitNation?: string } | null | undefined) {
+  if (!ov) return base;
+  const d: any = { ...base };
+  if (ov.outfitNation) { const n = baseDef(ov.outfitNation); for (const k of NATION_KEYS) d[k] = n[k]; }
+  if (ov.def) for (const k of OV_KEYS) if (k in ov.def) d[k] = (ov.def as any)[k];
+  return d;
+}
+/** Ngoại hình đang áp dụng theo MÃ QUỐC GIA (mỗi ván mỗi nước đúng 1 người — SQUAD là hoán vị của 11 nước), nên mọi cảnh (cutscene, họp, phiên tòa, tay góc thứ nhất) tự dùng đúng bộ đồ. */
+export const LOOK: Record<string, { def?: Record<string, unknown>; outfitNation?: string }> = {};
+const defCache = new Map<string, any>();
+export function setLook(k: string, ov: { def?: Record<string, unknown>; outfitNation?: string } | null) { if (ov && (ov.outfitNation || Object.keys(ov.def ?? {}).length)) LOOK[k] = ov; else delete LOOK[k]; defCache.clear(); }
+export function clearLooks() { for (const k of Object.keys(LOOK)) delete LOOK[k]; defCache.clear(); }
+export const defOf = (k: string) => { const ov = LOOK[k]; if (!ov) return baseDef(k); let d = defCache.get(k); if (!d) { d = mergeDef(baseDef(k), ov); defCache.set(k, d); } return d; };
+export const nativeDef = baseDef;
 
 /* ───── "Hộp voxel": mỗi voxel 1 màu, chỉ sinh mặt ngoài, gộp thành 1 geometry (vertex color) ───── */
 export class VB {
@@ -178,10 +196,11 @@ export function buildSoldier(def: any, mat: THREE.Material, band: number) {
     // BÀN TAY GĂNG RIG XƯƠNG: lòng bàn tay bo mềm + 3 đốt riêng cho từng ngón.
     // Dùng THREE.Bone để các đốt ngón chuyển động độc lập; giữ API cũ cho gunpose.ts.
     const fingers: THREE.Object3D[] = [], inw = -sx;
-    const gloveMat = new THREE.MeshStandardMaterial({ color: 0x343d2d, roughness: 0.9, metalness: 0.01 });
-    const gloveDark = new THREE.MeshStandardMaterial({ color: 0x1b211a, roughness: 0.92 });
-    const glovePad = new THREE.MeshStandardMaterial({ color: 0x4a5542, roughness: 0.86 });
-    const gloveSeam = new THREE.MeshStandardMaterial({ color: 0x707b62, roughness: 0.9 });
+    const gc: number | undefined = def.gloveColor;   // chỉ có khi người chơi đã trang bị găng (profile/catalog.ts) — mặc định giữ nguyên màu cũ
+    const gloveMat = new THREE.MeshStandardMaterial({ color: gc ?? 0x343d2d, roughness: 0.9, metalness: 0.01 });
+    const gloveDark = new THREE.MeshStandardMaterial({ color: gc !== undefined ? shade(gc, 0.55) : 0x1b211a, roughness: 0.92 });
+    const glovePad = new THREE.MeshStandardMaterial({ color: gc !== undefined ? shade(gc, 1.25) : 0x4a5542, roughness: 0.86 });
+    const gloveSeam = new THREE.MeshStandardMaterial({ color: gc !== undefined ? shade(gc, 1.6) : 0x707b62, roughness: 0.9 });
     const spherePart = (parent: THREE.Object3D, x: number, y: number, z: number, sx: number, sy: number, sz: number, material: THREE.Material) => {
       const m = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), material);
       m.position.set(x * PX, y * PX, z * PX); m.scale.set(sx * PX, sy * PX, sz * PX);

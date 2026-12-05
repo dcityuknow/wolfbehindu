@@ -14,6 +14,7 @@ import { COLORS, NAMES, SQUAD, PLAYERS, GUNS, COMBAT, type GunId } from "../conf
 import { W, MV, ROLL_T } from "../weaponState";
 import { G } from "../state";
 import type { Entity, Body } from "../types";
+import { applyLooks, skinsFor } from "../profile/apply";
 
 /** Người lính voxel (soldier.ts): quân phục rằn ri riêng cho từng người, băng tay màu nhận diện, nhãn tên phía trên đầu. */
 export function makeCrew(i: number) {
@@ -33,13 +34,24 @@ export function makeCrew(i: number) {
 /** Súng đồng đội cầm (chỉ để trang trí — Bot đi tuần, không bắn). Người chơi [0] cầm súng đang chọn trong weaponState. */
 /** Súng chính của từng bot: AK (rifle) hoặc súng ngắm (sniper). Bot nào cầm sniper còn đeo AK để đổi súng khi địch lại gần; ai cũng có lựu đạn (hostile.ts). */
 export const BOT_GUNS: GunId[] = ["rifle", "sniper", "rifle", "rifle", "sniper", "rifle"];
+applyLooks();   // ngoại hình từ hồ sơ (khách / ví) + skin Bot ngẫu nhiên — phải có TRƯỚC khi dựng 11 người lính
 export const entities: Entity[] = Array.from({ length: PLAYERS }, (_, i) => {
   const g = makeCrew(i); g.visible = false;
   const gid = i === 0 ? GUNS[W.cur].id : BOT_GUNS[(i - 1) % BOT_GUNS.length]; g.userData.gunId = gid;
-  attachGun(g, gid, true, defOf(SQUAD[i]).pack ? -0.27 : -0.16);   // CẢ 11 người dùng giá súng đầy đủ + poseFull (tay phải ôm báng, tay trái đỡ ốp tay) — cùng tư thế như cảnh intro
+  attachGun(g, gid, true, defOf(SQUAD[i]).pack ? -0.27 : -0.16, skinsFor(i));   // CẢ 11 người dùng giá súng đầy đủ + poseFull (tay phải ôm báng, tay trái đỡ ốp tay) — cùng tư thế như cảnh intro
   return { i, g, x: 0, z: 0, rot: 0, vy: 0, y: 0, dead: false, out: false, wait: 0, tx: 0, tz: 0, seat: -1, px: NaN, pz: NaN, hp: COMBAT.botHp, stun: 0, aim: 0, pitch: 0, kick: 0, rel: 0, flash: 0 };
 });
 export const bodies: Body[] = [];
+/** Dựng lại cả 11 người lính theo ngoại hình hiện hành (applyLooks() xong mới gọi). Dùng khi bắt đầu ván — đổi ví / đổi đồ ở phòng thay đồ. Giữ nguyên vị trí, hướng, hiển thị, khẩu súng đang cầm. */
+export function rebuildCrew() {
+  for (const e of entities) {
+    const old = e.g, vis = old.visible, gid = (old.userData.gunId ?? (e.i === 0 ? GUNS[W.cur].id : BOT_GUNS[(e.i - 1) % BOT_GUNS.length])) as GunId;
+    scene.remove(old);
+    const g = makeCrew(e.i); g.visible = vis; g.position.copy(old.position); g.rotation.y = old.rotation.y; g.userData.gunId = gid;
+    attachGun(g, gid, true, defOf(SQUAD[e.i]).pack ? -0.27 : -0.16, skinsFor(e.i));
+    e.g = g;
+  }
+}
 export const me = () => entities[G.slot];
 export const suitMat = (g: THREE.Group) => g.userData.m as THREE.MeshStandardMaterial;
 

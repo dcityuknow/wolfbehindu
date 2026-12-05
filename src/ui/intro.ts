@@ -1,4 +1,6 @@
 import { $ } from "./dom";
+import { openWardrobe } from "./wardrobe";
+import { openMarket } from "./marketUi";
 import { clipHtml, mountClips } from "./ruleStage";
 import { walletDiagram } from "./walletDiagram";
 import { walletPanelHtml, mountWalletPanel } from "./walletPanel";
@@ -61,7 +63,7 @@ export function initIntro(onPlay: () => void, onPvp?: () => void) {
   const ob = $("#ob");
   ob.innerHTML = `
   <div id="obTop"><span class="logo">🪂 Lost Island</span>
-   <div class="obR"><nav id="obSteps"><b data-s="0">1 · ${stripNum(t("intro.step0"))} &amp; ${stripNum(t("intro.step1"))}</b><b data-s="1">2 · ${stripNum(t("intro.step2"))}</b></nav><button id="obWallet" class="wbtn" aria-expanded="false">👛 ${t("gw.tab")} ▾</button></div></div>
+   <div class="obR"><nav id="obSteps"><b data-s="0">1 · ${stripNum(t("intro.step0"))} &amp; ${stripNum(t("intro.step1"))}</b><b data-s="1">2 · ${stripNum(t("intro.step2"))}</b></nav><button id="obWardrobe" class="wbtn">👕 ${t("wd.btn")}</button><button id="obMarket" class="wbtn">🏪 ${t("mk.btn")}</button><button id="obWallet" class="wbtn" aria-expanded="false">👛 ${t("gw.tab")} ▾</button></div></div>
   <div id="gwDrop" style="display:none">${walletPanelHtml()}</div>
   ${langBar()}
   <section data-s="0"><h2>${t("intro.rulesH")}</h2>${rulesHtml()}</section>
@@ -90,6 +92,8 @@ export function initIntro(onPlay: () => void, onPvp?: () => void) {
   const drop = $("#gwDrop"), wbtn = $("#obWallet");
   const place = () => { const r = wbtn.getBoundingClientRect(); drop.style.top = r.bottom + 6 + "px"; drop.style.maxHeight = `calc(100vh - ${r.bottom + 18}px)`; };
   const toggle = (open: boolean) => { drop.style.display = open ? "block" : "none"; wbtn.setAttribute("aria-expanded", String(open)); wbtn.classList.toggle("a", open); if (open) place(); };
+  $("#obWardrobe").onclick = (e) => { e.stopPropagation(); openWardrobe(); };
+  $("#obMarket").onclick = (e) => { e.stopPropagation(); void openMarket(); };
   wbtn.onclick = (e) => { e.stopPropagation(); toggle(drop.style.display === "none"); };
   drop.addEventListener("click", (e) => e.stopPropagation());
   document.addEventListener("click", () => toggle(false));

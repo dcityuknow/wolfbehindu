@@ -1,4 +1,6 @@
 import "./styles.css";
+import { initAchievements } from "./profile/achievements";
+import { swimTick } from "./events";
 import * as THREE from "three";
 import { G } from "./state";
 import { torch, scene, render } from "./world/scene";
@@ -50,12 +52,13 @@ import { tribunalUpdate } from "./gameplay/tribunal";
 import { preloadVoices } from "./meetVoice";
 import { tickDeath } from "./ui/deathSeq";
 import { updateAltitude } from "./world/altitude";
+import { isBranded } from "./gameplay/hostile";
 import { updateDayCycle } from "./world/daycycle";
 import { updateBomb, playBombCollapse, playSealHold } from "./world/knightbomb";
 import { updateHorses, rideStep, horseJump } from "./world/horses";
 
 bindInput({ onWeapon: selectWeapon, onReload: startReload, onGrenade: throwGrenade, onInteract: interact, onKill: doKill, onView: cycleView, onJump: () => { const m = me(); if (G.phase === "play" && MV.riding) { horseJump(); return; } if (G.phase === "play" && !MV.riding && m.y <= groundAt(m.x, m.z) + 0.05 && m.seat < 0 && !swimmable(m.x, m.z)) m.vy = 5.6; } });
-initIntro(startSolo, openPvp); initPvp(); initHowTo();
+initAchievements(); initIntro(startSolo, openPvp); initPvp(); initHowTo();
 $("#bKill").onclick = doKill; $("#bView").onclick = cycleView; bindMouse(); initCombat(); warmFx();
 deathHooks.selfKilled = endBecauseKilled; hooks.lethal = lethal; hooks.friendlyKill = friendlyKill; hooks.shake = (v) => { shake.v = Math.max(shake.v, v); };
 canvasEl.addEventListener("wheel", (e) => { if (G.phase === "play" && rig.mode === "first") cycleWeapon(Math.sign(e.deltaY)); }, { passive: true });   // lăn chuột đổi súng (góc 1 / từ trên)
@@ -112,6 +115,7 @@ function update(dt: number) {
       MV.swimK += ((MV.swimming ? 1 : 0) - MV.swimK) * Math.min(1, dt * 6);
       if (MV.swimK > 0.02) MV.stk += dt * (4.2 + Math.min(MV.speed, 6) * 0.6);
     }
+    swimTick(dt, MV.swimming && !G.ghost);
     swimFx(dt, m.x, m.z, m.rot, MV.inWater && !G.ghost, MV.swimming, MV.speed, MV.under);
     updateBots(dt); updateCombat(dt); updateHostile(dt); navPump(2.5); separate(); updateFootsteps(dt);
     // Độ cao: người chơi có trọng lực + nhảy, tự bước lên bậc 1 khối; Bot bám theo mặt đất (trượt mượt qua từng bậc)
@@ -136,7 +140,7 @@ function update(dt: number) {
     for (const e of entities) if (e.i !== G.slot && !e.out) e.g.visible = G.ghost || canSee(e) || G.call?.caller === e.i || G.reporter === e.i;
     for (const b of bodies) if (b.own) b.g.visible = true;
     // Bot thấy xác -> tự báo cáo
-    if (!G.reporting && !G.call) for (const b of bodies) {
+    if (!G.reporting && !G.call && !isBranded()) for (const b of bodies) {
       if (b.own || !b.g.visible) continue;
       const bot = entities.find((e) => e.i !== G.slot && !e.dead && !e.out && Math.hypot(e.x - b.x, e.z - b.z) < 3);
       if (bot) { G.reporting = true; G.reporter = bot.i; G.bodyKnown = true; sfx.siren(); toast(UI.botReport(NAMES[bot.i])); break; }   // the bot runs to the campfire and sits down to call the meeting

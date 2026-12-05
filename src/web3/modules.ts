@@ -5,7 +5,7 @@ import { ctx } from "./context";
 /** Satellite contracts deployed next to the game (see contracts/): StakeVault, LostIslandStats and the optional modules.
  *  A feature whose contract is missing from deployment.json (not deployed / did not compile) is simply hidden by the UI. */
 const D = deployment as any;
-export type ModKey = "will" | "bounty" | "bribe" | "chat";
+export type ModKey = "will" | "bounty" | "bribe" | "chat" | "items" | "market";
 
 export const hasVault = () => !!D.vault && Array.isArray(D.abis?.vault);
 export const hasStats = () => !!D.stats && Array.isArray(D.abis?.stats);

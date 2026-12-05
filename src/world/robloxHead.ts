@@ -141,6 +141,19 @@ function addHat(M: SB, def: any, camo: ColF) {
   }
 }
 
+/** Kính ngoại hình: gọng ống quanh mỗi mắt + cầu mũi + gọng gác tai; kiểu "shades" thêm tròng tối. Mảnh mỏng, bám mặt (surfZ) — không che nametag, không đổi kích thước đầu. */
+function addGlasses(M: SB, G: SB, f: { kind: string; c: number }) {
+  const yE = HEAD.cy - 0.35, rx = 1.3, ry = f.kind === "shades" ? 1.05 : 0.95, dz = 0.34, col = typeof f.c === "number" ? f.c : 0x16171a;
+  for (const s of [-1, 1]) {
+    const x0 = s * 1.6, ring: THREE.Vector3[] = [];
+    for (let i = 0; i <= 24; i++) { const a = (i / 24) * Math.PI * 2, x = x0 + Math.cos(a) * rx, y = yE + Math.sin(a) * ry; ring.push(V(x, y, surfZ(x, y) + dz)); }
+    M.add(tube(ring, 0.1, 48, 6), col);
+    if (f.kind === "shades") G.add(new THREE.CircleGeometry(1, 20), 0x0b1119, T(x0, yE, surfZ(x0, yE) + dz + 0.45, 0, 0, 0, rx * 0.97, ry * 0.97, 1));
+    const ox = x0 + s * rx;
+    M.add(tube([V(ox, yE, surfZ(ox, yE) + dz), surf(yE + 0.2, s * rad(70), 0.3), surf(yE + 0.25, s * rad(88), 0.28)], 0.09, 14, 6), col);
+  }
+  M.add(tube([V(-0.3, yE + 0.1, surfZ(0, yE) + dz), V(0, yE + 0.25, surfZ(0, yE) + dz + 0.05), V(0.3, yE + 0.1, surfZ(0, yE) + dz)], 0.1, 8, 6), col);
+}
 export function buildRobloxHead(def: any, mat: THREE.Material, _U?: unknown) {
   const skin: number = def.headSkin ?? def.skin, pal: number[] = def.uni.pal;
   const helmet = def.hat?.kind === "helmet", us = !!def.hat?.nvg;   // us = bộ phụ kiện chiến thuật đầy đủ (kính bảo hộ, kính râm, tai nghe) · helmet = có mũ sắt ACH
@@ -215,6 +228,7 @@ export function buildRobloxHead(def: any, mat: THREE.Material, _U?: unknown) {
 
   }
   if (!us) { addHair(M, def.hair); if (helmet) addHelmetBadge(M, def.hat); else addHat(M, def, camo); }   // nước khác: tóc + mũ riêng
+  if (!us && def.face) addGlasses(M, G, def.face);   // kính ngoại hình (vật phẩm slot face): chỉ vùng mắt, mỏng
   shell.add(M.mesh(mat)); const gm = G.mesh(gloss); shell.add(gm);
   const shades = new THREE.Group(); shades.add(SH.mesh(mat), SHG.mesh(gloss)); shell.add(shades);
   const fx = buildFaceFx(shell, skin, shades, def.hair, us);

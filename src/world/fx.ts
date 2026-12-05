@@ -9,6 +9,8 @@ const bGeo = new THREE.BoxGeometry(1, 1, 1);
 const tMat = new THREE.MeshBasicMaterial({ color: 0xffe6a0, fog: false });
 const tr = Array.from({ length: 32 }, () => { const m = new THREE.Mesh(bGeo, tMat); m.visible = false; m.frustumCulled = false; scene.add(m); return { m, t: 0 }; });
 let ti = 0;
+/** Vệt đạn ngoại hình (vật phẩm slot trail): chỉ đổi màu, không đổi kích thước / thời gian sống / sát thương. */
+export const setTracerColor = (hex: number | null) => tMat.color.setHex(hex ?? 0xffe6a0);
 export function tracer(a: THREE.Vector3, b: THREE.Vector3) {
   const len = a.distanceTo(b); if (len < 0.5) return;
   const o = tr[ti++ % tr.length]; o.t = 0.07; o.m.visible = true;

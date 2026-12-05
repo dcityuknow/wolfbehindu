@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { emit } from "../events";
+import { myLook } from "../profile/apply";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { scene, camera } from "./scene";
 import { hb, vn } from "./vxutil";
@@ -9,7 +11,8 @@ import { G } from "../state";
 import { CINE } from "./cineState";
 import { HORSE_GLB_B64 } from "./horseGlb";
 import { W, MV, resetNade } from "../weaponState";
-import { PLAYER_SPEED, COMBAT } from "../config";
+import { PLAYER_SPEED, COMBAT, ALTITUDE as ALT } from "../config";
+import { newFrostU, setFrost, injectFrost, type FrostU } from "./frost";
 import { burst, bloodPool } from "./fx";
 import { hooks } from "../gameplay/combat";
 import { sfx, horseVoice, warmHorseVoices } from "../audio";
@@ -129,7 +132,7 @@ function yOff(a: number) { for (let i = 1; i < YOFF_A.length; i++) if (a <= YOFF
 
 function makeHorse(R: Rig, c: Coat, seed: number) {
   const geo = R.geo.clone(); paint(geo, R, c, seed);
-  const uGraze = { value: 0 };
+  const uGraze = { value: 0 }, uF = newFrostU();
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0, flatShading: true });
   m.onBeforeCompile = (sh) => {   // gặm cỏ: bẻ cổ + đầu xuống quanh khớp vai (sau khi morph đã áp) — góc dồn dần từ gốc cổ tới mõm
     sh.uniforms.uGraze = uGraze;
@@ -137,17 +140,18 @@ function makeHorse(R: Rig, c: Coat, seed: number) {
       { float w = smoothstep(40.0, 95.0, transformed.z) * smoothstep(112.0, 128.0, transformed.y), cs = cos(uGraze * w), sn = sin(uGraze * w);
         vec2 d = vec2(transformed.y - 125.0, transformed.z - 45.0);
         transformed.y = 125.0 + d.x * cs - d.y * sn; transformed.z = 45.0 + d.x * sn + d.y * cs; }`);
+    injectFrost(sh, uF, 0.12);   // băng giá phủ từng ô trên lông ngựa khi ở trên núi cao lâu (toạ độ đỉnh theo đơn vị mô hình ≈ 87 đơn vị / mét → ô ≈ 10 cm)
   };
-  m.customProgramCacheKey = () => "horseGraze1";
+  m.customProgramCacheKey = () => "horseGrazeFrost1";
   const mesh = new THREE.Mesh(geo, m); mesh.castShadow = true; mesh.receiveShadow = true; mesh.scale.setScalar(HORSE.scale); mesh.frustumCulled = false;   // morph + shader làm bounding sphere sai → tắt culling (chỉ 11 con)
   const root = new THREE.Group(); root.rotation.order = "YXZ"; root.add(mesh);
   // yên ngựa (chỉ hiện sau khi thu phục): đệm đỏ + yên da + bàn đạp
-  const saddle = new THREE.Group(), sm = (c: number) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, flatShading: true });
-  const sb = (w: number, h: number, d: number, x: number, y: number, z: number, c: number) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), sm(c)); b.position.set(x, y, z); b.castShadow = true; saddle.add(b); };
+  const saddle = new THREE.Group(), sm = (c: number) => { const mt = new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, flatShading: true }); mt.onBeforeCompile = (sh) => injectFrost(sh, uF, 14, 0.4); mt.customProgramCacheKey = () => "saddleFrost1"; return mt; };
+  const sb = (w: number, h: number, d: number, x: number, y: number, z: number, c: number) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), sm(c)); b.userData.orig = c; b.position.set(x, y, z); b.castShadow = true; saddle.add(b); };
   sb(0.66, 0.05, 0.86, 0, 0, 0, 0xa01818); sb(0.46, 0.09, 0.62, 0, 0.07, -0.02, 0x5a2f14); sb(0.4, 0.15, 0.1, 0, 0.14, -0.3, 0x4a2410); sb(0.4, 0.1, 0.1, 0, 0.12, 0.26, 0x4a2410);
   for (const sx of [-1, 1]) { sb(0.04, 0.2, 0.05, sx * 0.5, -0.08, 0, 0x2a1a10); sb(0.1, 0.03, 0.12, sx * 0.55, -0.2, 0.02, 0x7a7a80); }   // dây + bàn đạp đặt ngoài thân ngựa, ngang chân người cưỡi
   saddle.position.set(0, 1.36, 0); saddle.visible = false; root.add(saddle);
-  return { root, mesh, uGraze, saddle };
+  return { root, mesh, uGraze, saddle, uF };
 }
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -193,7 +197,7 @@ function pickSpots(n: number): [number, number][] {
 }
 
 /* ───── bầy ngựa ───── */
-interface Horse { name: string; root: THREE.Group; mesh: THREE.Mesh; uGraze: { value: number }; x: number; y: number; z: number; rot: number; hx: number; hz: number; st: 0 | 1 | 2 | 3 | 4; t: number; tx: number; tz: number; clk: number; a: number; graze: number; pitch: number; sp: number; seed: number;
+interface Horse { name: string; root: THREE.Group; mesh: THREE.Mesh; uGraze: { value: number }; uF: FrostU; cold: number; x: number; y: number; z: number; rot: number; hx: number; hz: number; st: 0 | 1 | 2 | 3 | 4; t: number; tx: number; tz: number; clk: number; a: number; graze: number; pitch: number; sp: number; seed: number;
   hp: number; dead: boolean; deadT: number; side: number; tamed: boolean; tameT: number; autoT: number; rider: boolean; mt: number; bleedT: number; bleedAcc: number; wl: [number, number, number]; kick: number; neighCd: number; saddle: THREE.Group; saddleK: number; air: boolean; vy: number; airK: number; airP: number; jcd: number; vcd: number; vt: number; alertCd: number; pst: number; fast: boolean; fastCd: number }
 export type HorseT = Horse;
 export const HORSES: Horse[] = [];
@@ -205,7 +209,7 @@ function spawn(R: Rig) {
   pickSpots(HORSE.count).forEach(([x, z], k) => {
     const coat = COATS[order[k % COATS.length]], seed = 100 + k * 17, p = makeHorse(R, coat, seed);
     scene.add(p.root);
-    HORSES.push({ name: coat.name, root: p.root, mesh: p.mesh, uGraze: p.uGraze, x, y: groundAt(x, z), z, rot: Math.random() * Math.PI * 2, hx: x, hz: z, st: 0, t: 1 + Math.random() * 4, tx: x, tz: z, clk: Math.random() * 1.5, a: 0, graze: 0, pitch: 0, sp: 0, seed,
+    HORSES.push({ name: coat.name, root: p.root, mesh: p.mesh, uGraze: p.uGraze, uF: p.uF, cold: 0, x, y: groundAt(x, z), z, rot: Math.random() * Math.PI * 2, hx: x, hz: z, st: 0, t: 1 + Math.random() * 4, tx: x, tz: z, clk: Math.random() * 1.5, a: 0, graze: 0, pitch: 0, sp: 0, seed,
       hp: HORSE.hp, dead: false, deadT: 0, side: Math.random() < 0.5 ? -1 : 1, tamed: false, tameT: 0, autoT: 0, rider: false, mt: 1, bleedT: 0, bleedAcc: 0, wl: [0, 1.1, 0], kick: 0, neighCd: 0, saddle: p.saddle, saddleK: 0, air: false, vy: 0, airK: 0, airP: 0, jcd: 0, vcd: 0, vt: 3 + Math.random() * 14, alertCd: 0, pst: 0, fast: false, fastCd: 0 });
   });
 }
@@ -367,8 +371,22 @@ function tameTick(h: Horse, dt: number) {
     TFX.acc -= 0.035; const a = Math.random() * Math.PI * 2; burst(V.set(h.x + Math.cos(a) * r * 0.9, h.y + 0.1, h.z + Math.sin(a) * r * 0.9), "spark", 1, 0.5, 0.075, 1.0, 2.4);
   }
 }
+/** Màu lông + yên theo ngoại hình của NGƯỜI CHƠI (vật phẩm slot horseCoat / saddle) — chỉ áp lên con ngựa bạn thu phục; shader băng giá + gặm cỏ giữ nguyên (chỉ đổi màu đỉnh / màu vật liệu). */
+function styleMine(h: Horse) {
+  const L = myLook(), orig = COATS.find((c) => c.name === h.name);
+  if (L.horse) paint(h.mesh.geometry as THREE.BufferGeometry, RIG!, { name: h.name, ...L.horse }, h.seed);
+  else if (orig && RIG) paint(h.mesh.geometry as THREE.BufferGeometry, RIG, orig, h.seed);
+  (h.mesh.geometry.attributes.color as THREE.BufferAttribute).needsUpdate = true;
+  const S = L.saddle;
+  h.saddle.children.forEach((c, i) => {
+    const m = (c as THREE.Mesh).material as THREE.MeshStandardMaterial, o = c.userData.orig as number | undefined; if (o === undefined) return;
+    m.color.setHex(!S ? o : i === 0 ? S.pad : i === 1 ? S.leather : i === 2 || i === 3 ? shadeHex(S.leather, 0.82) : i === 4 || i === 6 ? S.dark : o);   // 0 đệm · 1 yên · 2-3 cổ/đuôi yên · 4,6 dây
+  });
+}
+const shadeHex = (hex: number, f: number) => { const r = Math.min(255, Math.round(((hex >> 16) & 255) * f)), g = Math.min(255, Math.round(((hex >> 8) & 255) * f)), b = Math.min(255, Math.round((hex & 255) * f)); return (r << 16) | (g << 8) | b; };
 function finishTame(h: Horse) {
   h.tameT = 0; taming = null; h.tamed = true; hideTameFx(); h.autoT = 0.5;
+  styleMine(h); emit({ type: "horse:tamed", coat: Math.max(0, COATS.findIndex((c) => c.name === h.name)) });
   TFX.flashT = 1; TFX.x = h.x; TFX.y = h.y; TFX.z = h.z;
   burst(V.set(h.x, h.y + 0.8, h.z), "spark", 40, 6, 0.1, 1.3, 3.6);
   hearts.forEach((o) => { o.t = 1.1 + Math.random() * 0.7; o.vx = (Math.random() - 0.5) * 0.9; o.vz = (Math.random() - 0.5) * 0.9; o.sp.position.set(h.x + (Math.random() - 0.5) * 1.6, h.y + 1.4 + Math.random() * 0.8, h.z + (Math.random() - 0.5) * 1.6); o.sp.scale.setScalar(0.35 + Math.random() * 0.3); o.sp.visible = true; });
@@ -522,6 +540,16 @@ export function rideStep(dt: number, vx: number, vz: number, l: number, yaw: num
   m.rot = yaw; m.legBack = false; m.legRot = m.rot + clampN(wrap(h.rot - m.rot), -1.2, 1.2);   // thân quay theo chuột (ngắm bắn), hông / chân theo hướng ngựa
 }
 
+/** Băng giá trên ngựa (giống người chơi, xem altitude.ts): ở trên độ cao ALT.frostFrom thì phủ dần — đứng yên lâu phủ nhanh hơn đi / chạy (moveMul); tự đi lên núi hay đang được cưỡi đều bị. Xuống thấp hoặc gần lửa trại thì tan dần. */
+function frostTick(h: Horse, dt: number) {
+  if (h.y > ALT.frostFrom) {
+    const alt = clampN((h.y - ALT.frostFrom) / (ALT.peak - ALT.frostFrom), 0, 1);
+    h.cold += (ALT.rateLow + (ALT.rateHigh - ALT.rateLow) * alt) * (h.sp > 1 ? ALT.moveMul : 1) * dt;
+  } else h.cold -= ALT.warm * dt;
+  if (Math.hypot(h.x - CAMP[0], h.z - CAMP[1]) < ALT.campR) h.cold -= ALT.campWarm * dt;
+  h.cold = clampN(h.cold, 0, 1);
+  setFrost(h.uF, h.cold);
+}
 const SADDLE_Y = 1.36;
 export function updateHorses(dt: number, t: number) {
   if (!ready) { if (RIG) { spawn(RIG); warmHorseVoices(); } else return; }
@@ -532,6 +560,7 @@ export function updateHorses(dt: number, t: number) {
     const far = camera.position.distanceTo(V.set(h.x, h.y, h.z)), vis = CINE.active || far < HORSE.drawDist || h.rider;
     h.root.visible = vis; if (!vis) continue;
     h.kick = Math.max(0, h.kick - dt * 3); h.neighCd = Math.max(0, h.neighCd - dt);
+    frostTick(h, dt);
     if (!h.dead) voiceTick(h, dt, far, pl);
     // ── chảy máu: máu rỉ ra từ vết thương, mất máu dần cho tới khi vết thương ngừng ──
     if (h.bleedT > 0) {

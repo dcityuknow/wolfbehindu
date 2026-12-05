@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { emit } from "../events";
 import { G } from "../state";
 import { ALTITUDE as A } from "../config";
 import { CAMP } from "./island";
@@ -45,7 +46,7 @@ function patch(mat: THREE.Material) {
   m.customProgramCacheKey = () => "frost1"; m.needsUpdate = true;
 }
 
-let ov: HTMLDivElement | null = null, lastF = -1, warn = 0;
+let ov: HTMLDivElement | null = null, lastF = -1, warn = 0, summitSent = false;
 function overlay() {
   if (ov) return ov;
   ov = document.createElement("div");
@@ -70,6 +71,7 @@ export function updateAltitude(dt: number) {
     if (Math.hypot(m.x - CAMP[0], m.z - CAMP[1]) < A.campR) COLD.k -= A.campWarm * dt;
   } else if (G.ghost || m.dead) COLD.k -= A.warm * dt;
   COLD.k = clamp01(COLD.k);
+  if (playing && !G.ghost && y > A.peak - 5) { if (!summitSent) { summitSent = true; emit({ type: "summit", frost: COLD.k }); } } else if (y < A.frostFrom) summitSent = false;   // thành tựu "lên đỉnh không phủ băng" — chỉ phát sự kiện, 1 lần mỗi lượt leo
   if (COLD.k > 0.4 && warn < 1) { warn = 1; toast(UI.coldWarn); } else if (COLD.k > 0.85 && warn < 2) { warn = 2; toast(UI.coldWarn); } else if (COLD.k < 0.1) warn = 0;
   U.uFrost.value = sm(COLD.k * 1.05); U.uCold.value = COLD.k;
   if (Math.abs(COLD.k - lastF) > 0.004) {

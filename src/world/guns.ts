@@ -2,6 +2,9 @@ import * as THREE from "three";
 import { PX, VB } from "./soldier";
 import type { GunId } from "../config";
 import { buildRifleSmooth, buildPistolSmooth, buildSniperSmooth } from "./gunsmooth";
+import { applyGunSkin } from "./gunskin";
+import type { GunSkin } from "../profile/types";
+export type GunSkins = Partial<Record<GunId, GunSkin>>;
 
 /**
  * Mô hình súng voxel (hộp) — 3 súng: súng ngắn · súng dài (AK) · súng ngắm, và lựu đạn MK2.
@@ -24,8 +27,9 @@ const bx = (g: THREE.Object3D, w: number, h: number, d: number, x: number, y: nu
 };
 
 /** Cả 3 súng đều là mô hình MỊN kiểu Roblox (gunsmooth.ts), cùng quy ước toạ độ / userData với súng voxel cũ nên mọi tư thế tay, nạp đạn, camera không phải sửa. */
-export function buildGun(id: GunId): THREE.Group {
+export function buildGun(id: GunId, skin?: GunSkin | null): THREE.Group {
   const r = id === "rifle" ? buildRifleSmooth() : id === "pistol" ? buildPistolSmooth() : buildSniperSmooth(), fl = new THREE.Mesh(flashGeo, flashMat);
+  if (skin) applyGunSkin(r, skin);   // skin súng = đổi màu đỉnh (gunskin.ts), không đổi hình
   fl.scale.set(1, 1, 2.4); fl.position.set(0, r.userData.my, r.userData.mz + 0.05); fl.visible = false; r.add(fl); r.userData.flash = fl; return r;
 }
 export const setFlash = (gun: THREE.Object3D | undefined, on: boolean) => { if (gun) (gun.userData.flash as THREE.Object3D).visible = on; };
@@ -65,6 +69,7 @@ export interface PoseState {
  *  - Bot / cảnh mở đầu (full = false): pivot đặt ở vai (xoay theo góc ngẩng), holder đẩy súng ra trước ngực.
  *  - Người chơi (full = true): pivot = gốc thân; holder (súng đang cầm) do gunpose.ts đặt theo hai bàn tay; có 3 súng đeo sau lưng / hông, túi băng đạn và 3 lựu đạn móc hông. */
 export interface GunRig {
+  /** skin ngoại hình đang áp cho các súng của người này (có thể rỗng) */ skins?: GunSkins;
   pivot: THREE.Group; holder: THREE.Group; models: Partial<Record<GunId, THREE.Group>>; cur: GunId; full: boolean;
   slung: Partial<Record<GunId, THREE.Group>>; sgr: Partial<Record<GunId, THREE.Vector3>>; sq: Partial<Record<GunId, THREE.Quaternion>>; sscale: Partial<Record<GunId, number>>;
   hooks: THREE.Group[]; nade: THREE.Group | null; st: PoseState;
@@ -73,15 +78,15 @@ export interface GunRig {
 }
 const Z = new THREE.Vector3(0, 0, 1);
 /** backZ = mặt lưng của nhân vật (m, âm): -0.16 khi không ba lô, -0.27 khi có ba lô — súng đeo áp sát vào đó. */
-export function attachGun(soldier: THREE.Group, id: GunId, full = false, backZ = -0.16): GunRig {
+export function attachGun(soldier: THREE.Group, id: GunId, full = false, backZ = -0.16, skins?: GunSkins): GunRig {
   const pivot = new THREE.Group(), holder = new THREE.Group(), extra = full ? pivot : new THREE.Group();
   const st: PoseState = { swPrev: null, handPrev: null, swOld: null, swNew: id, swT: 0, swOn: false, swS1: 0, swLen: 0, swPh: 0, swU: 0, rp: new THREE.Vector3(0.3, 0.85, 0.08), lp: new THREE.Vector3(-0.3, 0.9, 0.12), leanS: 0, lean: 0, relPrev: 0, busy: false, pinPrev: false };
-  const rig: GunRig = { pivot, holder, models: {}, cur: id, full, slung: {}, sgr: {}, sq: {}, sscale: {}, hooks: [], nade: null, st, extra };
+  const rig: GunRig = { skins, pivot, holder, models: {}, cur: id, full, slung: {}, sgr: {}, sq: {}, sscale: {}, hooks: [], nade: null, st, extra };
   if (!full) { pivot.position.set(0, 24 * PX, 0); holder.position.set(0, -0.04, 0.55); pivot.add(holder); soldier.add(pivot, extra); }
   else { pivot.add(holder); soldier.add(pivot); }
   for (const t of ["pistol", "rifle", "sniper"] as GunId[]) {   // 3 súng đeo trên người — cả người chơi lẫn đồng đội (bot cầm 1 khẩu thì khẩu đó không còn đeo)
-    if (full) { const m = buildGun(t); m.visible = false; holder.add(m); rig.models[t] = m; }
-    const c = SLING[t], sl = new THREE.Group(), s = buildGun(t); s.position.z = c.mid; sl.add(s);
+    if (full) { const m = buildGun(t, skins?.[t]); m.visible = false; holder.add(m); rig.models[t] = m; }
+    const c = SLING[t], sl = new THREE.Group(), s = buildGun(t, skins?.[t]); s.position.z = c.mid; sl.add(s);
     sl.position.set(c.p[0], c.p[1], t === "pistol" ? c.p[2] : backZ + c.p[2]); sl.scale.setScalar(c.s); sl.quaternion.setFromUnitVectors(Z, new THREE.Vector3(...c.dir).normalize());
     extra.add(sl); rig.slung[t] = sl; rig.sscale[t] = c.s; rig.sq[t] = sl.quaternion.clone();
     rig.sgr[t] = new THREE.Vector3(0, 0, c.mid * c.s).applyQuaternion(sl.quaternion).add(sl.position);   // chỗ nắm báng khi súng còn trên dây đeo / trong bao
@@ -96,7 +101,7 @@ export function attachGun(soldier: THREE.Group, id: GunId, full = false, backZ =
   return rig;
 }
 export function equipGun(r: GunRig, id: GunId) {
-  if (!r.models[id]) { const m = buildGun(id); r.models[id] = m; r.holder.add(m); }
+  if (!r.models[id]) { const m = buildGun(id, r.skins?.[id]); r.models[id] = m; r.holder.add(m); }
   if (!r.full) for (const k of Object.keys(r.models) as GunId[]) r.models[k]!.visible = k === id;
   r.cur = id;
 }

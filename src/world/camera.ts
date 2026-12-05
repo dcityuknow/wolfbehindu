@@ -5,7 +5,9 @@ import { wallMeshes, intersectWalls } from "./map";
 import { me } from "./characters";
 import { G } from "../state";
 import { SQUAD, GUNS, GRENADE } from "../config";
-import { defOf } from "./soldier";
+import { defOf, shade } from "./soldier";
+import { applyGunSkin } from "./gunskin";
+import { skinsFor } from "../profile/apply";
 import { buildGun, buildGrenade, setSlide, type GunRig } from "./guns";
 import { reloadPose, newRelOut, slideK, e3, cl } from "./gunpose";
 import { W, MV, HURT, ROLL_T } from "../weaponState";
@@ -51,13 +53,23 @@ const VM: Record<string, { p: [number, number, number]; s: number; ads: [number,
 const FP_POUCH = new THREE.Vector3(0.3, -0.4, -0.35);   // túi băng đạn (toạ độ súng, súng đã xoay 180° nên +x = bên trái màn hình, -z = về phía người chơi)
 export const fpMats: THREE.Material[] = [];     // vật liệu tay áo + găng ở góc nhìn thứ nhất (altitude.ts phủ băng lên đây)
 export const viewGuns: THREE.Group[] = [];
+/** Áp lại ngoại hình góc thứ nhất: màu tay áo + găng theo bộ đồ đang mặc, skin 3 súng cầm tay. Gọi khi bắt đầu ván (sau applyLooks). */
+export function refreshFpLook() {
+  const d0 = defOf(SQUAD[0]), sleeve = d0.uni.pal[Math.min(1, d0.uni.pal.length - 1)] as number, glove = (d0.gloveColor ?? d0.glove ?? d0.skin) as number;
+  if (fpMats.length >= 5) {
+    (fpMats[0] as THREE.MeshStandardMaterial).color.setHex(sleeve);
+    (fpMats[1] as THREE.MeshStandardMaterial).color.setHex(glove); (fpMats[2] as THREE.MeshStandardMaterial).color.setHex(glove);
+    if (d0.gloveColor !== undefined) { (fpMats[3] as THREE.MeshStandardMaterial).color.setHex(shade(glove, 0.6)); (fpMats[4] as THREE.MeshStandardMaterial).color.setHex(shade(glove, 1.3)); }
+  }
+  const skins = skinsFor(0); GUNS.forEach((g, i) => { if (viewGuns[i]) applyGunSkin(viewGuns[i], skins[g.id] ?? null); });
+}
 export const swimArms: THREE.Group[] = [];   // hai tay quạt nước ở góc nhìn thứ nhất khi bơi
 export let viewNade: THREE.Group;            // tay phải cầm lựu đạn (góc thứ nhất)
 let fpHandL: THREE.Group;                    // tay trái: nắm băng đạn / kéo thanh trượt / giật chốt lựu đạn
 let fpNadeHand: THREE.Group;                 // bàn tay phải khi cầm lựu đạn
 const fpHandsR: THREE.Group[] = [];           // rig bàn tay phải gắn với từng viewmodel súng
 {
-  const d0 = defOf(SQUAD[0]), sleeve = d0.uni.pal[Math.min(1, d0.uni.pal.length - 1)] as number, glove = (d0.glove ?? d0.skin) as number;
+  const d0 = defOf(SQUAD[0]), sleeve = d0.uni.pal[Math.min(1, d0.uni.pal.length - 1)] as number, glove = (d0.gloveColor ?? d0.glove ?? d0.skin) as number;
   const mSleeve = new THREE.MeshStandardMaterial({ color: sleeve }); fpMats.push(mSleeve);
   // Viewmodel hands: articulated finger-bone hierarchy. The sleeve, palm and
   // phalanges are separate meshes so the rig remains lightweight and stable
@@ -195,7 +207,10 @@ const FP_NADE = new THREE.Vector3(0.2, -0.22, -0.5), FP_LREST = new THREE.Vector
 /** Tay trái đỡ ốp lót kiểu C-grip (toạ độ súng; nòng +z, trái người bắn = +x): bàn tay nằm dưới-bên trái ốp lót, ngón chỉ NGANG sang phải (-x) rồi quấn lên bên phải ốp lót,
  *  lòng bàn tay hướng lên (+y), ngón cái chỉ về phía nòng dọc bên trái. LH_OFF = 0: tay đặt đúng điểm `fore` như góc thứ ba. */
 const Q_LEFT = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, -1, 0), new THREE.Vector3(1, 0, 0))), _qh = new THREE.Quaternion();
-const LH_OFF = new THREE.Vector3(0, 0, 0);   // KHÔNG dời tay khỏi điểm `fore`: góc thứ nhất và thứ ba nắm đúng cùng một chỗ (fore = điểm lòng bàn tay chạm ốp lót, xem gunsmooth.ts)
+/** Vị trí / độ nắm của hai bàn tay trên súng (toạ độ súng; đã chỉnh để bàn tay ÔM SÁT thân súng):
+ *  rh = cổ tay phải lùi ra sau để ngón vòng qua mặt trước báng cầm · lh = bàn tay trái dời sang +x để gốc ngón nằm ngay dưới ốp lót và các ngón quấn lên mặt bên (C-grip) thay vì chìa ra ngoài không khí. */
+export const GRIP = { rh: [-0.05, -0.05, -0.12], rhCurl: 1.25, lh: [0.085, 0.024, 0], lhCurl: 1.2 };
+const LH_OFF = new THREE.Vector3(0, 0, 0);   // độ dời thực tế lấy từ GRIP.lh (chỉ góc thứ nhất; góc thứ ba dùng rig tay khối riêng nên không đổi)
 let lhk = 0;                                                                         // mức tay trái bám hướng súng (0 khi đang nạp đạn / nhét băng)
 function fpWeapons(moving: boolean, rollK: number) {
   const hide = MV.swimK >= 0.9 || rollK >= 0.9;   // bơi / lăn: hai tay bận, súng khuất xuống dưới
@@ -215,14 +230,15 @@ function fpWeapons(moving: boolean, rollK: number) {
   } else { mg.position.copy(home); _L.copy(fore); }
   mg.visible = magOn; setSlide(vg, slideK(id, rack));
   lhk += ((rel >= 0 ? 0 : 1) - lhk) * 0.2;
-  _L.addScaledVector(LH_OFF, lhk).applyMatrix4(vg.matrix);   // lhk giảm dần khi nạp đạn → tay trượt mượt từ ốp lót về băng đạn
+  _L.add(LH_OFF.set(GRIP.lh[0], GRIP.lh[1], GRIP.lh[2]).multiplyScalar(lhk)).applyMatrix4(vg.matrix);   // lhk giảm dần khi nạp đạn → tay trượt mượt từ ốp lót về băng đạn
   vg.visible = !hide;
   const rightHand = fpHandsR[W.cur];
   rightHand.visible = vg.visible;
   const br = Math.sin(performance.now() * 0.0017) * 0.03, sq = Math.min(1, W.kick * 1.5);   // br: nhịp thở làm các ngón khẽ siết / nới · sq: giật khi bắn
-  (rightHand.userData.setGrip as (curl:number,thumb:number,trig?:number)=>void)(0.82 + ads * 0.05 + br + W.kick * 0.06, 0.8, 0.42 + sq * 0.5);   // ngón trỏ đặt cò, bóp lại khi bắn
+  rightHand.position.set(GRIP.rh[0], GRIP.rh[1], GRIP.rh[2]);
+  (rightHand.userData.setGrip as (curl:number,thumb:number,trig?:number)=>void)(GRIP.rhCurl + ads * 0.05 + br + W.kick * 0.06, 0.8, 0.42 + sq * 0.5);   // ngón trỏ đặt cò, bóp lại khi bắn
   if (vg.visible) placeArm(fpHandL, _L.x + PV.hx, _L.y + PV.hy, _L.z, -1, -0.25, _qh.copy(vg.quaternion).multiply(Q_LEFT), lhk);
-  (fpHandL.userData.setGrip as (curl:number,thumb:number,trig?:number)=>void)(rel >= 0 ? 0.55 : 0.80 - br, 0.8, 0.95);
+  (fpHandL.userData.setGrip as (curl:number,thumb:number,trig?:number)=>void)(rel >= 0 ? 0.55 : GRIP.lhCurl - br, 0.8, 0.95);
 }
 function fpNade(hide: boolean, moving: boolean) {
   const g = viewNade, D = GRENADE.draw, PT = GRENADE.pin, TH = GRENADE.throwT, throwing = W.gThrowT > 0, hold = W.gHold || W.gAuto;

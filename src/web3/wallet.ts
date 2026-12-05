@@ -1,4 +1,5 @@
 import { t } from "../i18n";
+import { setActiveAddress } from "../profile/store";
 import { ethers } from "ethers";
 import deployment from "../config/deployment.json";
 import { ctx } from "./context";
@@ -16,6 +17,7 @@ export async function loginWallet() {
   if ((await provider.getNetwork()).chainId !== 11155111n) throw new Error("Please switch MetaMask to the Sepolia network and try again");
   ctx.mainSigner = await provider.getSigner();
   ctx.mainAccount = await ctx.mainSigner.getAddress();
+  setActiveAddress(ctx.mainAccount);   // hồ sơ ngoại hình theo ví (profile/store.ts)
   // Từ đây VÍ GAME là người chơi: nó ký mọi giao dịch / chữ ký của game (không popup). MetaMask chỉ dùng để mở khoá ví game (1 chữ ký, lần đầu mỗi tab) và nạp ETH.
   const gw = await unlockGameWallet();
   ctx.signer = gw; ctx.account = gw.address;
