@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "compile": "node scripts/deploy.mjs --compile-only",
     "deploy": "node scripts/deploy.mjs",
+    "shop:new": "node scripts/shop.mjs new",
     "test": "npm --prefix hh install --legacy-peer-deps --no-audit --no-fund && npm --prefix hh test"
   },
   "dependencies": {

@@ -305,9 +305,10 @@ Built with **Zama FHEVM**, **ERC-7984 Confidential Tokens**, **Solidity 0.8.27**
 
 **Nguyên tắc: CHỈ NGOẠI HÌNH.** Vật phẩm là *dữ liệu* (màu, kiểu mũ) trong `src/profile/catalog.ts`; chỉ các khoá `DEF_KEYS` được ghi đè lên định nghĩa lính nên không thể đổi máu, sát thương, tốc độ, tầm bắn, băng đạn, hitbox hay tầm nhìn Bot. Băng tay màu đội + nametag luôn giữ nguyên.
 
-- `src/profile/` — `types.ts`, `catalog.ts` (48 món, 8 miễn phí, tokenId cố định), `store.ts` (hồ sơ theo ví `si_profile_<addr>`, khách `si_profile_guest`), `look.ts` (gộp đồ đang mặc, thuần dữ liệu), `apply.ts` (cầu nối vào game), `achievements.ts` (16 thành tựu), `start.ts`.
+- `src/profile/` — `types.ts`, `catalog.ts` (86 món, 8 miễn phí, tokenId cố định), `store.ts` (hồ sơ theo ví `si_profile_<addr>`, khách `si_profile_guest`), `look.ts` (gộp đồ đang mặc, thuần dữ liệu), `apply.ts` (cầu nối vào game), `achievements.ts` (16 thành tựu), `start.ts`.
 - `src/events.ts` — bus sự kiện; gameplay chỉ `emit`, logic thưởng nằm ở `achievements.ts`.
 - `src/ui/wardrobe.ts` — nút 👕 ở menu; kéo chuột xoay, xem thử món chưa có.
+- Món RIÊNG TỪNG TỆP: `src/items/<bộ>/<tên-món>.ts` (meta + look + build) + 1 dòng import trong `src/items/index.ts`; hình mũ do `build()` vẽ (gọi từ `world/robloxHead.ts`), hình áo do `build()` vẽ (gọi từ `world/soldier.ts`). `shop.mjs` tự đọc dòng `meta`.
 - Thêm món: thêm 1 dòng cuối `ITEMS` với tokenId MỚI (không bao giờ tái dùng). Thêm thành tựu: 1 dòng `ACHIEVEMENTS` + 1 nhánh `handle`, rồi đặt `unlock` đúng ở món thưởng.
 - Kiểm thử logic thuần: `npx tsx --import ./tests/stubs.ts tests/profile.test.ts`.
 

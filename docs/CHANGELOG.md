@@ -1,3 +1,14 @@
+## Súng mẫu mới (hình dáng riêng) — tokenId 49–62
+- `src/world/gunvariants.ts`: 11 mẫu súng dựng mịn — súng lục (Magnum, ổ xoay, liên thanh Bọ Cạp, tiêu âm), AK (AKM gỗ cong băng, AK ngắn, trống đạn hạng nặng, chiến thuật tiêu âm), súng ngắm (gỗ cổ điển, chống tăng .50, Gauss phát sáng). Chọn mẫu qua `skin.model` trong catalog; vẫn đổi màu được bằng skin; chỉ ngoại hình.
+- Góc nhìn thứ nhất tự dựng lại súng khi đổi mẫu (`camera.ts → refreshFpLook`); súng đeo sau lưng có `slingMid/slingK` riêng cho súng dài/nặng.
+- Nạp vào chợ đã deploy: `npm run shop:new` (chỉ nạp món chưa có trong kho).
+
+## v29.3 — Ngựa 3D thật trong chợ + nhân vật cưỡi ngựa khi xem thử
+
+- **Món ngựa / yên trong chợ có hình ngựa 3D thật:** `itemThumb.ts` chụp đúng con Horse.glb như trong ván (tư thế đứng, nhìn chéo 3/4). Món màu lông = con ngựa đó (không yên); món yên = yên đặt trên một con ngựa nâu đỏ để thấy rõ màu yên. Mô hình chưa nạp xong thì hiện ô màu + biểu tượng, nạp xong tự thay bằng ảnh.
+- **Bấm vào ngựa / yên → nhân vật ngồi trên ngựa:** khung 3D bên trái (chợ + phòng thay đồ dùng chung `avatarView.ts`) dựng ngựa thật + người cưỡi với dáng ngồi y như trong ván (đùi dạng ra hai bên thân ngựa, gối gập), mặc đồ đang trang bị, ngựa mang màu lông / yên đang xem thử. Camera tự lùi xa và sàn rộng hơn khi có ngựa; chọn món khác thì trở lại người đứng.
+- `world/horses.ts`: thêm `buildHorsePreview()` (ngựa xem trước, dùng lại `makeHorse` + `paint`), `horseRigReady()` (chờ nạp mô hình), export `RIDE_Y`; tách `paintSaddle()` dùng chung với `styleMine()`.
+
 ## v29.2 — Chợ có cửa hàng hệ thống + phân loại theo slot
 
 - **Chợ không còn trống:** `ItemAuction` thêm kho hệ thống (`stockShop` / `openShop` / `shopList` / `shopPending`). Deploy tự đúc + nạp 100 bản mỗi món bán được; phiên đấu giá kín (1 bản / phiên) tự mở liên tục khi có người mở chợ hoặc sau mỗi lần chốt (`scripts/shop.mjs`, `deploy.mjs`, `GameItems.mintBatch`).
