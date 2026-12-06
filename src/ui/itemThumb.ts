@@ -1,0 +1,109 @@
+import * as THREE from "three";
+import { lookOf } from "../profile/look";
+import type { Item, Slot } from "../profile/types";
+import { GUN_OF, disposeGroup } from "./avatarView";
+import { buildGun } from "../world/guns";
+import { buildRobloxHead } from "../world/robloxHead";
+import { buildPackMesh, buildSoldier, mergeDef, nativeDef } from "../world/soldier";
+import { COLORS, SQUAD } from "../config";
+import { buildHorsePreview, horseRigReady } from "../world/horses";
+
+/**
+ * Ảnh minh hoạ từng vật phẩm (chợ dùng): CHỈ HIỆN MÓN ĐÓ, không kèm nhân vật (nhân vật mặc thử nằm ở khung bên trái):
+ * mũ → riêng cái mũ · kính → riêng cái kính · găng → một chiếc găng · ba lô → riêng ba lô · súng → riêng khẩu súng · quân phục → thân + tay + chân (không đầu, không súng).
+ * Chụp một lần bằng một renderer nhỏ dùng chung, lần lượt từng món (không giật), lưu thành dataURL trong bộ nhớ nên mở lại chợ là có ngay.
+ * Màu ngựa / yên → ngựa 3D thật (cùng Horse.glb như trong ván). Vệt đạn không có mô hình xem trước → giao diện vẽ ô màu thay thế.
+ */
+const THUMB_SLOTS: Slot[] = ["outfit", "head", "face", "gloves", "back", "gunPistol", "gunRifle", "gunSniper", "horseCoat", "saddle", "trail"];
+export const hasThumb = (slot: Slot) => THUMB_SLOTS.includes(slot);
+
+const cache = new Map<string, string>(), waiting = new Map<string, Array<(u: string) => void>>(), queue: Item[] = [];
+let renderer: THREE.WebGLRenderer | null = null, scene: THREE.Scene | null = null, cam: THREE.PerspectiveCamera | null = null, pivot: THREE.Group | null = null, busy = false;
+const SIZE = 512;   // chụp lớn rồi cắt sát món đồ → món nào cũng lấp đầy khung, to nhỏ theo hình dạng thật (súng dài thì ảnh dài, ba lô thì ảnh vuông)
+
+function init() {
+  if (renderer) return;
+  const cv = document.createElement("canvas"); cv.width = cv.height = SIZE;
+  renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(1); renderer.setSize(SIZE, SIZE, false); renderer.setClearColor(0x000000, 0);
+  scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
+  scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x303848, 1.8)); const sun = new THREE.DirectionalLight(0xffffff, 2.6); sun.position.set(2.5, 4, 3.5); scene.add(sun);
+  pivot = new THREE.Group(); scene.add(pivot);
+}
+const vmat = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
+/** Ba lô đứng riêng: dùng đúng mô hình đang đeo trên nhân vật (soldier.ts → buildPackMesh). */
+function packModel(col: number): THREE.Group { const g = new THREE.Group(); g.add(buildPackMesh(col, vmat())); return g; }
+/** Dựng đúng một món đồ (không nhân vật) + trả về góc xoay & độ phóng để chụp. */
+function buildItem(it: Item): { g: THREE.Object3D; yaw: number; k: number; frame?: { c: THREE.Vector3; size: number } } {
+  const L = lookOf({}, () => false, { slot: it.slot, id: it.id }), gid = GUN_OF[it.slot];
+  if (it.slot === "horseCoat" || it.slot === "saddle") {   // NGỰA THẬT (Horse.glb như trong ván): món màu lông → con ngựa đó, không yên · món yên → yên đặt trên một con ngựa nâu đỏ cho thấy rõ yên
+    const h = buildHorsePreview(L.horse, L.saddle, it.slot === "saddle");
+    if (!h) throw new Error("horse rig not ready");
+    return { g: h, yaw: 1.0, k: 1, frame: { c: new THREE.Vector3(0, 0.95, 0.15), size: 2.4 } };   // nhìn chéo 3/4; khung cố định vì Box3 của mô hình morph lấy theo tư thế phi, không phải tư thế đứng
+  }
+  if (it.slot === "trail") {   // vệt đạn: viên đạn + vệt sáng thon dần (mô hình 3D thật, màu theo item)
+    const col = L.trail ?? 0xffffff, g = new THREE.Group();
+    const core = new THREE.MeshBasicMaterial({ color: 0xffffff }), glow = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.55 }), tip = new THREE.MeshBasicMaterial({ color: col });
+    const streak = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.05, 1.6, 16), glow); streak.rotation.z = Math.PI / 2; streak.position.x = -0.8;
+    const line = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.018, 1.6, 12), core); line.rotation.z = Math.PI / 2; line.position.x = -0.8;
+    const bullet = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.12, 6, 14), tip); bullet.rotation.z = -Math.PI / 2; bullet.position.x = 0.06;
+    g.add(streak, line, bullet); return { g, yaw: 0.35, k: 0.5 };
+  }
+  if (gid) { const g = new THREE.Group(); g.add(buildGun(gid, L.guns?.[gid])); return { g, yaw: -Math.PI / 2 + 0.15, k: gid === "pistol" ? 0.56 : 0.52 }; }
+  const def = mergeDef(nativeDef(SQUAD[0]), L);
+  if (it.slot === "head" || it.slot === "face") { const rh = buildRobloxHead(def, vmat(), undefined, it.slot === "head" ? "hat" : "face"); return { g: rh.neck, yaw: it.slot === "head" ? 0.55 : 0.35, k: 0.6 }; }
+  if (it.slot === "back") return { g: packModel(def.pack ?? 0x5a6a3a), yaw: Math.PI - 0.55, k: 0.62 };
+  const s = buildSoldier(def, vmat(), COLORS[0]);
+  if (it.slot === "gloves") {   // một chiếc găng, bàn tay mở, ngón hướng lên
+    const hand = s.armR.userData.hand as THREE.Object3D; hand.removeFromParent(); hand.position.set(0, 0, 0); hand.rotation.set(0, 0, 0);
+    const g = new THREE.Group(); g.add(hand); g.rotation.set(-0.15, 0, Math.PI); return { g, yaw: 0.25, k: 0.62 };
+  }
+  s.head.removeFromParent();   // quân phục: chỉ thân + tay + chân (không đầu, không súng)
+  return { g: s.g, yaw: 0.5, k: 0.64 };
+}
+/** Cắt ảnh sát phần có hình (alpha > 0) + lề nhỏ → khung ảnh bám theo kích thước món đồ, không để khoảng trống thừa. */
+function trim(src: HTMLCanvasElement): string {
+  const w = src.width, h = src.height, c = document.createElement("canvas"); c.width = w; c.height = h;
+  const x = c.getContext("2d", { willReadFrequently: true })!; x.drawImage(src, 0, 0);
+  const d = x.getImageData(0, 0, w, h).data; let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) for (let i = 0; i < w; i++) if (d[(y * w + i) * 4 + 3] > 8) { if (i < x0) x0 = i; if (i > x1) x1 = i; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return src.toDataURL("image/png");
+  const m = 6; x0 = Math.max(0, x0 - m); y0 = Math.max(0, y0 - m); x1 = Math.min(w - 1, x1 + m); y1 = Math.min(h - 1, y1 + m);
+  const o = document.createElement("canvas"); o.width = x1 - x0 + 1; o.height = y1 - y0 + 1; o.getContext("2d")!.drawImage(c, x0, y0, o.width, o.height, 0, 0, o.width, o.height);
+  return o.toDataURL("image/png");
+}
+function shoot(it: Item): string {
+  init();
+  const { g, yaw, k, frame } = buildItem(it);
+  pivot!.add(g); pivot!.rotation.y = yaw; pivot!.updateMatrixWorld(true);
+  let c: THREE.Vector3, sz: THREE.Vector3;
+  if (frame) { c = frame.c.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw); sz = new THREE.Vector3(frame.size, frame.size, frame.size); }
+  else { const box = new THREE.Box3().setFromObject(pivot!); c = box.getCenter(new THREE.Vector3()); sz = box.getSize(new THREE.Vector3()); }   // tự lấy khung theo kích thước món đồ
+  const d = (Math.max(sz.x, sz.y, sz.z) * Math.max(k, 0.7)) / Math.tan((30 * Math.PI) / 360);
+  cam!.position.set(c.x, c.y + sz.y * 0.08, c.z + d); cam!.lookAt(c); cam!.updateProjectionMatrix();
+  renderer!.render(scene!, cam!);
+  const url = trim(renderer!.domElement);
+  pivot!.remove(g); disposeGroup(g);
+  return url;
+}
+async function pump() {
+  if (busy) return; busy = true;
+  while (queue.length) {
+    const it = queue.shift()!;
+    try {
+      if (it.slot === "horseCoat" || it.slot === "saddle") { if (!(await horseRigReady())) throw new Error("horse rig unavailable"); if (!waiting.has(it.id)) continue; }   // chờ mô hình ngựa nạp xong; chợ đã đóng trong lúc chờ thì bỏ
+      const u = shoot(it); cache.set(it.id, u); for (const f of waiting.get(it.id) ?? []) f(u); } catch (e) { console.warn("[thumb]", it.id, e); }
+    waiting.delete(it.id);
+    await new Promise((r) => setTimeout(r, 0));   // nhường khung hình cho giao diện
+  }
+  busy = false;
+}
+/** Gọi `cb(dataURL)` khi ảnh sẵn sàng (ngay lập tức nếu đã có). Không hỗ trợ slot đó → không gọi. */
+export function thumb(it: Item, cb: (url: string) => void) {
+  if (!hasThumb(it.slot)) return;
+  const c = cache.get(it.id); if (c) { cb(c); return; }
+  const w = waiting.get(it.id); if (w) { w.push(cb); return; }
+  waiting.set(it.id, [cb]); queue.push(it); void pump();
+}
+/** Giải phóng renderer khi đóng chợ (ảnh đã chụp vẫn giữ lại). */
+export function disposeThumbs() { queue.length = 0; waiting.clear(); if (!renderer) return; renderer.dispose(); renderer.forceContextLoss?.(); renderer = null; scene = null; cam = null; pivot = null; }

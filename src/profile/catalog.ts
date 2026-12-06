@@ -1,4 +1,5 @@
-import type { Item, Look, Rarity, Slot } from "./types";
+import type { GunSkin, Item, Look, Rarity, Slot } from "./types";
+import { ITEM_MODULES } from "../items";
 
 /** Danh mục vật phẩm. Thêm món mới = thêm 1 dòng cuối mảng với tokenId mới (không bao giờ đổi / tái dùng tokenId cũ). */
 const hx = (n: number) => "#" + n.toString(16).padStart(6, "0");
@@ -16,7 +17,7 @@ function previewOf(l: Look): string {
 }
 const hat = (kind: string, c: number | "uni", extra: Record<string, unknown> = {}): Look => ({ t: "def", def: { hat: { kind, c, ...extra } } });
 const uni = (pal: number[], kind: string, seed: number, extra: Record<string, unknown> = {}): Look => ({ t: "def", def: { uni: { pal, kind, seed }, ...extra } });
-const gun = (g: "pistol" | "rifle" | "sniper", skin: Record<string, number>): Look => ({ t: "gun", gun: g, skin });
+const gun = (g: "pistol" | "rifle" | "sniper", skin: GunSkin): Look => ({ t: "gun", gun: g, skin });
 const coat = (body: number, mane: number, light: number, hoof: number, muzzle: number, legs?: number): Look => ({ t: "horse", coat: { body, mane, light, hoof, muzzle, legs } });
 const sad = (pad: number, leather: number, dark: number): Look => ({ t: "saddle", saddle: { pad, leather, dark } });
 
@@ -77,16 +78,35 @@ export const ITEMS: Item[] = [
   I("trail.pink", "trail", 46, "rare", "Vệt đạn hồng", "Pink tracer", { t: "trail", color: 0xff6ac8 }),
   I("trail.green", "trail", 47, "rare", "Vệt đạn lục", "Green tracer", { t: "trail", color: 0x60ff70 }),
   I("trail.white", "trail", 48, "epic", "Vệt đạn trắng sáng", "White tracer", { t: "trail", color: 0xffffff }),
+  /* ── SÚNG MẪU MỚI (hình dáng riêng — world/gunvariants.ts; skin.model = mẫu). Chỉ ngoại hình, số liệu bắn theo loại súng gốc ── */
+  I("gun.pistol.magnum", "gunPistol", 49, "rare", "Magnum Sa Mạc", "Desert Magnum", gun("pistol", { model: "magnum", furniture: 0x6e4a2c, accent: 0xe0b440, body: 0x4a4f58 })),
+  I("gun.pistol.magnum.gold", "gunPistol", 50, "legendary", "Magnum Mạ Vàng", "Gold Magnum", gun("pistol", { model: "magnum", furniture: 0x5a3a1c, accent: 0xfff0b0, body: 0xb8902c, steel: 0xe0b440 })),
+  I("gun.pistol.revolver", "gunPistol", 51, "uncommon", "Súng lục ổ xoay Cao Bồi", "Cowboy revolver", gun("pistol", { model: "revolver", furniture: 0x7b5232, accent: 0xd9b13b, body: 0x2a2c32, steel: 0xb8bcc4 })),
+  I("gun.pistol.machine", "gunPistol", 52, "epic", "Súng lục liên thanh Bọ Cạp", "Scorpion machine pistol", gun("pistol", { model: "machinepistol", furniture: 0x2a2d33, accent: 0xff5a2a, body: 0x1a1b1f })),
+  I("gun.pistol.silent", "gunPistol", 53, "epic", "Súng lục tiêu âm Bóng Đêm", "Shadow silenced pistol", gun("pistol", { model: "silenced", furniture: 0x1d1f24, accent: 0x40e8ff, body: 0x121316, steel: 0x5a6068 })),
+  I("gun.rifle.akm", "gunRifle", 54, "uncommon", "AKM gỗ cổ điển", "Classic wood AKM", gun("rifle", { model: "akm", furniture: 0x8a5a34, accent: 0x6a5a3a, body: 0x23252a })),
+  I("gun.rifle.aks", "gunRifle", 55, "rare", "AK ngắn Đột Kích", "Raider carbine", gun("rifle", { model: "aks", accent: 0xff8a2a })),
+  I("gun.rifle.lmg", "gunRifle", 56, "epic", "AK hạng nặng trống đạn", "Drum-fed heavy AK", gun("rifle", { model: "lmg", furniture: 0x6a4a2c, accent: 0xe0a030 })),
+  I("gun.rifle.tacak", "gunRifle", 57, "epic", "AK chiến thuật tiêu âm", "Tactical suppressed AK", gun("rifle", { model: "tacak", furniture: 0x3a3d44, accent: 0x40e8ff, body: 0x16171a })),
+  I("gun.rifle.akm.gold", "gunRifle", 58, "legendary", "AKM mạ vàng", "Gold AKM", gun("rifle", { model: "akm", furniture: 0xc9a032, accent: 0xfff0b0, body: 0x2a2616, steel: 0xe0b440 })),
+  I("gun.sniper.bolt", "gunSniper", 59, "rare", "Súng ngắm gỗ Cổ Điển", "Classic bolt-action", gun("sniper", { model: "bolt", furniture: 0x7b5232, accent: 0xb08a3a, body: 0x23252a })),
+  I("gun.sniper.amr", "gunSniper", 60, "epic", "Súng chống tăng .50 hạng nặng", "Heavy .50 anti-materiel", gun("sniper", { model: "amr" })),
+  I("gun.sniper.amr.desert", "gunSniper", 61, "epic", "Chống tăng .50 Sa Mạc", "Desert .50 anti-materiel", gun("sniper", { model: "amr", furniture: 0xb59a63, accent: 0x6a5a3a })),
+  I("gun.sniper.rail", "gunSniper", 62, "legendary", "Súng ngắm Gauss Tia Điện", "Gauss rail sniper", gun("sniper", { model: "rail", furniture: 0x2a3036, accent: 0x40e8ff, body: 0x14171c, steel: 0xc8d0da })),
+  /* ── MÓN RIÊNG TỪNG TỆP: src/items/xmas/*.ts (Giáng Sinh) + src/items/medieval/*.ts (trung cổ). Mỗi tệp có meta (id, tokenId, độ hiếm, tên) + look (màu) + build() (hình dạng). ── */
+  ...ITEM_MODULES.map((m) => I(m.meta.id, m.meta.slot, m.meta.tokenId, m.meta.rarity, m.meta.vi, m.meta.en, m.look)),
 ];
 
 export const BY_ID: Record<string, Item> = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
 export const itemsOf = (slot: Slot) => ITEMS.filter((i) => i.slot === slot);
 export const FREE_ITEMS = ITEMS.filter((i) => i.free);
+/** Biểu tượng từng slot (phòng thay đồ + chợ dùng chung). */
+export const SLOT_ICON: Record<Slot, string> = { outfit: "🪖", head: "🎩", face: "🕶", gloves: "🧤", back: "🎒", gunPistol: "🔫", gunRifle: "🔫", gunSniper: "🎯", horseCoat: "🐎", saddle: "🏇", trail: "✨", emote: "😀" };
 export const itemName = (it: Item, lang: string) => (lang === "vi" ? it.name.vi : it.name.en);
 
 /** Khoá được phép ghi đè vào định nghĩa lính (soldier.ts). Không có khoá nào ngoài danh sách này — nên vật phẩm KHÔNG thể đổi kích thước / hitbox / tầm nhìn. */
-export const DEF_KEYS = ["uni", "vest", "pouch", "tabs", "boots", "belt", "knee", "hat", "gloveColor", "pack", "face"] as const;
-export const HAT_KINDS = ["pith", "beret", "cap", "boonie", "ushanka", "helmet", "none"] as const;
+export const DEF_KEYS = ["uni", "vest", "pouch", "tabs", "boots", "belt", "knee", "hat", "gloveColor", "pack", "face", "outfitItem"] as const;
+export const HAT_KINDS = ["pith", "beret", "cap", "boonie", "ushanka", "helmet", "item", "none"] as const;
 export const FACE_KINDS = ["glasses", "shades"] as const;
 
 /** Kiểm tra danh mục (chạy trong kiểm thử): id / tokenId không trùng, chỉ dùng khoá cho phép, đủ số lượng. */

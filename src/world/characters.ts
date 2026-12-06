@@ -38,7 +38,7 @@ applyLooks();   // ngoại hình từ hồ sơ (khách / ví) + skin Bot ngẫu 
 export const entities: Entity[] = Array.from({ length: PLAYERS }, (_, i) => {
   const g = makeCrew(i); g.visible = false;
   const gid = i === 0 ? GUNS[W.cur].id : BOT_GUNS[(i - 1) % BOT_GUNS.length]; g.userData.gunId = gid;
-  attachGun(g, gid, true, defOf(SQUAD[i]).pack ? -0.27 : -0.16, skinsFor(i));   // CẢ 11 người dùng giá súng đầy đủ + poseFull (tay phải ôm báng, tay trái đỡ ốp tay) — cùng tư thế như cảnh intro
+  attachGun(g, gid, true, defOf(SQUAD[i]).pack ? -0.30 : -0.16, skinsFor(i));   // CẢ 11 người dùng giá súng đầy đủ + poseFull (tay phải ôm báng, tay trái đỡ ốp tay) — cùng tư thế như cảnh intro
   return { i, g, x: 0, z: 0, rot: 0, vy: 0, y: 0, dead: false, out: false, wait: 0, tx: 0, tz: 0, seat: -1, px: NaN, pz: NaN, hp: COMBAT.botHp, stun: 0, aim: 0, pitch: 0, kick: 0, rel: 0, flash: 0 };
 });
 export const bodies: Body[] = [];
@@ -48,7 +48,7 @@ export function rebuildCrew() {
     const old = e.g, vis = old.visible, gid = (old.userData.gunId ?? (e.i === 0 ? GUNS[W.cur].id : BOT_GUNS[(e.i - 1) % BOT_GUNS.length])) as GunId;
     scene.remove(old);
     const g = makeCrew(e.i); g.visible = vis; g.position.copy(old.position); g.rotation.y = old.rotation.y; g.userData.gunId = gid;
-    attachGun(g, gid, true, defOf(SQUAD[e.i]).pack ? -0.27 : -0.16, skinsFor(e.i));
+    attachGun(g, gid, true, defOf(SQUAD[e.i]).pack ? -0.30 : -0.16, skinsFor(e.i));
     e.g = g;
   }
 }

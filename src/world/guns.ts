@@ -3,6 +3,7 @@ import { PX, VB } from "./soldier";
 import type { GunId } from "../config";
 import { buildRifleSmooth, buildPistolSmooth, buildSniperSmooth } from "./gunsmooth";
 import { applyGunSkin } from "./gunskin";
+import { VARIANTS } from "./gunvariants";
 import type { GunSkin } from "../profile/types";
 export type GunSkins = Partial<Record<GunId, GunSkin>>;
 
@@ -28,7 +29,8 @@ const bx = (g: THREE.Object3D, w: number, h: number, d: number, x: number, y: nu
 
 /** Cả 3 súng đều là mô hình MỊN kiểu Roblox (gunsmooth.ts), cùng quy ước toạ độ / userData với súng voxel cũ nên mọi tư thế tay, nạp đạn, camera không phải sửa. */
 export function buildGun(id: GunId, skin?: GunSkin | null): THREE.Group {
-  const r = id === "rifle" ? buildRifleSmooth() : id === "pistol" ? buildPistolSmooth() : buildSniperSmooth(), fl = new THREE.Mesh(flashGeo, flashMat);
+  const vr = skin?.model ? VARIANTS[skin.model] : undefined;   // mẫu súng có hình dáng riêng (chỉ nhận nếu đúng loại súng)
+  const r = vr && vr.kind === id ? vr.build() : id === "rifle" ? buildRifleSmooth() : id === "pistol" ? buildPistolSmooth() : buildSniperSmooth(), fl = new THREE.Mesh(flashGeo, flashMat);
   if (skin) applyGunSkin(r, skin);   // skin súng = đổi màu đỉnh (gunskin.ts), không đổi hình
   fl.scale.set(1, 1, 2.4); fl.position.set(0, r.userData.my, r.userData.mz + 0.05); fl.visible = false; r.add(fl); r.userData.flash = fl; return r;
 }
@@ -86,10 +88,10 @@ export function attachGun(soldier: THREE.Group, id: GunId, full = false, backZ =
   else { pivot.add(holder); soldier.add(pivot); }
   for (const t of ["pistol", "rifle", "sniper"] as GunId[]) {   // 3 súng đeo trên người — cả người chơi lẫn đồng đội (bot cầm 1 khẩu thì khẩu đó không còn đeo)
     if (full) { const m = buildGun(t, skins?.[t]); m.visible = false; holder.add(m); rig.models[t] = m; }
-    const c = SLING[t], sl = new THREE.Group(), s = buildGun(t, skins?.[t]); s.position.z = c.mid; sl.add(s);
-    sl.position.set(c.p[0], c.p[1], t === "pistol" ? c.p[2] : backZ + c.p[2]); sl.scale.setScalar(c.s); sl.quaternion.setFromUnitVectors(Z, new THREE.Vector3(...c.dir).normalize());
-    extra.add(sl); rig.slung[t] = sl; rig.sscale[t] = c.s; rig.sq[t] = sl.quaternion.clone();
-    rig.sgr[t] = new THREE.Vector3(0, 0, c.mid * c.s).applyQuaternion(sl.quaternion).add(sl.position);   // chỗ nắm báng khi súng còn trên dây đeo / trong bao
+    const c = SLING[t], sl = new THREE.Group(), s = buildGun(t, skins?.[t]), mid = (s.userData.slingMid as number | undefined) ?? c.mid, sk = c.s * ((s.userData.slingK as number | undefined) ?? 1); s.position.z = mid; sl.add(s);
+    sl.position.set(c.p[0], c.p[1], t === "pistol" ? c.p[2] : backZ + c.p[2]); sl.scale.setScalar(sk); sl.quaternion.setFromUnitVectors(Z, new THREE.Vector3(...c.dir).normalize());
+    extra.add(sl); rig.slung[t] = sl; rig.sscale[t] = sk; rig.sq[t] = sl.quaternion.clone();
+    rig.sgr[t] = new THREE.Vector3(0, 0, mid * sk).applyQuaternion(sl.quaternion).add(sl.position);   // chỗ nắm báng khi súng còn trên dây đeo / trong bao
     if (!full) sl.visible = t !== id;
   }
   const hl = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.17, 0.115), MT.holster); hl.position.set(0.275, 0.7, 0.02); extra.add(hl);            // bao súng ngắn

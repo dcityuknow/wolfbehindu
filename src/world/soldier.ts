@@ -7,6 +7,7 @@ import * as THREE from "three";
  * Muốn đổi người / đội hình: sửa mảng CH bên dưới, và SQUAD trong config.ts.
  */
 import { PX, hb, vn, sm, lp, shade, camoFn, type Fn } from "./vxutil";
+import { OUTFIT_MODELS } from "../items";
 import { buildRobloxHead, type ExprOpt } from "./robloxHead";
 import { SB, T, rbox } from "./smooth";
 export { PX, shade };
@@ -34,7 +35,7 @@ export const CH: any[] = [
 ];
 const baseDef = (k: string) => CH.find((c) => c.k === k) ?? CH[0];
 /** Khoá cho phép ghi đè từ vật phẩm ngoại hình (khớp DEF_KEYS trong profile/catalog.ts). Khoá khác bị bỏ qua → vật phẩm không đổi được kích thước / hitbox. */
-const OV_KEYS = ["uni", "vest", "pouch", "tabs", "boots", "belt", "knee", "hat", "gloveColor", "pack", "face"];
+const OV_KEYS = ["uni", "vest", "pouch", "tabs", "boots", "belt", "knee", "hat", "gloveColor", "pack", "face", "outfitItem"];
 const NATION_KEYS = ["uni", "vest", "pouch", "tabs", "boots", "belt", "knee"];
 /** Gộp định nghĩa gốc của 1 quốc gia với phần ghi đè từ hồ sơ: outfitNation (mượn nguyên bộ quân phục nước khác) rồi từng khoá riêng lẻ. */
 export function mergeDef(base: any, ov: { def?: Record<string, unknown>; outfitNation?: string } | null | undefined) {
@@ -100,6 +101,7 @@ function addHat(v: VB, def: any, U: Fn) {
     case "beret": B(v, 0, 30.5, 0, 10, 3, 10, c); B(v, 1, 32.5, 0, 9, 1, 9, c); B(v, 4.5, 29.5, 2, 2, 2, 5, c); badge(-2.5, 31, 5.5); break;
     case "cap": B(v, 0, 30.5, 0, 9, 3, 9, c); B(v, 0, 32.5, 0, 9, 1, 9, typeof c === "function" ? def.uni.pal[0] : shade(c as number, 0.85)); B(v, 0, 29.5, 6, 8, 1, 4, h.visor); badge(0, 31, 5); break;
     case "boonie": B(v, 0, 31.5, 0, 9, 3, 9, c); B(v, 0, 29.5, 0, 13, 1, 13, typeof c === "function" ? def.uni.pal[0] : shade(c as number, 0.8)); B(v, 0, 30.5, 4.5, 9, 1, 1, 0x2a2a22); break;
+    case "item": B(v, 0, 31, 0, 10, 4, 10, c); break;   // bản voxel dự phòng: mũ riêng từng món chỉ có ở đầu Roblox (src/items/**)
     case "ushanka": B(v, 0, 31, 0, 10, 4, 10, c); B(v, -5, 27.5, 0, 2, 5, 6, shade(h.c, 0.85)); B(v, 5, 27.5, 0, 2, 5, 6, shade(h.c, 0.85)); B(v, 0, 29.5, -5.5, 10, 3, 1, shade(h.c, 0.85)); badge(0, 31, 5.5); break;
   }
 }
@@ -136,6 +138,15 @@ function buildFaceFx(neck: THREE.Group, skin: number): (mode: number) => void {
 }
 
 const HEAD_LOGGED = new Set<string>();   // chỉ log 1 lần / nước để biết đầu Roblox đã dựng được
+/** BA LÔ 3D dùng chung cho nhân vật VÀ ảnh item/phòng thay đồ: thân + nắp + 2 túi hông + 2 quai + đai ngang, theo màu `col`. Mặt +z (quai) áp vào lưng. Đơn vị px → đã nhân PX. */
+export function buildPackMesh(col: number, mat: THREE.Material): THREE.Mesh {
+  const M = new SB(), dark = shade(col, 0.55);
+  M.add(rbox(7, 9, 3, 0.8, 3), col, T(0, 0, 0)); M.add(rbox(7.4, 3.2, 3.5, 0.8, 3), shade(col, 1.12), T(0, 3.4, 0.15));
+  for (const s of [-1, 1]) { M.add(rbox(1.7, 4.4, 2.6, 0.6, 3), shade(col, 0.85), T(s * 4.3, -1.3, 0.1)); M.add(rbox(0.9, 8.4, 0.5, 0.2, 2), dark, T(s * 2.1, 0, 1.7)); }
+  M.add(rbox(7.2, 0.9, 3.3, 0.3, 2), dark, T(0, -1.2, 0.05));
+  const m = M.mesh(mat); m.scale.setScalar(PX); return m;
+}
+
 /** Dựng 1 người lính → { g, armL, armR, legL, legR }. Mặt nhìn +z, chân chạm y=0. `band` = màu băng tay nhận diện đồng đội. */
 export function buildSoldier(def: any, mat: THREE.Material, band: number) {
   const g = new THREE.Group(), U = camoFn(def.uni.pal, def.uni.kind, def.uni.seed), sk = [def.skin, shade(def.skin, 0.94)], SKN = (i: number, j: number, k: number) => (((i + j + k) & 1) ? sk[0] : sk[1]);
@@ -177,9 +188,9 @@ export function buildSoldier(def: any, mat: THREE.Material, band: number) {
       if (def.tabs && fr && j >= 9 && (i === 1 || i === 2 || i === 5 || i === 6)) return def.tabs;
       return U(i, j, k, 0, 0, 0);
     });
-    if (def.pack) B(bv, 0, 19, -3, 7, 8, 2, def.pack);
     if (pc && vest) { B(bv, -2.5, 15.5, 2.5, 2, 3, 1, pc); B(bv, 2.5, 15.5, 2.5, 2, 3, 1, pc); }
     g.add(bv.mesh(mat));
+    if (def.pack) { const pk = buildPackMesh(def.pack, mat); pk.position.set(0, 19 * PX, -3.2 * PX); g.add(pk); }   // cùng mô hình với item ba lô
   }
   const mkArm = (sx: number) => { // tay: cánh tay áo rằn ri + BÀN TAY (lòng bàn tay, 4 ngón, ngón cái — mỗi ngón gập được), băng màu đội, cờ ở mép ngoài tay áo
     const q = grp(sx * 6, 24), av = new VB(), skin = gl || def.skin;
@@ -260,5 +271,11 @@ export function buildSoldier(def: any, mat: THREE.Material, band: number) {
     q.userData.knee = knee; return q;
   };
   const legL = mkLeg(-1), legR = mkLeg(1);
+  // ÁO GIÁP RIÊNG TỪNG MÓN: mỗi món là 1 tệp trong src/items/** (def.outfitItem = id món) — thêm khối voxel lên thân / vai / tay / chân
+  const outfitModel = def.outfitItem ? OUTFIT_MODELS[def.outfitItem] : undefined;
+  if (outfitModel) {
+    const part = (parent: THREE.Object3D) => { const v = new VB(); return { box: (x: number, y: number, z: number, w: number, h: number, d: number, col: number | Fn) => B(v, x, y, z, w, h, d, col), done: () => { parent.add(v.mesh(mat)); } }; };
+    outfitModel({ g, hip, armL, armR, legL, legR, def, part, shade });
+  }
   return { g, armL, armR, legL, legR, hip, head: headRef, face: faceFx, expr: exprFx, extraMats, shades };
 }

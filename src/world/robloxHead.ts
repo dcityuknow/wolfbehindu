@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { PX, shade, camoFn, hb, vn } from "./vxutil";
 import { SB, T, rbox, superRound, tube, rrect, extrude, cylZ } from "./smooth";
+import { HAT_MODELS } from "../items";
 
 /**
  * ĐẦU KIỂU ROBLOX: đầu bo tròn mịn (siêu-elip-xoid) + mũ ACH rằn ri + kính bảo hộ trên mũ + kính râm ôm mặt + tai nghe có mic + dây quai cằm.
@@ -36,6 +37,7 @@ const mixHex = (a: number, b: number, t: number) => { const r = ((a >> 16) & 255
 function camoSoft(pal: number[], kind: string, seed: number) {
   const n = pal.length;
   if (kind === "pix") { const f = camoFn(pal, kind, seed, 0.8); return (x: number, y: number, z: number) => f(x, y, z, 0, 0, 0); }
+  if (kind === "stripe" || kind === "xmas" || kind === "mail") { const f = camoFn(pal, kind, seed); return (x: number, y: number, z: number) => f(Math.floor(x), Math.floor(y), Math.floor(z), 0, 0, 0); }
   return (x: number, y: number, z: number) => {
     let v = 0.62 * vn(x / 2.0, y / 2.0, z / 2.0, seed) + 0.38 * vn(x / 0.95 + 5, y / 0.95, z / 0.95, seed + 3); v = Math.max(0, Math.min(0.9999, (v - 0.5) * 2.1 + 0.5));
     const f = v * n, i = Math.floor(f), fr = f - i; let c = pal[i];
@@ -106,6 +108,8 @@ function addHair(M: SB, hair: number) {
 function addHat(M: SB, def: any, camo: ColF) {
   const h = def.hat, solid = typeof h.c === "number";
   const col = (f = 1): ColF => (solid ? numCol(h.c, f) : (x, y, z) => shade(camo(x + 1.3, y, z - 2.1), f));
+  // MŨ RIÊNG TỪNG MÓN: mỗi món là 1 tệp trong src/items/** (h.kind === "item", h.id = id món) — sửa hình dạng ngay trong tệp đó
+  if (h.kind === "item") { HAT_MODELS[h.id]?.({ M, h, col, numCol, lathe, V }); return; }
   switch (h.kind) {
     case "pith": {   // mũ cối: vành rộng + chỏm tròn + dải viền + sao
       M.add(lathe([[0, 5.0], [6.2, 4.7], [6.55, 4.87], [6.35, 5.13], [4.0, 5.27], [0, 5.27]], 1, 0.15), numCol(h.brim));
@@ -154,9 +158,10 @@ function addGlasses(M: SB, G: SB, f: { kind: string; c: number }) {
   }
   M.add(tube([V(-0.3, yE + 0.1, surfZ(0, yE) + dz), V(0, yE + 0.25, surfZ(0, yE) + dz + 0.05), V(0.3, yE + 0.1, surfZ(0, yE) + dz)], 0.1, 8, 6), col);
 }
-export function buildRobloxHead(def: any, mat: THREE.Material, _U?: unknown) {
+/** `only`: chỉ dựng riêng MŨ ('hat') hoặc KÍNH ('face') — không đầu / tóc / tai nghe / biểu cảm — để chợ vẽ ảnh minh hoạ đúng món đồ (ui/itemThumb.ts). */
+export function buildRobloxHead(def: any, mat: THREE.Material, _U?: unknown, only?: "hat" | "face") {
   const skin: number = def.headSkin ?? def.skin, pal: number[] = def.uni.pal;
-  const helmet = def.hat?.kind === "helmet", us = !!def.hat?.nvg;   // us = bộ phụ kiện chiến thuật đầy đủ (kính bảo hộ, kính râm, tai nghe) · helmet = có mũ sắt ACH
+  const helmet = def.hat?.kind === "helmet", us = !!def.hat?.nvg && !only;   // us = bộ phụ kiện chiến thuật đầy đủ (kính bảo hộ, kính râm, tai nghe) · helmet = có mũ sắt ACH
   const camo = camoSoft(pal, def.uni.kind === "plain" ? "blob" : def.uni.kind, def.uni.seed + 5);
   const gloss = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.16, metalness: 0.25, side: THREE.DoubleSide });
   const shell = new THREE.Group(); shell.scale.setScalar(PX * HK);
@@ -166,10 +171,10 @@ export function buildRobloxHead(def: any, mat: THREE.Material, _U?: unknown) {
   const BLK = 0x1b1c1f, BLK2 = 0x2a2c30, GREY = 0x4a4d52;
 
   /* ── đầu: da mịn, hơi tối ở cằm ── */
-  M.add(superRound(HEAD.W, HEAD.H, HEAD.D, HEAD.nxz, HEAD.ny), (x, y, z) => shade(skin, 0.9 + 0.1 * sstep(0.2, 5.2, y) - 0.03 * Math.max(0, -z) / 3), T(0, HEAD.cy, 0));
+  if (!only) M.add(superRound(HEAD.W, HEAD.H, HEAD.D, HEAD.nxz, HEAD.ny), (x, y, z) => shade(skin, 0.9 + 0.1 * sstep(0.2, 5.2, y) - 0.03 * Math.max(0, -z) / 3), T(0, HEAD.cy, 0));
   /* miệng: do bộ mặt động (buildFaceFx) vẽ — khép = nét nhỏ hơi cong như mặt Roblox, mở/cười/mếu khi nói và biểu cảm */
 
-  if (helmet) {
+  if (helmet && only !== "face") {
   /* ── mũ ACH: vỏ rằn ri liền mạch theo vị trí, mép dưới tối hơn (giả bóng đổ) ── */
   M.add(domeGeo(), (x, y, z) => { const c = camo(x + 1.3, y, z - 2.1); const d = sstep(HELM.y0 + 0.05, HELM.y0 + 0.9, y); return shade(c, 0.74 + 0.26 * d + 0.04 * (hb(Math.floor(x * 6), Math.floor(y * 6), Math.floor(z * 6), 3) - 0.5)); });
   M.add(domeInner(), 0x23251d);
@@ -227,11 +232,11 @@ export function buildRobloxHead(def: any, mat: THREE.Material, _U?: unknown) {
   }
 
   }
-  if (!us) { addHair(M, def.hair); if (helmet) addHelmetBadge(M, def.hat); else addHat(M, def, camo); }   // nước khác: tóc + mũ riêng
-  if (!us && def.face) addGlasses(M, G, def.face);   // kính ngoại hình (vật phẩm slot face): chỉ vùng mắt, mỏng
+  if (!us) { if (!only) addHair(M, def.hair); if (only !== "face") { if (helmet) addHelmetBadge(M, def.hat); else addHat(M, def, camo); } }   // nước khác: tóc + mũ riêng
+  if (!us && def.face && only !== "hat") addGlasses(M, G, def.face);   // kính ngoại hình (vật phẩm slot face): chỉ vùng mắt, mỏng
   shell.add(M.mesh(mat)); const gm = G.mesh(gloss); shell.add(gm);
   const shades = new THREE.Group(); shades.add(SH.mesh(mat), SHG.mesh(gloss)); shell.add(shades);
-  const fx = buildFaceFx(shell, skin, shades, def.hair, us);
+  const fx = only ? { face: () => {}, expr: () => {} } : buildFaceFx(shell, skin, shades, def.hair, us);
   return { neck, face: fx.face, expr: fx.expr, mats: [gloss] as THREE.Material[], shades };
 }
 

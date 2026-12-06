@@ -8,9 +8,9 @@ import { SB, T, rbox, cylZ, coneZ, tube } from "./smooth";
  * GIỮ NGUYÊN quy ước của súng voxel cũ để gunpose.ts / camera.ts / nạp đạn không phải sửa: nòng hướng +z, gốc = chỗ tay phải nắm báng,
  * userData: muzzle · fore · mag (nhóm riêng) · magHome · slide (nhóm riêng, lùi -z khi bắn) · travel.
  */
-const SMAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.22 });
-const GLASS = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.08, metalness: 0.3 });
-const BLK = 0x1c1d21, DK = 0x2b2d33, DK2 = 0x383b42, OLV = 0x56663f, OLV2 = 0x46543a, YEL = 0xffc933, STEEL = 0x8d929b, RUBBER = 0x121316;
+export const SMAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.22 });
+export const GLASS = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.08, metalness: 0.3 });
+export const BLK = 0x1c1d21, DK = 0x2b2d33, DK2 = 0x383b42, OLV = 0x56663f, OLV2 = 0x46543a, YEL = 0xffc933, STEEL = 0x8d929b, RUBBER = 0x121316;
 
 export function buildRifleSmooth(): THREE.Group {
   const g = new THREE.Group(), mag = new THREE.Group(), slide = new THREE.Group();
@@ -79,7 +79,7 @@ export function buildRifleSmooth(): THREE.Group {
 }
 
 /** Tạo khung chung: trả về các bộ gom + hàm hoàn tất (gắn nhóm băng đạn / thanh trượt, userData theo quy ước cũ). */
-function finish(S: SB, G: SB, L: SB, M: SB, home: THREE.Vector3, magRot: number, ud: { muzzle: THREE.Vector3; fore: THREE.Vector3; travel: number; my: number; mz: number }) {
+export function finish(S: SB, G: SB, L: SB, M: SB, home: THREE.Vector3, magRot: number, ud: { muzzle: THREE.Vector3; fore: THREE.Vector3; travel: number; my: number; mz: number; slingMid?: number; slingK?: number }) {
   const g = new THREE.Group(), mag = new THREE.Group(), slide = new THREE.Group();
   g.add(S.mesh(SMAT)); if (!G.empty) g.add(G.mesh(GLASS, false));
   if (!L.empty) slide.add(L.mesh(SMAT)); mag.add(M.mesh(SMAT)); mag.rotation.x = magRot; mag.position.copy(home); g.add(mag, slide);

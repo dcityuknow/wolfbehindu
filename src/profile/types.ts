@@ -7,8 +7,8 @@ export type Slot = (typeof SLOTS)[number];
 export type Rarity = "common" | "uncommon" | "rare" | "epic" | "legendary";
 export type GunKind = "pistol" | "rifle" | "sniper";
 
-/** Bảng màu súng: chỉ đổi MÀU (ốp tay/báng, điểm nhấn vàng, thân đen) — không đổi hình dáng. */
-export interface GunSkin { furniture?: number; accent?: number; body?: number; steel?: number }
+/** Skin súng: bảng MÀU (ốp tay/báng, điểm nhấn vàng, thân đen) + tuỳ chọn `model` = mẫu súng có HÌNH DÁNG riêng (world/gunvariants.ts). Chỉ ngoại hình — số liệu bắn vẫn theo loại súng gốc. */
+export interface GunSkin { furniture?: number; accent?: number; body?: number; steel?: number; model?: string }
 export interface HorseCoatLook { body: number; mane: number; light: number; hoof: number; muzzle: number; legs?: number }
 export interface SaddleLook { pad: number; leather: number; dark: number }
 

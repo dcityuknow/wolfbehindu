@@ -61,7 +61,20 @@ export function refreshFpLook() {
     (fpMats[1] as THREE.MeshStandardMaterial).color.setHex(glove); (fpMats[2] as THREE.MeshStandardMaterial).color.setHex(glove);
     if (d0.gloveColor !== undefined) { (fpMats[3] as THREE.MeshStandardMaterial).color.setHex(shade(glove, 0.6)); (fpMats[4] as THREE.MeshStandardMaterial).color.setHex(shade(glove, 1.3)); }
   }
-  const skins = skinsFor(0); GUNS.forEach((g, i) => { if (viewGuns[i]) applyGunSkin(viewGuns[i], skins[g.id] ?? null); });
+  const skins = skinsFor(0);
+  GUNS.forEach((g, i) => {
+    const sk = skins[g.id] ?? null, want = sk?.model;
+    if (viewGuns[i] && fpModel[i] !== want) swapViewGun(i, g.id, want);   // đổi MẪU súng (hình dáng khác) → dựng lại súng góc nhìn thứ nhất, giữ nguyên bàn tay phải
+    if (viewGuns[i]) applyGunSkin(viewGuns[i], sk);
+  });
+}
+const fpModel: (string | undefined)[] = [];   // mẫu súng đang gắn ở từng viewmodel (undefined = súng gốc)
+function swapViewGun(i: number, id: (typeof GUNS)[number]["id"], model: string | undefined) {
+  const old = viewGuns[i], right = fpHandsR[i], nu = buildGun(id, model ? { model } : null);
+  old.remove(right); nu.add(right); nu.rotation.y = Math.PI; nu.visible = old.visible;
+  camera.remove(old); camera.add(nu); nu.traverse((c: THREE.Object3D) => c.layers.set(1));
+  old.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); });
+  viewGuns[i] = nu; fpModel[i] = model;
 }
 export const swimArms: THREE.Group[] = [];   // hai tay quạt nước ở góc nhìn thứ nhất khi bơi
 export let viewNade: THREE.Group;            // tay phải cầm lựu đạn (góc thứ nhất)

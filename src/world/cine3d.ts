@@ -351,7 +351,7 @@ function buildRigs() {
   if (rigs.length) return;
   for (let i = 0; i < N; i++) {
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
-    const s = buildSoldier(defOf(SQUAD[i]), m, COLORS[i]), gun = attachGun(s.g, GUN_IDS[i], false, defOf(SQUAD[i]).pack ? -0.27 : -0.16);
+    const s = buildSoldier(defOf(SQUAD[i]), m, COLORS[i]), gun = attachGun(s.g, GUN_IDS[i], false, defOf(SQUAD[i]).pack ? -0.30 : -0.16);
     // Cảnh mở đầu: sau lưng là ba lô dù nên TẤT CẢ súng đeo ở hông (không vắt sau lưng, không cầm tay): súng dài hai bên hông, súng ngắn trong bao, lựu đạn + túi đạn hông trái
     const HIP: Record<string, { p: [number, number, number]; s: number }> = { rifle: { p: [-0.4, 0.8, -0.1], s: 0.85 }, sniper: { p: [0.4, 0.78, -0.1], s: 0.72 } };
     for (const t of ["rifle", "sniper"] as const) { const sl = gun.slung[t]!, h = HIP[t]; sl.position.set(...h.p); sl.scale.setScalar(h.s); sl.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, -1, 0.04).normalize()); }

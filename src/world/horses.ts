@@ -18,6 +18,7 @@ import { hooks } from "../gameplay/combat";
 import { sfx, horseVoice, warmHorseVoices } from "../audio";
 import { toast } from "../ui/dom";
 import { locale } from "../i18n";
+import type { HorseCoatLook, SaddleLook } from "../profile/types";
 
 /**
  * NGỰA HOANG: HORSE.count con rải ngẫu nhiên khắp đảo (mỗi lần vào game một kiểu), mỗi con một màu lông.
@@ -61,6 +62,8 @@ export const COATS: Coat[] = [
 /* ───── nạp Horse.glb (một lần) ───── */
 interface Rig { nM: number; geo: THREE.BufferGeometry; cat: Uint8Array; meanY: Float32Array; times: Float32Array; vals: Float32Array; nT: number; dur: number }
 let RIG: Rig | null = null, loadFailed = false;
+let rigWaiters: Array<(ok: boolean) => void> = [];   // chợ / phòng thay đồ chờ mô hình ngựa nạp xong (khai báo TRƯỚC hàm load bên dưới)
+const rigDone = (ok: boolean) => { const w = rigWaiters; rigWaiters = []; for (const f of w) f(ok); };
 // 6 màu đỉnh gốc của file (tuyến tính): thân · móng · mõm · bờm/đuôi · chóp (trán/đuôi) · mắt
 const CAT_COL = [[0.38, 0.11, 0.04], [0.1, 0.02, 0.01], [0.11, 0.04, 0.04], [0.05, 0.01, 0.01], [0.52, 0.28, 0.15], [0.04, 0.01, 0.01]];
 (function load() {
@@ -76,8 +79,9 @@ const CAT_COL = [[0.38, 0.11, 0.04], [0.1, 0.02, 0.01], [0.11, 0.04, 0.04], [0.0
       }
       geo.morphAttributes.position.push(new THREE.BufferAttribute(standTarget(P, mp), 3));   // morph thứ 16 = TƯ THẾ ĐỨNG (chân thẳng, đuôi cụp)
       RIG = { nM: nT + 1, geo, cat, meanY, times: tr.times as Float32Array, vals: tr.values as Float32Array, nT, dur: clip.duration };
-    }, (e) => { loadFailed = true; console.warn("[horses] không đọc được Horse.glb", e); });
-  } catch (e) { loadFailed = true; console.warn("[horses] lỗi nạp Horse.glb", e); }
+      rigDone(true);
+    }, (e) => { loadFailed = true; console.warn("[horses] không đọc được Horse.glb", e); rigDone(false); });
+  } catch (e) { loadFailed = true; console.warn("[horses] lỗi nạp Horse.glb", e); rigDone(false); }
 })();
 
 
@@ -237,7 +241,7 @@ const V = new THREE.Vector3(), V2 = new THREE.Vector3(), AMP = [0, 0, 0.4, 0.72,
 const ease = (u: number) => u * u * (3 - 2 * u);
 const lerpN = THREE.MathUtils.lerp, clampN = THREE.MathUtils.clamp;
 const vi = () => locale.lang === "vi";
-const RIDE_Y = 0.9;   // người chơi (gốc ở chân) ngồi TRÊN yên: hông cao hơn lưng ngựa (đã đo: lưng ≈ 1,4 m) để chân vắt ra ngoài thân, không lẫn vào ngựa
+export const RIDE_Y = 0.9;   // người chơi (gốc ở chân) ngồi TRÊN yên: hông cao hơn lưng ngựa (đã đo: lưng ≈ 1,4 m) để chân vắt ra ngoài thân, không lẫn vào ngựa
 const near60 = (h: Horse) => { const m = me(); return Math.hypot(m.x - h.x, m.z - h.z) < 60; };
 
 
@@ -377,8 +381,11 @@ function styleMine(h: Horse) {
   if (L.horse) paint(h.mesh.geometry as THREE.BufferGeometry, RIG!, { name: h.name, ...L.horse }, h.seed);
   else if (orig && RIG) paint(h.mesh.geometry as THREE.BufferGeometry, RIG, orig, h.seed);
   (h.mesh.geometry.attributes.color as THREE.BufferAttribute).needsUpdate = true;
-  const S = L.saddle;
-  h.saddle.children.forEach((c, i) => {
+  paintSaddle(h.saddle, L.saddle);
+}
+/** Tô màu yên theo bộ yên `S` (không có = màu gốc). Dùng chung cho ngựa trong ván và ngựa xem trước ở chợ / phòng thay đồ. */
+function paintSaddle(saddle: THREE.Group, S: SaddleLook | undefined) {
+  saddle.children.forEach((c, i) => {
     const m = (c as THREE.Mesh).material as THREE.MeshStandardMaterial, o = c.userData.orig as number | undefined; if (o === undefined) return;
     m.color.setHex(!S ? o : i === 0 ? S.pad : i === 1 ? S.leather : i === 2 || i === 3 ? shadeHex(S.leather, 0.82) : i === 4 || i === 6 ? S.dark : o);   // 0 đệm · 1 yên · 2-3 cổ/đuôi yên · 4,6 dây
   });
@@ -551,6 +558,25 @@ function frostTick(h: Horse, dt: number) {
   setFrost(h.uF, h.cold);
 }
 const SADDLE_Y = 1.36;
+
+/* ───── NGỰA XEM TRƯỚC (chợ + phòng thay đồ: ảnh vật phẩm ngựa / yên và khung "nhân vật cưỡi ngựa") ───── */
+/** Chờ mô hình Horse.glb nạp xong (true) — false nếu nạp lỗi. Nạp xong rồi thì trả về ngay. */
+export function horseRigReady(): Promise<boolean> {
+  return RIG ? Promise.resolve(true) : loadFailed ? Promise.resolve(false) : new Promise<boolean>((r) => rigWaiters.push(r));
+}
+/**
+ * Ngựa THẬT (cùng Horse.glb + cùng cách tô màu với ngựa trong ván) đứng yên, nhìn về +z, chân chạm y = 0, yên đặt đúng chỗ người ngồi (RIDE_Y).
+ * `coat` = màu lông (không có → nâu đỏ), `saddle` = bộ màu yên, `withSaddle` = có đặt yên lên lưng hay không. Chưa nạp xong mô hình → null.
+ * Mỗi lần gọi là một bản geometry riêng → gọi disposeGroup() khi bỏ.
+ */
+export function buildHorsePreview(coat: HorseCoatLook | undefined, saddle: SaddleLook | undefined, withSaddle: boolean): THREE.Group | null {
+  if (!RIG) return null;
+  const p = makeHorse(RIG, coat ? { name: "preview", ...coat } : COATS[4], 123), inf = p.mesh.morphTargetInfluences!;
+  for (let i = 0; i < RIG.nT; i++) inf[i] = 0; inf[RIG.nT] = 1;                                   // đúng tư thế ĐỨNG của ngựa trong ván khi đứng yên (a = 0)
+  p.mesh.position.set(0, -yOff(0) * HORSE.scale, 25 * HORSE.scale);
+  p.saddle.visible = withSaddle; p.saddle.position.y = SADDLE_Y; paintSaddle(p.saddle, saddle);
+  return p.root;
+}
 export function updateHorses(dt: number, t: number) {
   if (!ready) { if (RIG) { spawn(RIG); warmHorseVoices(); } else return; }
   const R = RIG!, pl = G.phase === "play" && !CINE.active && !G.ghost ? me() : null, nT = R.nT, tm = R.times, vv = R.vals, nk = tm.length;

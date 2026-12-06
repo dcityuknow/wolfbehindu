@@ -33,7 +33,7 @@ export function textSprite(draw: (x: CanvasRenderingContext2D, w: number, h: num
 export function makeActor(i: number): Actor {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
   const def = defOf(SQUAD[i]), s = buildSoldier(def, mat, COLORS[i]);
-  const gr = attachGun(s.g, BOT_GUNS[i], true, def.pack ? -0.27 : -0.16)   // full = cùng bộ súng + tư thế cầm súng như người chơi trong game;
+  const gr = attachGun(s.g, BOT_GUNS[i], true, def.pack ? -0.30 : -0.16)   // full = cùng bộ súng + tư thế cầm súng như người chơi trong game;
   const root = new THREE.Group(); root.rotation.order = "YXZ"; root.add(s.g);
   const tag = textSprite((x, w, h) => { x.font = "bold 22px system-ui"; x.textAlign = "center"; x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(4, 3, w - 8, h - 6); x.fillStyle = "#fff"; x.fillText(NAMES[i], w / 2, 24); }, 128, 32, 0.95, 0.24);
   tag.position.y = 2.25; root.add(tag);
