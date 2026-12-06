@@ -1,4 +1,5 @@
 import { mountStage, unmountStage, setDead, setSelected } from "../ui/meetStage";
+import { emit } from "../events";
 import { startDebate, stopDebate, playerSays, lockBallots } from "./debate";
 import { t } from "../i18n";
 import { $, show, hide, toast, sleep } from "../ui/dom";
@@ -6,14 +7,14 @@ import { G } from "../state";
 import { entities, bodies, markDead, me, setAlerts } from "../world/characters";
 import type { Entity } from "../types";
 import { nearestFreeSeat, sit, standAll } from "./seats";
-import { exile } from "./hostile";
+import { brandSpy, isBranded } from "./hostile";
 import { NAMES, NO_TARGET, CALL_SECONDS, CAMP_REACH, MEET_SECONDS } from "../config";
 import { beginTribunal } from "./tribunal";
 import { locale } from "../i18n";
 import { clearCombat } from "./combat";
 import { ctx } from "../web3/context";
 import { callMeeting, castVote, fetchStatuses, getRoom, parseEvents, tallyAndFinalize, reportFriendlyKill, setBotPlan, botsCatchUp } from "../web3/chain";
-import { ensureActed, finish, nextRound, checkpoint } from "./round";
+import { ensureActed, finish, nextRound, checkpoint, scheduleDummyAct } from "./round";
 import { splash, hideSplash } from "../ui/hud";
 import { UI } from "../story";
 import { sfx, cineSfx } from "../audio";
@@ -41,6 +42,7 @@ export function openCall(why: string, caller: number) {
 export function trySit() {
   const m = me(); if (G.ghost || m.seat >= 0 || G.phase !== "play") return false;
   if (Math.hypot(m.x, m.z) > CAMP_REACH) return false;
+  if (isBranded()) { toast(UI.brandedNoSit); return true; }   // đã bị coi là gián điệp: đồng đội không cho ngồi, chỉ có bắn
   const k = nearestFreeSeat(m.x, m.z); if (k < 0) return false;
   sit(m, k);
   if (!G.call) openCall(G.bodyKnown ? UI.bodyFound : UI.callMeeting, G.slot);
@@ -62,7 +64,12 @@ export function updateCall(dt: number) {
 async function beginMeeting(absent: Entity[]) {
   const c = G.call; if (!c) return; G.call = null;
   $("#callbar").innerHTML = UI.callChain;
-  if (absent.some((e) => e.i === G.slot)) { $("#callbar").style.display = "none"; setAlerts(() => false, 0); return exile(); }   // you did not come: branded the spy
+  if (absent.some((e) => e.i === G.slot)) {   // you did not come in time: branded the spy — the meeting is cancelled and the WHOLE squad hunts you down (not an instant death: you die only if they actually kill you)
+    $("#callbar").style.display = "none"; setAlerts(() => false, 0);
+    G.reporting = false; G.reporter = -1; standAll(); scheduleDummyAct();
+    toast(UI.brandedYou); brandSpy(); return;
+  }
+  if (!G.ghost) emit({ type: "camp:ontime" });   // bạn đã ngồi vào lửa trại kịp giờ
   for (const e of absent) { // bots that did not come are branded spies and expelled (recorded on-chain as a death)
     toast(UI.branded(NAMES[e.i])); G.dead.add(e.i); e.out = true; e.g.visible = false;
     try { await reportFriendlyKill(e.i); } catch { /* ghi on-chain thất bại: vẫn loại khỏi cuộc họp phía client */ }
@@ -169,6 +176,7 @@ async function vote(t: number | null) {
     const r = await tallyRetry(), ev = parseEvents(r);
     const ej = ev.find((x: any) => x.name === "PlayerEjected"), end = ev.find((x: any) => x.name === "GameEnded");
     const slot = ej ? Number(ej.args.slotId) : null;
+    if (ej && ej.args.wasImpostor) emit({ type: "vote:spyEjected" });
     await trib.resolve(slot, !!(ej && ej.args.wasImpostor)); trib = null;   // công bố + xử bắn (hoặc "hòa")
     if (slot !== null) { const e = entities[slot]; if (slot === G.slot) G.ghost = true; G.dead.add(slot); e.out = true; e.g.visible = false; }
     if (end) finish(Number(end.args.winner)); else nextRound();

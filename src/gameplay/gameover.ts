@@ -1,4 +1,5 @@
 import { t } from "../i18n";
+import { emit } from "../events";
 import { G } from "../state";
 import { entities } from "../world/characters";
 import { $, show, hide } from "../ui/dom";
@@ -45,6 +46,7 @@ export async function deathFlow(o: { title: string; desc: string; fall?: boolean
 export function endBecauseKilled() {
   if (G.phase === "end") return;
   G.phase = "end"; G.call = null; clearTimeout(G.scheduleTimer); document.exitPointerLock?.();
+  emit({ type: "round:end", winner: 3, role: G.role, alive: false, hunted: false, rounds: G.round });
   hide("#meet"); hide("#mini"); G.mini = false;
   const w = document.getElementById("wanted"); if (w) w.style.display = "none";
   void deathFlow({

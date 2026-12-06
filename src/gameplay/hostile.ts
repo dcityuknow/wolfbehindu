@@ -1,4 +1,5 @@
 import { hitPlayer } from "../world/hitreact";
+import { emit } from "../events";
 import { playBark } from "../meetVoice";
 import { deathFlow } from "./gameover";
 import * as THREE from "three";
@@ -36,6 +37,9 @@ interface M { mood: 0 | 1 | 2 | 3 | 4; ix: number; iz: number; t: number; since:
 const ms: M[] = entities.map(() => ({ mood: 0, ix: 0, iz: 0, t: 0, since: 0, q: 0, cd: 0, burst: 0, rest: 0, react: 0, say: 0, nades: 3, nc: 0, sw: 0, mv: 0, mvT: 0, sd: 1, cov: null, am: { pistol: 12, rifle: 30, sniper: 5 }, rl: 0, rlOn: false, swt: 0, st: 0, spot: 0, hint: NaN, hp: 0, base: 0, hurt: false }));
 /** mood 4 = TÌM KIẾM: bị bắn / thấy đường đạn lướt qua → nhìn ngay về hướng đạn bay tới, rồi quét xung quanh từ XA (ngước lên đỉnh/chân trời) tới GẦN (hạ mắt xuống chân), thấy người bắn thì bắn trả. */
 let clock = 0, strikes = 0, lastStrike = -99, exposed = false, lastNade = -99;
+/** Bị coi là gián điệp vì KHÔNG VỀ KỊP lửa trại khi có họp: cả đội truy sát (không chết ngay). Giữ nguyên cho tới hết ván — không còn họp nào để giải oan. */
+let branded = false;
+export const isBranded = () => branded;
 export const busy = (i: number) => ms[i].mood > 0;
 
 const ASK = ["Are you insane? I'm your teammate!", "Why would you shoot me? Explain!", "What's going on?! Put the gun down!", "Huh?! You just shot me!", "Don't tell me you're... Stay right there!", "I didn't do anything! Why?!"];
@@ -195,6 +199,19 @@ export function hostileReset() {
   for (const b of bubs) b.style.display = "none";
   try { window.speechSynthesis?.cancel(); } catch { /* */ }
   for (const e of entities) if (e.i !== G.slot) { e.aim = 0; e.pitch = 0; }
+  if (branded) huntPlayer();   // đã bị gán là gián điệp thì không có "hoà giải" nữa
+}
+/** Cả đội (còn sống) quay súng truy sát người chơi: hiện cảnh báo WANTED, ai cũng thù địch ngay (xem expose). */
+function huntPlayer() {
+  exposed = true; strikes = Math.max(strikes, 2); wanted.style.display = "block";
+  const hunters = entities.filter((e) => e.i !== G.slot && !e.dead && !e.out);
+  hunters.forEach((e, k) => { rage(e, 0.4 + k * 0.15 + Math.random() * 0.6); ms[e.i].since = 0; });
+  if (hunters.length) say(hunters[0].i, UI.firstAccuse, true, "That's him! Squad, FIRE!");
+  hunters.slice(1, 4).forEach((e) => say(e.i, pick(ALARM), false));
+}
+/** Họp được triệu tập mà người chơi không kịp ngồi vào lửa trại: bị coi là gián điệp — cả đội truy sát. Chỉ khi hết máu mới bị hạ (executed), KHÔNG chết ngay. */
+export function brandSpy() {
+  branded = true; emit({ type: "hunt:start" }); huntPlayer();
 }
 
 /* ───────────── Bot thù địch ───────────── */
@@ -210,10 +227,9 @@ export function hurtPlayer(d: number, from: { x: number; z: number } | null = nu
   if (G.phase !== "play" || W.hp <= 0) return;
   W.hp = Math.max(0, W.hp - d); flashRed(d);
   hitPlayer(me(), from, d, blast);   // giật camera / súng / avatar theo vùng trúng + nhớ hướng đạn cho cảnh chết
-  if (W.hp <= 0) executed();
+  if (W.hp <= 0) executed(branded ? ENDING.absent : ENDING.shot);
 }
 /** Out of health: the squad executes you. Game over right now; the death is written to the contract. */
-export const exile = () => executed(ENDING.absent);   // missed a called meeting -> branded the spy, same recorded ending
 function executed(S: { title: string; crew: string; spy: string; over: string } = ENDING.shot) {
   const fall = G.phase === "play";   // vắng mặt buổi họp (exile) thì không có cảnh ngã
   G.phase = "end"; G.call = null; clearTimeout(G.scheduleTimer); document.exitPointerLock(); wanted.style.display = "none";

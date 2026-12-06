@@ -1,4 +1,5 @@
 import { playBark } from "../meetVoice";
+import { emit } from "../events";
 import { t } from "../i18n";
 import * as THREE from "three";
 import { G } from "../state";
@@ -112,6 +113,7 @@ function fire() {
       const fall = r.t < g.range * 0.4 ? 1 : 1 - 0.45 * ((r.t - g.range * 0.4) / (g.range * 0.6));   // xa thì yếu đi
       const dm = g.dmg * fall * (r.head ? COMBAT.headMul : 1);
       impact(P, "blood"); damageEntity(r.e, dm, r.head, classifyHit(r.e, P, D, r.head, dm));
+      emit({ type: "hit", gun: g.id, head: !!r.head, dist: r.t, killed: r.e.hp <= 0 });   // thành tựu (profile/achievements.ts) — chỉ phát sự kiện
     } else if (r.horse) {                                                               // ngựa: máu bắn tung toé + mất máu (xem world/horses.ts)
       const fall = r.t < g.range * 0.4 ? 1 : 1 - 0.45 * ((r.t - g.range * 0.4) / (g.range * 0.6));
       hitHorse(r.horse, g.dmg * fall * (r.head ? COMBAT.headMul : 1), P); sfx.hit(); hitMark(r.head ? 2 : 1);
@@ -253,6 +255,7 @@ function explode(p: THREE.Vector3, water = false, bot = false) {
     if (intersectWalls(rc).length) dmg *= 0.25;             // có vật chắn: giảm mạnh
     const push = Math.min(1.5, 2.5 / (d + 1)); e.x += U.x * push; e.z += U.z * push;  // hất ra
     damageEntity(e, dmg, false, classifyBlast(e, p, dmg));
+    if (e.hp <= 0) emit({ type: "grenade:kill" });
   }
 }
 /** Bot ném lựu đạn về phía (tx, ty, tz): tính đường bay parabol để rơi gần đích (bay ~0,7–2 s), nổ sau khi chạm đất ~0,9 s để người chơi kịp chạy. */

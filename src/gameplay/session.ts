@@ -1,4 +1,6 @@
 import { $, toast } from "../ui/dom";
+import { applyLooks } from "../profile/apply";
+import { rebuildForMatch } from "../profile/start";
 import { G } from "../state";
 import { connect } from "../web3/wallet";
 import { createSoloGame, fetchMyRole, fetchStatuses } from "../web3/chain";
@@ -18,6 +20,7 @@ export async function startSolo() {
   let cine: ReturnType<typeof playCutscene> | undefined;
   try {
     await connect();
+    applyLooks();                                  // ngoại hình theo ví vừa đăng nhập (+ skin Bot ngẫu nhiên) — cutscene đã thấy đúng bộ đồ
     cine = playCutscene();                         // cutscene chạy song song lúc tạo phòng + chia vai trò FHE
     const opAddr = await prepareOperator(); await createSoloGame(opAddr); await activateOperator();
     G.role = await fetchMyRole();
@@ -25,6 +28,7 @@ export async function startSolo() {
     showHud(); setRoleLabel(G.role); await roleSplash(G.role);
     window.bootLoad?.(true);                                              // dựng 11 nhân vật + thế giới có thể khựng → phủ màn Loading (chữ Z) cho mượt
     await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+    rebuildForMatch();                                                    // dựng lại 11 lính + tay/súng góc 1 theo ngoại hình
     clearBlood(); resetHorses(); spawnAll();
     entities.forEach((e, i) => { const l = LAND[i]; if (l) { e.x = l.x; e.z = l.z; e.y = groundAt(l.x, l.z); e.px = NaN; e.tx = e.x; e.tz = e.z; } });   // vào game đúng chỗ đã đáp xuống
     G.phase = "play"; scheduleDummyAct();

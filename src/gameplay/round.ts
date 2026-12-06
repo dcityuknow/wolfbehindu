@@ -1,4 +1,5 @@
 import { G } from "../state";
+import { emit } from "../events";
 import { entities, bodies, spawnAll } from "../world/characters";
 import { setRound, showEnd } from "../ui/hud";
 import { checkpointOnChain, getRoom, secretAct } from "../web3/chain";
@@ -34,6 +35,7 @@ export function finish(winner: number) { // 1 = Crewmates, 2 = Impostors (3 = fr
   if (G.phase === "end") return;   // already over (e.g. executed by the squad) — never overwrite that ending
   const massacre = winner === 1 && G.role === 0 && alone();   // biệt kích tự tay bắn hạ cả đội (gồm cả gián điệp) → kết cục riêng
   captureCrew(); G.phase = "end";
+  emit({ type: "round:end", winner, role: G.role, alive: !G.ghost && !G.dead.has(G.slot), hunted: false, rounds: G.round });
   const showResult = () => {
     showEnd(winner === 1, (winner === 2) === (G.role === 1), massacre);
     $("#ed").insertAdjacentHTML("beforeend", '<br><br><div id="reveal"></div>'); void revealPanel();   // ván xong -> mở khoá vai trò để ai cũng đối chiếu được
