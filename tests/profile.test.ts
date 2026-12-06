@@ -12,7 +12,7 @@ for (const a of ACHIEVEMENTS) assert.equal(BY_ID[a.reward].unlock, a.id, a.id); 
 // vật phẩm không thể đổi chiến đấu: kết quả look chỉ có các khoá ngoại hình
 const all = Object.fromEntries(ITEMS.map((i) => [i.slot, i.id])) as any;
 const L = lookOf(all, () => true);
-const allowed = new Set(["uni", "vest", "pouch", "tabs", "boots", "belt", "knee", "hat", "gloveColor", "pack", "face"]);
+const allowed = new Set(["uni", "vest", "pouch", "tabs", "boots", "belt", "knee", "hat", "gloveColor", "pack", "face", "outfitItem"]);
 for (const k of Object.keys(L.def)) assert(allowed.has(k), k); ok("look chỉ chứa khoá ngoại hình");
 assert.deepEqual(Object.keys(lookOf({ outfit: "outfit.cn" }, () => false).def), []); ok("món không sở hữu bị bỏ qua");
 assert.equal(lookOf({}, () => false, { slot: "head", id: "head.cap.gold" }).def.hat !== undefined, true); ok("xem thử món chưa sở hữu");
@@ -36,4 +36,7 @@ handle({ type: "hunt:start" }); handle({ type: "round:end", winner: 1, role: 0, 
 for (let i = 0; i < 3; i++) handle({ type: "round:end", winner: 2, role: 1, alive: true, hunted: false, rounds: 1 }); assert(owns("face.shades")); ok("3 lần thắng gián điệp");
 handle({ type: "summit", frost: 0.1 }); assert(owns("outfit.desert")); ok("đỉnh núi");
 setActiveAddress("0xother"); assert(!owns("outfit.desert")); ok("hồ sơ tách theo ví");
+import { HAT_MODELS, OUTFIT_MODELS, ITEM_MODULES } from "../src/items";
+for (const m of ITEM_MODULES) { assert.equal(typeof m.build, "function", m.meta.id); assert(BY_ID[m.meta.id], m.meta.id); assert(m.meta.slot === "head" ? HAT_MODELS[m.meta.id] : OUTFIT_MODELS[m.meta.id], m.meta.id); }
+ok("mỗi món riêng tệp đều có hàm dựng hình: " + ITEM_MODULES.length);
 console.log("TẤT CẢ ĐẠT");

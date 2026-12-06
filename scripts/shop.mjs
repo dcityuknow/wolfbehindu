@@ -5,20 +5,33 @@
 //    ví trong PRIVATE_KEY phải là chủ chợ (ví đã deploy); mỗi lần chạy đúc thêm đúng số bản đó rồi nạp vào kho.
 // Món miễn phí (free: true) ai cũng có sẵn nên KHÔNG bán. Giá khởi điểm theo độ hiếm (cUSDT, 6 chữ số thập phân) — chỉnh ở PRICE.
 import fs from "fs";
+import path from "path";
 import { ethers } from "ethers";
 
 const UNIT = 1_000_000n;
 export const PRICE = { common: 1n, uncommon: 5n, rare: 15n, epic: 50n, legendary: 150n };   // × UNIT
 
-/** Đọc src/profile/catalog.ts (mỗi món một dòng `I("id", "slot", tokenId, "rarity", …, { free: true … })`) → các món có thể bán. */
-export function shopCatalog(file = "src/profile/catalog.ts") {
+/** Đọc src/profile/catalog.ts + src/items/**/*.ts (mỗi món một dòng `I("id", "slot", tokenId, "rarity", …, { free: true … })`) → các món có thể bán. */
+export function shopCatalog(file = "src/profile/catalog.ts", only = null) {
   const out = [];
   for (const line of fs.readFileSync(file, "utf8").split(/\r?\n/)) {
     const m = /^\s*I\("([^"]+)",\s*"(\w+)",\s*(\d+),\s*"(\w+)"/.exec(line);
     if (!m) continue;
     if (/free:\s*true/.test(line)) continue;
+    if (only && !only(Number(m[3]))) continue;   // chỉ nạp một phần danh mục (vd. món mới)
     if (!(m[4] in PRICE)) throw new Error(`Độ hiếm lạ "${m[4]}" ở món ${m[1]}`);
     out.push({ id: m[1], slot: m[2], tokenId: Number(m[3]), rarity: m[4] });
+  }
+  // Món riêng từng tệp: src/items/**/*.ts — mỗi tệp có 1 dòng `export const meta … = { id: "…", slot: "…", tokenId: N, rarity: "…", … }`
+  const walk = (d) => fs.existsSync(d) ? fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(path.join(d, e.name)) : e.name.endsWith(".ts") ? [path.join(d, e.name)] : []) : [];
+  for (const f of walk(path.join(path.dirname(file), "..", "items")).sort()) {
+    for (const line of fs.readFileSync(f, "utf8").split(/\r?\n/)) {
+      const m = /export const meta\b.*?\bid:\s*"([^"]+)",\s*slot:\s*"(\w+)",\s*tokenId:\s*(\d+),\s*rarity:\s*"(\w+)"/.exec(line);
+      if (!m) continue;
+      if (only && !only(Number(m[3]))) continue;
+      if (!(m[4] in PRICE)) throw new Error(`Độ hiếm lạ "${m[4]}" ở món ${m[1]}`);
+      out.push({ id: m[1], slot: m[2], tokenId: Number(m[3]), rarity: m[4] });
+    }
   }
   return out;
 }
@@ -39,8 +52,8 @@ export async function openShopAuctions(signer, marketAddr, marketAbi, log = cons
 
 /** Đúc `qty` bản mỗi món cho chủ chợ rồi nạp vào kho shop + đặt giá khởi điểm, rồi MỞ LUÔN các phiên đấu giá đầu tiên (nên chợ có hàng ngay khi deploy,
  *  không phụ thuộc ví trong game có đủ ETH để mở). `qty = 0`: chỉ cập nhật giá + mở phiên còn thiếu. `owner` là ethers.Wallet đã nối provider. */
-export async function stockShop(owner, itemsAddr, marketAddr, abis, qty = 100, log = console.log, catalogFile) {
-  const cat = shopCatalog(catalogFile), ids = cat.map((c) => c.tokenId), prices = cat.map((c) => PRICE[c.rarity] * UNIT);
+export async function stockShop(owner, itemsAddr, marketAddr, abis, qty = 100, log = console.log, catalogFile, only = null) {
+  const cat = shopCatalog(catalogFile, only), ids = cat.map((c) => c.tokenId), prices = cat.map((c) => PRICE[c.rarity] * UNIT);
   const items = new ethers.Contract(itemsAddr, abis.items, owner), market = new ethers.Contract(marketAddr, abis.market, owner);
   const send = async (label, p) => { const tx = await p; await tx.wait(); log("  ✓ " + label); };
   if (qty > 0) {
@@ -81,8 +94,16 @@ if (process.argv[1] && process.argv[1].replace(/\\/g, "/").endsWith("scripts/sho
     process.exit(0);
   }
   if (arg === "open") { const n = await openShopAuctions(owner, D.modules.market, D.abis.market); console.log(`✓ Đã mở ${n} phiên.`); process.exit(0); }
+  if (arg === "new") {   // chỉ nạp các món MỚI trong catalog (chưa có trong kho chợ) — dùng sau khi thêm vật phẩm mới, không nạp trùng món cũ
+    const have = new Set((await market.shopList()).tokenIds.map(Number)), qn = Number(process.argv[3] || process.env.SHOP_QTY || 100);
+    const fresh = shopCatalog().filter((c) => !have.has(c.tokenId));
+    if (!fresh.length) { console.log("✓ Không có món mới — chợ đã đủ."); process.exit(0); }
+    console.log(`Món mới: ${fresh.length} (${fresh.map((c) => c.id).join(", ")}) × ${qn} bản`);
+    await stockShop(owner, D.modules.items, D.modules.market, D.abis, qn, console.log, undefined, (id) => !have.has(id));
+    console.log("✓ Đã nạp món mới vào chợ."); process.exit(0);
+  }
   const qty = Number(arg || process.env.SHOP_QTY || 100);
-  if (!Number.isInteger(qty) || qty < 0) { console.error("Dùng: node scripts/shop.mjs [số bản | open | check]"); process.exit(1); }
+  if (!Number.isInteger(qty) || qty < 0) { console.error("Dùng: node scripts/shop.mjs [số bản | new [số bản] | open | check]"); process.exit(1); }
   const cat = await stockShop(owner, D.modules.items, D.modules.market, D.abis, qty);
   console.log(`✓ Shop có ${cat.length} món, mỗi món +${qty} bản.`);
 }
