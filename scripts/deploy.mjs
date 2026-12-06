@@ -4,6 +4,7 @@ import path from "path";
 import { ethers } from "ethers";
 import "dotenv/config";
 import { srcHash } from "./srchash.mjs";
+import { stockShop } from "./shop.mjs";
 
 /** Confidential USDT (ERC-7984) on Sepolia, from the official Zama protocol registry (CONFIDENTIAL_USDT_MOCK).
  *  Override with STAKE_TOKEN in .env. Use 0x000...000 to disable staking (no vault, bounties or bribes). Always re-check it against
@@ -84,7 +85,8 @@ const staking = token.toLowerCase() !== ethers.ZeroAddress;
 console.log("Stake token (cUSDT):", staking ? token : "none (staking disabled)");
 
 const deployable = Object.keys(mods).filter((k) => staking || !NEEDS_TOKEN.has(k)).length;
-const STEPS = 2 + (staking ? 1 : 0) + deployable + 2 + (staking ? 1 : 0);
+const SHOP = process.env.SHOP !== "0";   // SHOP=0: không nạp cửa hàng hệ thống (chợ chỉ có phiên do người chơi đăng)
+const STEPS = 2 + (staking ? 1 : 0) + deployable + 2 + (staking ? 1 : 0) + (SHOP && staking && mods.items && mods.market ? 1 : 0);
 let step = 0;
 const bar = (label) => { step++; const w = 24, f = Math.round((step / STEPS) * w); console.log(`[${"█".repeat(f)}${"░".repeat(w - f)}] ${String(Math.round((step / STEPS) * 100)).padStart(3)}%  ${label}`); };
 async function deploy(label, abi, bytecode, ...args) {
@@ -114,6 +116,12 @@ const hookModules = ["bounty", "bribe"].map((k) => addr[k]).filter(Boolean);    
 await send("game.configure(vault, stats, modules)", game.c.configure(vault ? vault.a : ethers.ZeroAddress, stats.a, hookModules));
 await send("stats.wire(game, vault)", stats.c.wire(game.a, vault ? vault.a : ethers.ZeroAddress));
 if (vault) await send("vault.wire(game, stats, modules)", vault.c.wire(game.a, stats.a, [addr.bounty].filter(Boolean)));
+
+// ── cửa hàng hệ thống: kho mặc định (SHOP_QTY bản / món, mặc định 100). Phiên đấu giá tự mở khi có người mở chợ. ──
+if (SHOP && addr.items && addr.market) {
+  try { const cat = await stockShop(wallet, addr.items, addr.market, abis, Number(process.env.SHOP_QTY || 100)); bar(`shop stocked: ${cat.length} items`); }
+  catch (e) { console.warn("\n  ⚠⚠ COULD NOT STOCK THE SHOP — the market will be EMPTY. Reason:", String(e?.shortMessage || e?.message || e).slice(0, 300), "\n  → fix the cause, then run:  node scripts/shop.mjs   (check with: node scripts/shop.mjs check)\n"); }
+}
 
 fs.writeFileSync("src/config/deployment.json", JSON.stringify({
   ...empty, address: game.a, token: staking ? token : "", vault: vault ? vault.a : "", stats: stats.a, modules: addr,

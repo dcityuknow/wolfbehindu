@@ -1,3 +1,13 @@
+## v29.2 — Chợ có cửa hàng hệ thống + phân loại theo slot
+
+- **Chợ không còn trống:** `ItemAuction` thêm kho hệ thống (`stockShop` / `openShop` / `shopList` / `shopPending`). Deploy tự đúc + nạp 100 bản mỗi món bán được; phiên đấu giá kín (1 bản / phiên) tự mở liên tục khi có người mở chợ hoặc sau mỗi lần chốt (`scripts/shop.mjs`, `deploy.mjs`, `GameItems.mintBatch`).
+- **Bố cục shop game:** trái = nhân vật 3D xoay được (mặc thử món đang chọn, kể cả món chưa sở hữu) + khung chi tiết/bid; phải = tab + thanh loại + lưới món có HÌNH (ảnh chụp 3D từng món: `ui/itemThumb.ts`; ngựa/yên/vệt đạn dùng ô màu). Phần nhân vật tách ra `ui/avatarView.ts`, dùng chung với phòng thay đồ.
+- **Ảnh món chỉ hiện đúng món** (mũ → riêng cái mũ, kính → riêng kính, găng, ba lô, súng; quân phục: thân + tay + chân, không đầu): `buildRobloxHead(..., only)` + `itemThumb.ts`. Nhân vật mặc thử chỉ ở khung bên trái.
+- **Deploy tự MỞ luôn các phiên đầu tiên** (không chờ ví trong game có ETH để mở); `node scripts/shop.mjs check` chẩn đoán, `node scripts/shop.mjs open` mở phiên còn thiếu.
+- **Thanh phân loại theo slot** (như phòng thay đồ) ở tab Chợ + Kho của tôi; huy hiệu 🏪 + "Kho x/100" trên phiên của shop (`marketUi.ts`, `SLOT_ICON` chuyển sang `catalog.ts`).
+- `ItemAuction.involvedCount/involvedIds`: UI chỉ hỏi các phiên của ví thay vì từng phiên của cả chợ; `market.ts` nhớ phiên đã xong.
+- **Cần redeploy contract** (`npm start` tự làm vì mã contract đã đổi): địa chỉ chợ mới, phiên cũ trên chợ cũ không chuyển sang.
+
 ## v29.1 — Nhảy dù gọn hơn
 
 - Đồng hồ độ cao: ngay khi camera lia về người chơi (sau các cú cận cảnh) hiện **chữ xanh "RƠI TỰ DO · ALT n m"**, tới độ cao nguy hiểm thì đổi **đỏ nhấp nháy + nút bấm E** (`cine3d.ts`, `#cineAlt.ok` trong `styles.css`, `shotsEnd()` trong `cinePath.ts`).

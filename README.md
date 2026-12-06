@@ -15,7 +15,7 @@
 
 | | |
 | :--- | :--- |
-| 🎮 **Live Demo** | `http://zdelta.vercel.app/` |
+| 🎮 **Live Demo** | `[https://your-demo-link]` |
 | 🎬 **Video Pitch** | `[https://youtu.be/your-video-id]` |
 | 🐦 **X (Twitter) Post** | `[https://x.com/your-handle/status/...]` |
 | 📖 **Architecture Docs** | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
@@ -298,3 +298,47 @@ npm test
 Created by **Keng** (`@Apollo_sync` / [`dcityuknow`](https://github.com/dcityuknow)) for the **Zama Developer Program — Season 5 (Confidential Gaming)**.
 
 Built with **Zama FHEVM**, **ERC-7984 Confidential Tokens**, **Solidity 0.8.27**, **Hardhat**, **Three.js** and **Vite**. Released under the [MIT License](LICENSE).
+
+---
+
+## Ngoại hình, phòng thay đồ & thành tựu (giai đoạn 1–2)
+
+**Nguyên tắc: CHỈ NGOẠI HÌNH.** Vật phẩm là *dữ liệu* (màu, kiểu mũ) trong `src/profile/catalog.ts`; chỉ các khoá `DEF_KEYS` được ghi đè lên định nghĩa lính nên không thể đổi máu, sát thương, tốc độ, tầm bắn, băng đạn, hitbox hay tầm nhìn Bot. Băng tay màu đội + nametag luôn giữ nguyên.
+
+- `src/profile/` — `types.ts`, `catalog.ts` (48 món, 8 miễn phí, tokenId cố định), `store.ts` (hồ sơ theo ví `si_profile_<addr>`, khách `si_profile_guest`), `look.ts` (gộp đồ đang mặc, thuần dữ liệu), `apply.ts` (cầu nối vào game), `achievements.ts` (16 thành tựu), `start.ts`.
+- `src/events.ts` — bus sự kiện; gameplay chỉ `emit`, logic thưởng nằm ở `achievements.ts`.
+- `src/ui/wardrobe.ts` — nút 👕 ở menu; kéo chuột xoay, xem thử món chưa có.
+- Thêm món: thêm 1 dòng cuối `ITEMS` với tokenId MỚI (không bao giờ tái dùng). Thêm thành tựu: 1 dòng `ACHIEVEMENTS` + 1 nhánh `handle`, rồi đặt `unlock` đúng ở món thưởng.
+- Kiểm thử logic thuần: `npx tsx --import ./tests/stubs.ts tests/profile.test.ts`.
+
+### Pháp lý (không tự quyết thay chủ dự án)
+Bán vật phẩm ngoại hình bằng tiền thật/token có thể phải tuân thủ quy định tuỳ nước. KHÔNG làm hòm thưởng ngẫu nhiên có trả tiền (có thể bị coi là cờ bạc). Chợ (giai đoạn 4) ban đầu dự kiến chỉ niêm yết giá cố định; theo yêu cầu của chủ dự án, chợ hiện là **đấu giá kín** (mục dưới). Đấu giá vật phẩm đã có sẵn KHÔNG phải hòm ngẫu nhiên, nhưng vẫn nên hỏi luật sư trước khi chạy trên mạng thật.
+
+
+---
+
+## Chợ đấu giá kín (giai đoạn 3–4)
+
+Vật phẩm là **ERC-1155** (`GameItems`, `id` = `tokenId` trong `catalog.ts`); chợ là **`ItemAuction`**, trả bằng **cUSDT (ERC-7984)**. Nút **🏪 Chợ** ở menu.
+
+**Bid kín bằng FHE.** Mỗi bid được mã hoá ngay trên máy người chơi; contract tự so sánh trong FHE (`select`) để giữ *giá cao nhất* và *ví dẫn đầu* dưới dạng mã hoá.
+- Không ai biết giá bid: không người chơi khác, không người bán, không chủ chợ. Sự kiện `BidPlaced` chỉ có `(id, bidder)`.
+- Công khai: ví nào đã bid, giá khởi điểm (`reserve`, người bán đặt), và — chỉ sau khi chốt — **ví thắng** (cần để chuyển NFT). **Giá thắng vẫn mã hoá**; chỉ người bán + người thắng đọc được.
+
+**Chốt mỗi giờ.** Mọi phiên kết thúc đúng mốc giờ tròn (UTC, `epoch = timestamp / 3600`; tối thiểu 1 giờ nhận bid).
+1. `snapshot(epoch, maxN)` — ai cũng gọi được sau mốc đó; đóng nhận bid và cho phép KMS giải mã công khai *ví dẫn đầu* (theo lô để không vượt gas).
+2. `settle(id, cleartexts, proof)` — kèm bằng chứng KMS: chuyển NFT cho người cao nhất, trả cUSDT cho người bán (trừ phí 2,5%, cộng dồn mã hoá cho chủ chợ).
+3. `claimRefund(id)` — người thua tự rút lại đủ tiền (chuyển mã hoá).
+Giao diện tự chạy bước 1–2 khi tới mốc giờ nếu chợ đang mở (và có nút ⏱ **Chốt kết quả**); vì ai cũng chốt được nên không cần máy chủ tin cậy.
+
+**Luật.** Bid thêm = cộng dồn · hoà giá thì người bid *trước* thắng · không ai ≥ giá khởi điểm thì không bán, NFT về người bán · bid vượt số dư: token chuyển 0, **không revert** (không lộ số dư) · người bán không tự bid, chỉ huỷ được khi chưa có bid · ví nhận không nhận được ERC-1155 → coi như không bán (không ai kẹt tiền).
+
+**Triển khai.** `npm run deploy` biên dịch + triển khai thêm `GameItems` và `ItemAuction` (cần cUSDT; địa chỉ + ABI vào `deployment.json` dưới `modules.items / modules.market`). `ITEMS_FAUCET=0` tắt vòi nhận thử vật phẩm (mặc định BẬT cho testnet — **tắt trước khi lên mạng thật**), `ITEMS_URI` là metadata ERC-1155. Máy chủ/script cấp vật phẩm thật (thưởng thành tựu…) cần `GameItems.setMinter`.
+
+**Cửa hàng hệ thống (chợ không bao giờ trống).** Khi deploy, `scripts/shop.mjs` đúc **100 bản mỗi món bán được** trong `catalog.ts` (bỏ món `free: true`) rồi nạp vào kho của `ItemAuction` (`stockShop`) với giá khởi điểm theo độ hiếm (bảng `PRICE` trong `shop.mjs`: thường 1 · khá 5 · hiếm 15 · sử thi 50 · huyền thoại 150 cUSDT). Ai cũng gọi được `openShop(maxN)` để mở phiên đấu giá kín **1 bản / phiên** cho mỗi món còn hàng mà chưa có phiên shop đang chạy (phiên kéo dài 1–2 giờ, kết thúc đúng mốc giờ như phiên thường); giao diện tự gọi khi bạn mở chợ và sau mỗi lần chốt, nên món nào vừa bán xong sẽ có phiên mới. Phiên shop: không ai đạt giá khởi điểm → bản đó quay về kho; bán được → **toàn bộ** giá thắng vào quỹ chủ chợ (`withdrawFees`, không trừ phí vì không có người bán). `SHOP=0` bỏ qua bước nạp khi deploy, `SHOP_QTY` đổi số bản. Nạp thêm / đổi giá sau này: `node scripts/shop.mjs [số bản]` (ví trong `PRIVATE_KEY` phải là chủ chợ). Món mới thêm vào `catalog.ts` sẽ vào shop ở lần nạp kế tiếp.
+
+**Thanh phân loại.** Tab Chợ và Kho của tôi có thanh lọc theo slot giống phòng thay đồ (Tất cả · Quân phục · Mũ · Kính · Găng tay · Ba lô · Súng ngắn/dài/ngắm · Ngựa · Yên · Vệt đạn), mỗi mục kèm số phiên đang mở. Phiên của shop có huy hiệu 🏪 và số bản còn trong kho. Ví nào đã bid / đăng bán được contract nhớ (`involvedIds`) nên giao diện không phải quét lại cả chợ khi số phiên tăng; phiên đã xong được nhớ lại trong bộ nhớ.
+
+**Kiểm thử.** `cd hh && npx hardhat test test/market.test.ts` (16 kịch bản: 9 của chợ — bid kín, snapshot theo giờ, thắng/thua/hoà, bid cộng dồn, không đạt giá khởi điểm, thiếu số dư, huỷ phiên, chốt theo mốc giờ, phân trang — và 7 của cửa hàng: nạp kho, mở phiên, bán/không bán, phiên chưa settle, danh sách phiên của ví, nạp đủ catalog).
+
+**Giới hạn đã biết.** Giá khởi điểm công khai. Bid bị khoá tới khi phiên chốt + settle (người thua rút sau). Ví thắng là công khai sau khi chốt. Danh mục `catalog.ts` chưa tự đồng bộ ngược lên chuỗi (cấp vật phẩm lên chuỗi phải qua `mint` của minter).

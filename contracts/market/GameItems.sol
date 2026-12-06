@@ -38,6 +38,17 @@ contract GameItems is ERC1155 {
         _mint(to, id, amount, "");
     }
 
+    /// @notice Đúc nhiều loại một lần (nạp kho cửa hàng hệ thống). Chỉ minter.
+    function mintBatch(address to, uint256[] calldata ids, uint256 amount) external {
+        require(isMinter[msg.sender], "Not a minter");
+        uint256[] memory amounts = new uint256[](ids.length);
+        for (uint256 i = 0; i < ids.length; i++) {
+            require(ids[i] >= 1 && ids[i] <= MAX_TOKEN_ID, "Bad token id");
+            amounts[i] = amount;
+        }
+        _mintBatch(to, ids, amounts, "");
+    }
+
     /// @notice Chỉ testnet: nhận thử 1 bản của món `id` (mỗi ví / món một lần).
     function claimTestItem(uint256 id) external {
         require(faucet, "Faucet off");
