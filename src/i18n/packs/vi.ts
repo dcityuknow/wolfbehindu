@@ -197,7 +197,7 @@ export const VI: Dict = {
   "gun.pistol": "Súng ngắn", "gun.rifle": "Súng dài (AK-47)", "gun.sniper": "Súng ngắm", "gun.grenade": "Lựu đạn", "gun.nade": "Lựu đạn · giữ chuột = giật chốt, thả = ném",
   "cine.skip": "Bỏ qua ⏭", "cine.alt": "⚠ ĐỘ CAO NGUY HIỂM", "cine.altOk": "RƠI TỰ DO", "cine.altL": "ĐỘ CAO", "cine.key": "BẤM E ĐỂ BUNG DÙ!", "cine.keyOk": "ĐÃ BUNG DÙ!", "cine.dead": "BẠN ĐÃ TỬ NẠN", "cine.dead2": "Bạn không bung dù kịp lúc — rơi xuống đất.", "cine.retry": "Nhảy lại (E)",
   "voice.net": "📡 MẠNG ĐỘI", "voice.static": "📡 MẠNG ĐỘI — MẤT TÍN HIỆU", "voice.ai": "⚙ AI TRÊN ÁO GIÁP", "voice.private": "🔒 KÊNH RIÊNG",
-  "wd.title": "Phòng thay đồ", "wd.close": "Đóng", "wd.default": "Mặc định", "wd.equip": "Trang bị", "wd.unequip": "Gỡ", "wd.equipped": "Đang mặc", "wd.tryon": "Xem thử", "wd.drag": "Kéo chuột để xoay",
+  "wd.title": "Phòng thay đồ", "wd.close": "Đóng", "wd.default": "Mặc định", "wd.equip": "Trang bị", "wd.unequip": "Gỡ", "wd.equipped": "Đang mặc", "wd.tryon": "Xem thử", "wd.drag": "Kéo chuột để xoay · bấm vào nhân vật để dừng, rê chuột ra để tiếp tục",
   "wd.guest": "Khách — lưu trên máy này", "wd.unlockBy": "Mở khoá: {0}", "wd.tryNote": "Bạn đang xem thử món này. Hãy đạt thành tựu để trang bị.", "wd.btn": "Phòng thay đồ",
   "wd.horseNote": "Màu ngựa và yên hiện trên con ngựa BẠN thu phục trong ván.", "wd.trailNote": "Vệt đạn hiện khi bạn bắn trong ván. Chỉ là ngoại hình — không ảnh hưởng chiến đấu.",
   "wd.s.outfit": "Quân phục", "wd.s.head": "Mũ", "wd.s.face": "Kính", "wd.s.gloves": "Găng tay", "wd.s.back": "Ba lô", "wd.s.gunPistol": "Súng ngắn", "wd.s.gunRifle": "Súng dài", "wd.s.gunSniper": "Súng ngắm", "wd.s.horseCoat": "Ngựa", "wd.s.saddle": "Yên", "wd.s.trail": "Vệt đạn", "wd.s.emote": "Biểu cảm",

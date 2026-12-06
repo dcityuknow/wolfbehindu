@@ -1,0 +1,37 @@
+import type { HatCtx, ItemModule, OutfitCtx } from "./types";
+/* ═══ DANH SÁCH MÓN RIÊNG TỪNG TỆP — thêm món mới = thêm 1 dòng import + 1 tên vào ITEM_MODULES ═══ */
+// Giáng Sinh
+import * as xmasSanta from "./xmas/santa-fatigue";
+import * as xmasElf from "./xmas/elf-camo";
+import * as xmasCamo from "./xmas/christmas-camo";
+import * as xmasSnow from "./xmas/snow-camo";
+import * as xmasReindeer from "./xmas/reindeer-outfit";
+import * as xmasDress from "./xmas/festival-dress";
+import * as xmasBeret from "./xmas/noel-beret";
+import * as xmasBoonie from "./xmas/winter-boonie";
+import * as xmasUshanka from "./xmas/santa-ushanka";
+import * as xmasElves from "./xmas/elves-helmet";
+import * as xmasCap from "./xmas/snow-cap";
+import * as xmasCapDx from "./xmas/snow-cap-deluxe";
+// Trung cổ
+import * as medRoyal from "./medieval/royal-plate-armor";
+import * as medPaladin from "./medieval/paladin-armor";
+import * as medCrusader from "./medieval/crusader-chainmail";
+import * as medVanguard from "./medieval/iron-vanguard";
+import * as medDread from "./medieval/dread-plate";
+import * as medTunic from "./medieval/knights-tunic";
+import * as medKnight from "./medieval/knight-helm";
+import * as medSallet from "./medieval/iron-sallet";
+import * as medBascinet from "./medieval/heavy-bascinet";
+import * as medBarbuta from "./medieval/barbuta-helm";
+import * as medKettle from "./medieval/kettle-hat";
+import * as medVisored from "./medieval/visored-barbute";
+
+export const ITEM_MODULES: ItemModule[] = [
+  xmasSanta, xmasElf, xmasCamo, xmasSnow, xmasReindeer, xmasDress, xmasBeret, xmasBoonie, xmasUshanka, xmasElves, xmasCap, xmasCapDx,
+  medRoyal, medPaladin, medCrusader, medVanguard, medDread, medTunic, medKnight, medSallet, medBascinet, medBarbuta, medKettle, medVisored,
+];
+/** id món → hàm dựng (robloxHead.ts gọi cho mũ, soldier.ts gọi cho áo). */
+export const HAT_MODELS: Record<string, (c: HatCtx) => void> = {};
+export const OUTFIT_MODELS: Record<string, (c: OutfitCtx) => void> = {};
+for (const m of ITEM_MODULES) { if (m.meta.slot === "head") HAT_MODELS[m.meta.id] = m.build as (c: HatCtx) => void; else if (m.meta.slot === "outfit") OUTFIT_MODELS[m.meta.id] = m.build as (c: OutfitCtx) => void; }

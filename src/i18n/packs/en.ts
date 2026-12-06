@@ -123,7 +123,7 @@ export const EN: Dict = {
   "gun.pistol": "Pistol", "gun.rifle": "Long Gun (AK-47)", "gun.sniper": "Sniper Rifle", "gun.grenade": "Grenade", "gun.nade": "Grenade · hold click = pull pin, release = throw",
   "cine.skip": "Skip ⏭", "cine.alt": "⚠ CRITICAL ALTITUDE", "cine.altOk": "FREE FALL", "cine.altL": "ALT", "cine.key": "PRESS E TO DEPLOY CHUTE!", "cine.keyOk": "CHUTE DEPLOYED!", "cine.dead": "YOU DIED", "cine.dead2": "You didn't pull your chute in time — you hit the ground.", "cine.retry": "Jump again (E)",
   "voice.net": "📡 SQUAD NET", "voice.static": "📡 SQUAD NET — SIGNAL LOST", "voice.ai": "⚙ SUIT AI", "voice.private": "🔒 PRIVATE CHANNEL",
-  "wd.title": "Wardrobe", "wd.close": "Close", "wd.default": "Default", "wd.equip": "Equip", "wd.unequip": "Remove", "wd.equipped": "Equipped", "wd.tryon": "Preview", "wd.drag": "Drag to rotate",
+  "wd.title": "Wardrobe", "wd.close": "Close", "wd.default": "Default", "wd.equip": "Equip", "wd.unequip": "Remove", "wd.equipped": "Equipped", "wd.tryon": "Preview", "wd.drag": "Drag to rotate · click the character to pause, move the mouse away to resume",
   "wd.guest": "Guest — saved on this device", "wd.unlockBy": "Unlock: {0}", "wd.tryNote": "You are previewing this item. Earn it to equip it.", "wd.btn": "Wardrobe",
   "wd.horseNote": "Horse coats and saddles show on the horse YOU tame during a match.", "wd.trailNote": "Tracers show when you shoot during a match. Looks only — no gameplay effect.",
   "wd.s.outfit": "Outfit", "wd.s.head": "Hat", "wd.s.face": "Face", "wd.s.gloves": "Gloves", "wd.s.back": "Backpack", "wd.s.gunPistol": "Pistol", "wd.s.gunRifle": "Rifle", "wd.s.gunSniper": "Sniper", "wd.s.horseCoat": "Horse", "wd.s.saddle": "Saddle", "wd.s.trail": "Tracer", "wd.s.emote": "Emote",
