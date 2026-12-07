@@ -1,5 +1,6 @@
 // Một lệnh chạy tất cả:  npm start   (hoặc bấm đúp CHAY.bat)
-// 1) cài thư viện (có % tiến độ)  2) chỉ DEPLOY khi chưa có contract HOẶC mã contract (contracts/**/*.sol) đã đổi so với lần deploy trước  3) mở game (vite).
+// 1) cài thư viện (có % tiến độ)  2) chỉ DEPLOY khi chưa có contract HOẶC mã contract (contracts/**/*.sol) đã đổi so với lần deploy trước
+// 3) bật KEEPER chạy nền (scripts/keeper.mjs: tự đóng + settle từng phiên đấu giá khi hết giờ; tắt bằng KEEPER=0 hoặc --no-keeper)  4) mở game (vite).
 // Muốn ép deploy contract mới hoàn toàn:  CHAY.bat fresh   hoặc   npm start -- --fresh
 import fs from "fs";
 import path from "path";
@@ -18,7 +19,7 @@ const bar = (p, label) => {
 const exec = (cmd, args, opts = {}) => new Promise((res) => spawn(cmd, args, { stdio: "inherit", shell: win, ...opts }).on("close", res));
 
 async function install() {
-  const ok = ["three", "vite", "solc", "ethers", "typescript"].every((d) => fs.existsSync(path.join("node_modules", d)));
+  const ok = ["three", "vite", "solc", "ethers", "typescript", "@zama-fhe/relayer-sdk"].every((d) => fs.existsSync(path.join("node_modules", d)));
   if (ok) return;
   let total = 60;
   try { total = Object.keys(JSON.parse(fs.readFileSync("package-lock.json", "utf8")).packages || {}).filter((k) => /^node_modules\/(@[^/]+\/)?[^/]+$/.test(k)).length || 60; } catch { /* dùng ước lượng */ }
@@ -73,7 +74,21 @@ async function deployFresh() {
   if (code !== 0) { console.error("✗ Deploy failed. Make sure the wallet has enough Sepolia ETH and your network is stable, then run again."); process.exit(1); }
 }
 
+/** Keeper chạy nền cùng game: mỗi phiên đấu giá tự đóng + settle đúng giờ, người chơi không phải mở chợ để chốt hộ. Lỗi keeper không làm sập game. */
+let keeper = null;
+function startKeeper() {
+  if (process.env.KEEPER === "0" || process.argv.includes("--no-keeper")) { console.log("⏭ Keeper off (the in-game fallback settles auctions that stay overdue for 90 s)."); return; }
+  let dep; try { dep = JSON.parse(fs.readFileSync("src/config/deployment.json", "utf8")); } catch { return; }
+  if (!dep.modules?.market) return;
+  keeper = spawn(process.execPath, ["scripts/keeper.mjs"], { stdio: ["ignore", "pipe", "pipe"], env: process.env });
+  const pipe = (stream, out) => { let buf = ""; stream.on("data", (c) => { buf += c.toString(); const lines = buf.split("\n"); buf = lines.pop() ?? ""; for (const l of lines) { const t = l.split("\r").pop(); if (t?.trim()) out.write("[keeper] " + t + "\n"); } }); };
+  pipe(keeper.stdout, process.stdout); pipe(keeper.stderr, process.stderr);
+  keeper.on("close", (code) => { if (code) console.error(`[keeper] stopped (code ${code}). The game keeps running; fix the cause above and run: npm run keeper`); keeper = null; });
+  process.on("exit", () => keeper?.kill());
+}
+
 await install();
 await deployFresh();
+startKeeper();
 console.log("\n▶ Open the game at http://localhost:3000 (MetaMask on Sepolia required). Stop: Ctrl+C\n");
 await exec(npm, ["run", "dev", "--", "--open"]);

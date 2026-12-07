@@ -1,6 +1,6 @@
 // Cửa hàng hệ thống của chợ đấu giá: nạp kho mặc định (mỗi món bán được 100 bản) vào ItemAuction.
 //  · deploy.mjs gọi stockShop() ngay sau khi triển khai.
-//  · node scripts/shop.mjs check  → chẩn đoán (kho, số phiên); node scripts/shop.mjs open → chỉ mở các phiên còn thiếu
+//  · node scripts/shop.mjs check  → chẩn đoán (kho, số món đang đứng yên, số phiên). KHÔNG còn bước "mở phiên": món shop đứng yên tới bid đầu tiên (xem ItemAuction.bidShop).
 //  · Nạp thêm / đổi giá sau này:  node scripts/shop.mjs [số bản mỗi món]   (đọc src/config/deployment.json + .env)
 //    ví trong PRIVATE_KEY phải là chủ chợ (ví đã deploy); mỗi lần chạy đúc thêm đúng số bản đó rồi nạp vào kho.
 // Món miễn phí (free: true) ai cũng có sẵn nên KHÔNG bán. Giá khởi điểm theo độ hiếm (cUSDT, 6 chữ số thập phân) — chỉnh ở PRICE.
@@ -37,39 +37,33 @@ export function shopCatalog(file = "src/profile/catalog.ts", only = null) {
   return out.filter((c) => !seen.has(c.tokenId) && seen.add(c.tokenId));
 }
 
-/** Gửi nhiều giao dịch CÙNG LÚC từ một ví: đánh số nonce liên tiếp rồi gửi hết, sau đó mới chờ xác nhận (thay vì gửi 1 → chờ 1 → gửi 1…).
- *  Ví chỉ có một dãy nonce nên giao dịch vẫn được thực thi theo thứ tự, nhưng nhiều giao dịch nằm chung một khối → nhanh gấp ~SHOP_PARALLEL lần. Mặc định 3; SHOP_PARALLEL=1 để tắt.
- *  Mỗi giao dịch chờ tối đa 4 phút — kẹt hơn thế thì báo lỗi rõ ràng (chạy lại bằng `node scripts/shop.mjs open`) thay vì treo mãi. */
-const PAR = Math.max(1, Number(process.env.SHOP_PARALLEL || 3)), TMO = 240_000;
-async function sendAll(signer, jobs, log) {
-  for (let i = 0; i < jobs.length; i += PAR) {
-    const chunk = jobs.slice(i, i + PAR), base = await signer.getNonce("pending");
-    const txs = await Promise.all(chunk.map((j, k) => j.fn(base + k)));
-    for (let k = 0; k < txs.length; k++) {
-      try { await txs[k].wait(1, TMO); } catch (e) { throw new Error(`giao dịch "${chunk[k].label}" (${txs[k].hash}) chưa được xác nhận sau 4 phút — có thể kẹt vì phí gas thấp. Xem trên sepolia.etherscan.io, rồi chạy tiếp: node scripts/shop.mjs open. Gốc: ${e?.shortMessage || e?.message || e}`); }
-      log("  ✓ " + chunk[k].label);
+/** Gửi nhiều giao dịch liên tục từ một ví bằng CỬA SỔ TRƯỢT: đánh số nonce liên tiếp (base, base+1, …) rồi gửi ngay, không chờ xác nhận từng cái;
+ *  chỉ khi đang có `win` giao dịch chưa xác nhận mới chờ cái cũ nhất xong rồi gửi tiếp. Cuối cùng chờ nốt phần còn lại.
+ *  (Bản cũ gửi từng nhóm 3 → chờ cả nhóm xong mới gửi nhóm sau → mỗi nhóm tốn ≥ 1 khối Sepolia ~12s nối đuôi nhau.)
+ *  Ví chỉ có một dãy nonce nên giao dịch vẫn được thực thi đúng thứ tự, nhưng nhiều giao dịch nằm chung một khối.
+ *  SHOP_PARALLEL = cỡ cửa sổ khi nạp kho (mặc định 10; đặt 1 để chạy tuần tự như cũ). Nếu node báo "insufficient funds" thì giảm số này (mỗi giao dịch chờ cần đủ ETH cho gasLimit × giá gas).
+ *  Mỗi giao dịch chờ tối đa 4 phút — kẹt hơn thế thì báo lỗi rõ ràng (chạy lại bằng `node scripts/shop.mjs 0` để chỉ cập nhật, hoặc `node scripts/shop.mjs new`) thay vì treo mãi. */
+const PAR = Math.max(1, Number(process.env.SHOP_PARALLEL || 10)), TMO = 240_000;
+export async function sendAll(signer, jobs, log, win = PAR) {
+  if (!jobs.length) return;
+  const base = await signer.getNonce("pending"), inflight = [];
+  const settle = async ({ tx, label }) => {
+    try { await tx.wait(1, TMO); }
+    catch (e) {
+      const why = e?.code === "TIMEOUT" ? "chưa được xác nhận sau 4 phút — có thể kẹt vì phí gas thấp" : "bị từ chối / revert";
+      throw new Error(`giao dịch "${label}" (${tx.hash}) ${why}. Xem trên sepolia.etherscan.io rồi chạy lại: node scripts/shop.mjs check. Gốc: ${e?.shortMessage || e?.message || e}`);
     }
+    log("  ✓ " + label);
+  };
+  for (let i = 0; i < jobs.length; i++) {
+    if (inflight.length >= win) await settle(inflight.shift());   // cửa sổ đầy → chờ cái cũ nhất
+    inflight.push({ tx: await jobs[i].fn(base + i), label: jobs[i].label });
   }
+  while (inflight.length) await settle(inflight.shift());
 }
 
-/** Mở phiên đấu giá kín cho mọi món shop còn hàng mà chưa có phiên (mỗi giao dịch 5 món). Ví gọi chỉ cần ít ETH Sepolia trả gas. Trả số phiên đã mở. */
-export async function openShopAuctions(signer, marketAddr, marketAbi, log = console.log) {
-  const market = new ethers.Contract(marketAddr, marketAbi, signer);
-  let opened = 0;
-  for (let guard = 0; guard < 40; guard++) {
-    const left = Number(await market.shopPending());
-    if (!left) break;
-    const k = Math.min(PAR, Math.ceil(left / 5));   // k giao dịch mở phiên cùng lúc (mỗi giao dịch mở tối đa 5 món còn chờ)
-    await sendAll(signer, Array.from({ length: k }, () => ({ label: "mở tối đa 5 phiên", fn: (nonce) => market.openShop(5, { gasLimit: 14_000_000n, nonce }) })), () => {});
-    const after = Number(await market.shopPending());
-    opened += left - after; log(`  ✓ mở ${left - after} phiên (còn chờ ${after})`);
-    if (after >= left) throw new Error("mở phiên không tiến triển (còn chờ " + after + ") — kiểm tra ví / gas rồi chạy: node scripts/shop.mjs open");
-  }
-  return opened;
-}
-
-/** Đúc `qty` bản mỗi món cho chủ chợ rồi nạp vào kho shop + đặt giá khởi điểm, rồi MỞ LUÔN các phiên đấu giá đầu tiên (nên chợ có hàng ngay khi deploy,
- *  không phụ thuộc ví trong game có đủ ETH để mở). `qty = 0`: chỉ cập nhật giá + mở phiên còn thiếu. `owner` là ethers.Wallet đã nối provider. */
+/** Đúc `qty` bản mỗi món cho chủ chợ rồi nạp vào kho shop + đặt giá khởi điểm. Chợ có hàng NGAY (món đứng yên "đang bán"); phiên 5 phút chỉ mở khi có bid đầu tiên,
+ *  nên không tốn thêm giao dịch nào. `qty = 0`: chỉ cập nhật giá. `owner` là ethers.Wallet đã nối provider. */
 export async function stockShop(owner, itemsAddr, marketAddr, abis, qty = 100, log = console.log, catalogFile, only = null) {
   const cat = shopCatalog(catalogFile, only), ids = cat.map((c) => c.tokenId), prices = cat.map((c) => PRICE[c.rarity] * UNIT);
   const items = new ethers.Contract(itemsAddr, abis.items, owner), market = new ethers.Contract(marketAddr, abis.market, owner);
@@ -88,8 +82,7 @@ export async function stockShop(owner, itemsAddr, marketAddr, abis, qty = 100, l
     jobs.push({ label: `nạp kho + giá khởi điểm (${end}/${ids.length} món)`, fn: (nonce) => market.stockShop(ids.slice(i, end), qty, prices.slice(i, end), { gasLimit: 6_000_000n, nonce }) });
   }
   await sendAll(owner, jobs, log);   // các lô nạp kho gửi song song (xem sendAll)
-  const opened = await openShopAuctions(owner, marketAddr, abis.market, log);
-  log(`  ✓ shop: ${ids.length} món, ${opened} phiên đang mở`);
+  log(`  ✓ shop: ${ids.length} món đang bán (đứng yên tới bid đầu tiên)`);
   return cat;
 }
 
@@ -106,13 +99,13 @@ if (process.argv[1] && process.argv[1].replace(/\\/g, "/").endsWith("scripts/sho
   if (arg === "check") {   // chẩn đoán: kho + số phiên trên chain
     console.log("Chợ:", D.modules.market, "· ví:", owner.address);
     try {
-      const l = await market.shopList(), pend = await market.shopPending();
-      console.log(`Kho shop: ${l.tokenIds.length} món · tổng ${l.stocks.reduce((a, b) => a + Number(b), 0)} bản · chờ mở phiên: ${pend}`);
+      const l = await market.shopList();
+      console.log(`Kho shop: ${l.tokenIds.length} món · tổng ${l.stocks.reduce((a, b) => a + Number(b), 0)} bản · đang đứng yên (chờ bid đầu tiên): ${l.openable.filter(Boolean).length}`);
     } catch (e) { console.log("✗ shopList lỗi — contract chợ này là BẢN CŨ (chưa có shop). Deploy lại bằng CHAY.bat fresh.", String(e?.shortMessage || e?.message || e).slice(0, 120)); }
     console.log("Tổng số phiên đấu giá:", String(await market.auctionCount()));
     process.exit(0);
   }
-  if (arg === "open") { const n = await openShopAuctions(owner, D.modules.market, D.abis.market); console.log(`✓ Đã mở ${n} phiên.`); process.exit(0); }
+  if (arg === "open") { console.log("✓ Không còn bước mở phiên: món shop tự mở phiên khi có bid đầu tiên. Việc đóng + settle do keeper lo:  npm run keeper"); process.exit(0); }
   if (arg === "new") {   // chỉ nạp các món MỚI trong catalog (chưa có trong kho chợ) — dùng sau khi thêm vật phẩm mới, không nạp trùng món cũ
     const have = new Set((await market.shopList()).tokenIds.map(Number)), qn = Number(process.argv[3] || process.env.SHOP_QTY || 100);
     const fresh = shopCatalog().filter((c) => !have.has(c.tokenId));
@@ -122,7 +115,7 @@ if (process.argv[1] && process.argv[1].replace(/\\/g, "/").endsWith("scripts/sho
     console.log("✓ Đã nạp món mới vào chợ."); process.exit(0);
   }
   const qty = Number(arg || process.env.SHOP_QTY || 100);
-  if (!Number.isInteger(qty) || qty < 0) { console.error("Dùng: node scripts/shop.mjs [số bản | new [số bản] | open | check]"); process.exit(1); }
+  if (!Number.isInteger(qty) || qty < 0) { console.error("Dùng: node scripts/shop.mjs [số bản | new [số bản] | check]"); process.exit(1); }
   const cat = await stockShop(owner, D.modules.items, D.modules.market, D.abis, qty);
   console.log(`✓ Shop có ${cat.length} món, mỗi món +${qty} bản.`);
 }

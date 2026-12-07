@@ -11,31 +11,30 @@ import { ERC1155Holder } from "@openzeppelin/contracts/token/ERC1155/utils/ERC11
  * @title ItemAuction
  * @notice Chợ đấu giá KÍN cho vật phẩm ERC-1155, trả bằng cUSDT (ERC-7984, số dư mã hoá).
  *
- *  Luồng:  list (người bán khoá vật phẩm)  →  bid (mã hoá, nhiều lần được)  →  snapshot (mỗi giờ)  →  settle  →  claimRefund.
+ *  MỖI PHIÊN LÀ MỘT MÁY TRẠNG THÁI ĐỘC LẬP theo `id` của nó:
+ *      list / bid đầu tiên (shop)  →  Open (nhận bid đúng 5 phút)  →  close(id)  →  Closed  →  settle(id)  →  Settled  →  claimRefund(id)
+ *  Không còn khái niệm epoch / snapshot theo đợt: hết giờ phiên nào thì BẤT KỲ AI cũng gọi được `close(id)` cho đúng phiên đó
+ *  (có `closeMany(ids)` tối đa 20 phiên / giao dịch để tiết kiệm gas). Một keeper chạy nền (scripts/keeper.mjs) đặt hẹn giờ cho từng phiên
+ *  và tự close + settle, nên người chơi mở chợ chỉ để xem — không ai phải chốt hộ.
  *
  *  ĐƯỢC GIẤU (FHE): số tiền mỗi lần bid, tổng đã bid của từng ví, giá cao nhất, và AI đang dẫn đầu cho tới khi chốt.
  *  Contract tự so sánh các bid ngay trong FHE (select), nên không ai — kể cả chủ contract — biết giá bid.
  *  CÔNG KHAI: ví nào đã bid (sự kiện), giá khởi điểm (`reserve`, người bán đặt), và — sau khi chốt — ví THẮNG
  *  (cần để chuyển NFT). GIÁ THẮNG vẫn mã hoá: chỉ người bán + người thắng đọc được (ACL).
  *
- *  Chốt theo GIỜ: mọi phiên kết thúc đúng mốc giờ tròn (epoch = timestamp / 1h). Sau mốc đó BẤT KỲ AI cũng gọi được
- *  `snapshot(epoch)` để chốt cả đợt (đóng nhận bid + cho phép giải mã công khai ví thắng). Rồi `settle` (kèm bằng chứng KMS)
- *  chuyển NFT cho người cao nhất và trả cUSDT (đã trừ phí) cho người bán. Người thua tự rút lại tiền: `claimRefund`.
- *
+ *  `settle` (kèm bằng chứng KMS) chuyển NFT cho người cao nhất và trả cUSDT (đã trừ phí) cho người bán. Người thua tự rút lại tiền: `claimRefund`.
  *  Hoà giá: người bid TRƯỚC thắng (chỉ thay khi bid MỚI > cao nhất). Không ai ≥ giá khởi điểm → không bán, trả NFT về người bán.
  *  Ví bid mà không đủ cUSDT: token chuyển 0 (không revert, nên không lộ số dư) → bid đó coi như 0.
  *
- *  CỬA HÀNG HỆ THỐNG (shop): chủ chợ nạp kho mặc định (vd. 100 bản / món) bằng `stockShop`. Ai cũng gọi được `openShop`
- *  để mở phiên đấu giá kín (1 bản / phiên) cho mỗi món còn hàng mà chưa có phiên đang chạy — nên chợ luôn có hàng.
- *  Phiên của shop có seller = chính contract này: không bán được → bản đó quay về kho; bán được → toàn bộ giá thắng vào quỹ chủ chợ.
+ *  CỬA HÀNG HỆ THỐNG (shop): chủ chợ nạp kho mặc định (vd. 100 bản / món) bằng `stockShop`. Món của shop ĐỨNG YÊN ở trạng thái "đang bán":
+ *  chưa có phiên, chưa tốn gas / giao dịch nào. Đồng hồ 5 phút chỉ bắt đầu khi có BID ĐẦU TIÊN (`bidShop`, 1 bản / phiên) — nên có một vạn món
+ *  cũng không sao. Phiên của shop có seller = chính contract này: không bán được → bản đó quay về kho; bán được → toàn bộ giá thắng vào quỹ chủ chợ.
  */
 contract ItemAuction is ZamaEthereumConfig, ERC1155Holder {
-    uint256 public constant EPOCH = 1 hours;
-    uint256 public constant MIN_HOURS = 2; // ≥ 1 giờ nhận bid thật sự dù niêm yết sát mốc giờ
-    uint256 public constant MAX_HOURS = 168;
+    uint256 public constant DURATION = 5 minutes; // MỌI phiên (người bán lẫn shop) nhận bid đúng 5 phút
+    uint256 public constant CLOSE_BATCH = 20; // số phiên tối đa mỗi lần closeMany
     uint64 public constant FEE_BPS = 250; // phí chợ 2,5% trên giá thắng (mã hoá, chỉ cộng dồn trong contract)
 
-    uint256 public constant SHOP_HOURS = 2; // phiên của shop kéo dài 1–2 giờ (kết thúc đúng mốc giờ tròn)
     uint32 public constant SHOP_LOT = 1; // mỗi phiên của shop bán 1 bản
 
     enum State { None, Open, Closed, Settled, Cancelled }
@@ -43,7 +42,7 @@ contract ItemAuction is ZamaEthereumConfig, ERC1155Holder {
     struct Auction {
         address seller;
         uint64 reserve; // giá khởi điểm (công khai); bid phải ≥ reserve mới có thể thắng
-        uint64 endsAt; // luôn là mốc giờ tròn
+        uint64 endsAt; // = lúc mở + DURATION (5 phút); shop: lúc bid đầu tiên + DURATION
         uint32 bids; // số ví đã bid (công khai)
         uint32 qty;
         uint256 tokenId;
@@ -63,9 +62,6 @@ contract ItemAuction is ZamaEthereumConfig, ERC1155Holder {
     mapping(uint256 => mapping(address => bool)) public hasBid;
     mapping(uint256 => mapping(address => bool)) public refunded;
 
-    mapping(uint256 => uint256[]) private _epochIds; // epoch kết thúc => các phiên
-    mapping(uint256 => uint256) public snapshotCursor; // epoch => đã chốt tới đâu
-
     // cửa hàng hệ thống
     mapping(uint256 => uint32) public shopStock; // tokenId => số bản còn trong kho hệ thống
     mapping(uint256 => uint64) public shopReserve; // tokenId => giá khởi điểm của shop
@@ -82,7 +78,6 @@ contract ItemAuction is ZamaEthereumConfig, ERC1155Holder {
     /// @dev Cố ý KHÔNG có số tiền. Chỉ lộ "ví này đã bid".
     event BidPlaced(uint256 indexed id, address indexed bidder);
     event Closed(uint256 indexed id, bytes32 winnerHandle);
-    event Snapshot(uint256 indexed epoch, uint256 closedNow, bool done);
     event Settled(uint256 indexed id, address indexed winner);
     event Cancelled(uint256 indexed id);
     event RefundClaimed(uint256 indexed id, address indexed bidder);
@@ -97,19 +92,18 @@ contract ItemAuction is ZamaEthereumConfig, ERC1155Holder {
     // ───────────────────────────── người bán ─────────────────────────────
 
     /// @notice Niêm yết `qty` món `tokenId`. Người bán phải `setApprovalForAll(auction, true)` trên GameItems trước.
-    /// @param hours_ phiên kết thúc đúng mốc giờ tròn sau `hours_` giờ (2..168).
-    function list(uint256 tokenId, uint32 qty, uint64 reserve, uint256 hours_) external returns (uint256 id) {
+    ///         Phiên nhận bid đúng DURATION (5 phút) kể từ lúc niêm yết.
+    function list(uint256 tokenId, uint32 qty, uint64 reserve) external returns (uint256 id) {
         require(qty > 0, "Qty 0");
         require(reserve >= 1, "Reserve must be >= 1");
-        require(hours_ >= MIN_HOURS && hours_ <= MAX_HOURS, "Bad duration");
-        id = _create(msg.sender, tokenId, qty, reserve, hours_);
+        id = _create(msg.sender, tokenId, qty, reserve);
         _involved[msg.sender].push(id);
         items.safeTransferFrom(msg.sender, address(this), tokenId, qty, "");
     }
 
     /// @dev Tạo phiên (không chuyển vật phẩm — người gọi tự lo). Dùng chung cho người bán và shop.
-    function _create(address seller, uint256 tokenId, uint32 qty, uint64 reserve, uint256 hours_) private returns (uint256 id) {
-        uint64 endsAt = uint64(((block.timestamp / EPOCH) + hours_) * EPOCH);
+    function _create(address seller, uint256 tokenId, uint32 qty, uint64 reserve) private returns (uint256 id) {
+        uint64 endsAt = uint64(block.timestamp + DURATION);
         id = ++auctionCount;
         Auction storage a = _a[id];
         a.seller = seller;
@@ -118,7 +112,6 @@ contract ItemAuction is ZamaEthereumConfig, ERC1155Holder {
         a.qty = qty;
         a.tokenId = tokenId;
         a.state = State.Open;
-        _epochIds[endsAt / EPOCH].push(id);
 
         _hi[id] = FHE.asEuint64(reserve - 1);
         _win[id] = FHE.asEaddress(address(0));
@@ -147,26 +140,30 @@ contract ItemAuction is ZamaEthereumConfig, ERC1155Holder {
         }
     }
 
-    /// @notice AI CŨNG GỌI ĐƯỢC: mở phiên đấu giá kín mới (1 bản) cho mỗi món còn hàng mà chưa có phiên shop đang chạy.
-    ///         Mở tối đa `maxN` phiên mỗi lần (để không vượt gas). Trả số phiên đã mở.
-    function openShop(uint256 maxN) external returns (uint256 opened) {
-        uint256 n = _shopTokens.length;
-        for (uint256 i = 0; i < n && opened < maxN; i++) {
-            uint256 tk = _shopTokens[i];
-            if (!_shopOpenable(tk)) continue;
-            shopStock[tk] -= SHOP_LOT;
-            shopLive[tk] = _create(address(this), tk, SHOP_LOT, shopReserve[tk], SHOP_HOURS);
-            opened++;
+    /// @notice BID ĐẦU TIÊN cho một món của shop. Món đang đứng yên (chưa có phiên) → contract mở phiên MỚI (1 bản) NGAY TRONG giao dịch này
+    ///         rồi đặt bid; đồng hồ 5 phút bắt đầu từ lúc này. Nếu đã có người mở phiên trước đó (còn trong giờ) → chỉ đặt bid vào phiên đó,
+    ///         nên hai người bid "đầu tiên" cùng lúc không tạo hai phiên. Trả id phiên.
+    function bidShop(uint256 tokenId, externalEuint64 encAmount, bytes calldata inputProof) external returns (uint256 id) {
+        require(_shopKnown[tokenId], "Not in shop");
+        id = shopLive[tokenId];
+        if (id == 0 || _isDone(_a[id].state)) {
+            require(shopStock[tokenId] >= SHOP_LOT, "Sold out");
+            shopStock[tokenId] -= SHOP_LOT;
+            id = _create(address(this), tokenId, SHOP_LOT, shopReserve[tokenId]);
+            shopLive[tokenId] = id;
         }
+        _bid(id, encAmount, inputProof); // phiên cũ còn Open nhưng hết giờ / đang Closed → _bid revert (chờ close + settle xong)
     }
 
-    /// @dev Còn hàng và phiên shop trước đó (nếu có) đã xong (Settled / Cancelled).
-    function _shopOpenable(uint256 tk) private view returns (bool) {
+    function _isDone(State s) private pure returns (bool) {
+        return s == State.Settled || s == State.Cancelled;
+    }
+
+    /// @dev Món shop đang ĐỨNG YÊN: còn hàng và phiên shop trước đó (nếu có) đã xong (Settled / Cancelled) → bid đầu tiên sẽ mở phiên mới.
+    function _shopIdle(uint256 tk) private view returns (bool) {
         if (shopStock[tk] < SHOP_LOT) return false;
         uint256 live = shopLive[tk];
-        if (live == 0) return true;
-        State s = _a[live].state;
-        return s == State.Settled || s == State.Cancelled;
+        return live == 0 || _isDone(_a[live].state);
     }
 
     /// @notice Rút lại phiên chưa có ai bid.
@@ -185,6 +182,10 @@ contract ItemAuction is ZamaEthereumConfig, ERC1155Holder {
     /// @notice Bid bằng số tiền MÃ HOÁ (cUSDT bị khoá tại đây). Bid thêm = cộng dồn vào tổng của bạn.
     ///         Bạn phải `setOperator(auction, until)` trên cUSDT trước.
     function bid(uint256 id, externalEuint64 encAmount, bytes calldata inputProof) external {
+        _bid(id, encAmount, inputProof);
+    }
+
+    function _bid(uint256 id, externalEuint64 encAmount, bytes calldata inputProof) private {
         Auction storage a = _a[id];
         require(a.state == State.Open, "Not open");
         require(block.timestamp < a.endsAt, "Bidding closed");
@@ -213,29 +214,50 @@ contract ItemAuction is ZamaEthereumConfig, ERC1155Holder {
         emit BidPlaced(id, msg.sender);
     }
 
-    // ───────────────────────────── chốt mỗi giờ ─────────────────────────────
+    // ───────────────────────────── đóng từng phiên ─────────────────────────────
 
-    /// @notice SNAPSHOT: chốt các phiên kết thúc ở mốc giờ `epoch` (epoch = mốc / 3600). Ai cũng gọi được sau mốc đó.
-    ///         Đóng nhận bid và cho phép giải mã CÔNG KHAI ví dẫn đầu (giá thì không). Chốt theo lô `maxN` để không vượt gas.
-    function snapshot(uint256 epoch, uint256 maxN) external {
-        require(block.timestamp >= epoch * EPOCH, "Epoch not over");
-        uint256[] storage ids = _epochIds[epoch];
-        uint256 i = snapshotCursor[epoch];
-        uint256 end = i + maxN > ids.length ? ids.length : i + maxN;
-        uint256 closedNow;
-        for (; i < end; i++) {
-            Auction storage a = _a[ids[i]];
-            if (a.state != State.Open) continue; // đã huỷ
-            a.state = State.Closed;
-            FHE.makePubliclyDecryptable(_win[ids[i]]);
-            emit Closed(ids[i], FHE.toBytes32(_win[ids[i]]));
-            closedNow++;
-        }
-        snapshotCursor[epoch] = i;
-        emit Snapshot(epoch, closedNow, i == ids.length);
+    /// @notice ĐÓNG đúng phiên `id` khi nó hết giờ (AI CŨNG GỌI ĐƯỢC). Đóng nhận bid và cho phép giải mã CÔNG KHAI ví dẫn đầu (giá thì không).
+    ///         Phiên của người bán mà không ai bid → trả vật phẩm về người bán ngay (Settled), KHÔNG cần KMS / settle.
+    function close(uint256 id) external {
+        Auction storage a = _a[id];
+        require(a.state == State.Open, "Not open");
+        require(block.timestamp >= a.endsAt, "Still bidding");
+        _close(id, a);
     }
 
-    /// @notice Sau snapshot: nộp kết quả giải mã công khai (ví thắng) + bằng chứng KMS. Ai cũng gọi được.
+    /// @notice Đóng nhiều phiên một giao dịch (tối đa CLOSE_BATCH) cho đỡ gas. Phiên chưa hết giờ / đã đóng / không tồn tại thì BỎ QUA (không revert,
+    ///         để keeper cứ gửi cả lô). Trả số phiên đã đóng.
+    function closeMany(uint256[] calldata ids) external returns (uint256 closed) {
+        require(ids.length <= CLOSE_BATCH, "Too many");
+        for (uint256 i = 0; i < ids.length; i++) {
+            Auction storage a = _a[ids[i]];
+            if (a.state != State.Open || block.timestamp < a.endsAt) continue;
+            _close(ids[i], a);
+            closed++;
+        }
+    }
+
+    function _close(uint256 id, Auction storage a) private {
+        if (a.bids == 0 && _returnUnbid(id, a)) return; // không ai bid → xử lý ngay
+        a.state = State.Closed;
+        FHE.makePubliclyDecryptable(_win[id]);
+        emit Closed(id, FHE.toBytes32(_win[id]));
+    }
+
+    /// @dev Phiên hết hạn mà KHÔNG ai bid: trả vật phẩm về người bán (Settled, không người thắng). Trả false nếu không làm được
+    ///      (vd. ví người bán từ chối nhận) → rơi về đường Closed / settle.
+    function _returnUnbid(uint256 id, Auction storage a) private returns (bool) {
+        a.state = State.Settled;
+        try items.safeTransferFrom(address(this), a.seller, a.tokenId, a.qty, "") {
+            emit Settled(id, address(0));
+            return true;
+        } catch {
+            a.state = State.Open;
+            return false;
+        }
+    }
+
+    /// @notice Sau close: nộp kết quả giải mã công khai (ví thắng) + bằng chứng KMS. Ai cũng gọi được.
     ///         Chuyển NFT cho người thắng, trả cUSDT (trừ phí) cho người bán — số tiền vẫn mã hoá.
     function settle(uint256 id, bytes calldata cleartexts, bytes calldata decryptionProof) external {
         Auction storage a = _a[id];
@@ -312,10 +334,6 @@ contract ItemAuction is ZamaEthereumConfig, ERC1155Holder {
 
     // ───────────────────────────── views ─────────────────────────────
 
-    function currentEpoch() external view returns (uint256) {
-        return block.timestamp / EPOCH;
-    }
-
     function auctionInfo(uint256 id)
         external
         view
@@ -357,7 +375,7 @@ contract ItemAuction is ZamaEthereumConfig, ERC1155Holder {
         }
     }
 
-    /// @notice Kho shop: mỗi món → còn bao nhiêu, giá khởi điểm, id phiên gần nhất, và có thể mở phiên mới ngay không.
+    /// @notice Kho shop: mỗi món → còn bao nhiêu, giá khởi điểm, id phiên gần nhất, và `openable` = đang đứng yên (bid đầu tiên sẽ mở phiên 5 phút).
     function shopList()
         external
         view
@@ -375,14 +393,8 @@ contract ItemAuction is ZamaEthereumConfig, ERC1155Holder {
             stocks[i] = shopStock[tk];
             reserves[i] = shopReserve[tk];
             lives[i] = shopLive[tk];
-            openable[i] = _shopOpenable(tk);
+            openable[i] = _shopIdle(tk);
         }
-    }
-
-    /// @notice Số món đang chờ mở phiên mới (UI dùng để biết có cần gọi `openShop`).
-    function shopPending() external view returns (uint256 c) {
-        uint256 n = _shopTokens.length;
-        for (uint256 i = 0; i < n; i++) if (_shopOpenable(_shopTokens[i])) c++;
     }
 
     /// @notice Các phiên `who` đã đăng bán / đã bid (theo thứ tự thời gian), phân trang.
@@ -397,11 +409,7 @@ contract ItemAuction is ZamaEthereumConfig, ERC1155Holder {
         for (uint256 k = 0; k < len; k++) out[k] = v[from + k];
     }
 
-    function epochInfo(uint256 epoch) external view returns (uint256 total, uint256 cursor) {
-        return (_epochIds[epoch].length, snapshotCursor[epoch]);
-    }
-
-    /// @notice Handle ví dẫn đầu (chỉ giải mã công khai được SAU snapshot).
+    /// @notice Handle ví dẫn đầu (chỉ giải mã công khai được SAU close).
     function winnerHandle(uint256 id) external view returns (bytes32) {
         return FHE.toBytes32(_win[id]);
     }

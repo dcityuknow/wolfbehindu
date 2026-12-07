@@ -7,7 +7,6 @@ import fs from "fs";
 import path from "path";
 
 const FUTURE = 2n ** 47n;
-const HOUR = 3600;
 const ITEM = 29; // gun.pistol.gold (tokenId trong catalog.ts)
 const ZERO = ethers.ZeroAddress;
 const State = { None: 0, Open: 1, Closed: 2, Settled: 3, Cancelled: 4 };
@@ -39,33 +38,38 @@ async function bid(s: S, id: bigint | number, who: any, amount: bigint) {
   const e = await fhevm.createEncryptedInput(s.ma, who.address).add64(amount).encrypt();
   return s.market.connect(who).bid(id, e.handles[0], e.inputProof, GAS);
 }
-async function list(s: S, reserve = 50n, hours = 2) {
-  await s.market.connect(s.seller).list(ITEM, 1, reserve, hours);
+async function list(s: S, reserve = 50n, _unused = 0) {
+  await s.market.connect(s.seller).list(ITEM, 1, reserve);
   return s.market.auctionCount() as Promise<bigint>;
 }
-/** Mốc giờ (epoch) mà phiên `id` kết thúc. */
-const epochOf = async (s: S, id: bigint) => (await s.market.auctionInfo(id)).endsAt / BigInt(HOUR);
-async function toEnd(s: S, id: bigint) { await time.increaseTo(Number((await s.market.auctionInfo(id)).endsAt)); }
+/** Tua tới đúng lúc phiên `id` hết giờ nhận bid (không lùi giờ nếu đã qua). */
+async function toEnd(s: S, id: bigint) { const e = Number((await s.market.auctionInfo(id)).endsAt); await time.increaseTo(Math.max(e, (await time.latest()) + 1)); }
+/** Hết giờ → AI CŨNG đóng được đúng phiên đó (close) → KMS giải mã công khai ví thắng → settle. */
 async function closeAndSettle(s: S, id: bigint, by: any) {
   await toEnd(s, id);
-  await s.market.connect(by).snapshot(await epochOf(s, id), 50, GAS);
+  await s.market.connect(by).close(id, GAS);
   const d = await fhevm.publicDecrypt([await s.market.winnerHandle(id)]);
   return s.market.connect(by).settle(id, d.abiEncodedClearValues, d.decryptionProof, GAS);
+}
+/** BID ĐẦU TIÊN vào món shop đang đứng yên (hoặc bid vào phiên đang chạy của món đó) → trả id phiên. */
+async function bidShop(s: S, tokenId: number, who: any, amount: bigint) {
+  const e = await fhevm.createEncryptedInput(s.ma, who.address).add64(amount).encrypt();
+  await s.market.connect(who).bidShop(tokenId, e.handles[0], e.inputProof, { gasLimit: 15_000_000n });
+  return (await s.market.shopLive(tokenId)) as bigint;
 }
 
 describe("Chợ đấu giá kín (FHE, cUSDT, ERC-1155)", function () {
   before(function () { if (!fhevm.isMock) this.skip(); });
 
-  it("niêm yết khoá vật phẩm vào chợ; phiên kết thúc đúng mốc giờ tròn", async () => {
+  it("niêm yết khoá vật phẩm vào chợ; phiên nhận bid đúng 5 phút", async () => {
     const s = await setup();
     const id = await list(s, 50n, 3);
     expect(await s.items.balanceOf(s.ma, ITEM)).to.eq(1n);
     expect(await s.items.balanceOf(s.seller.address, ITEM)).to.eq(0n);
     const a = await s.market.auctionInfo(id);
-    expect(a.endsAt % BigInt(HOUR)).to.eq(0n);
+    expect(a.endsAt - BigInt(await time.latest())).to.eq(300n);   // 5 phút kể từ lúc niêm yết
     expect(a.state).to.eq(State.Open);
-    await expect(s.market.connect(s.seller).list(ITEM, 1, 0, 3)).to.be.revertedWith("Reserve must be >= 1");
-    await expect(s.market.connect(s.seller).list(ITEM, 1, 5, 1)).to.be.revertedWith("Bad duration");
+    await expect(s.market.connect(s.seller).list(ITEM, 1, 0)).to.be.revertedWith("Reserve must be >= 1");
   });
 
   it("BID KÍN: số tiền bị khoá bằng chuyển mã hoá, sự kiện không có giá, người ngoài không giải mã được", async () => {
@@ -82,20 +86,20 @@ describe("Chợ đấu giá kín (FHE, cUSDT, ERC-1155)", function () {
       await expect(fhevm.userDecryptEuint(FhevmType.euint64, await s.market.myBidHandle(id, s.alice.address), s.ma, who)).to.be.rejected;
       await expect(fhevm.userDecryptEuint(FhevmType.euint64, await s.market.finalPriceHandle(id), s.ma, who)).to.be.rejected;
     }
-    // ví dẫn đầu chưa thể giải mã công khai trước snapshot
+    // ví dẫn đầu chưa thể giải mã công khai trước close
     await expect(fhevm.publicDecrypt([await s.market.winnerHandle(id)])).to.be.rejected;
   });
 
-  it("SNAPSHOT theo giờ: chưa tới mốc thì không chốt được; người cao nhất (300) thắng, NFT + tiền (trừ phí 2,5%) chuyển đúng", async () => {
+  it("CLOSE từng phiên: chưa hết giờ thì không đóng được; ai cũng đóng được khi hết giờ; người cao nhất (300) thắng, NFT + tiền (trừ phí 2,5%) chuyển đúng", async () => {
     const s = await setup(); const id = await list(s);
     await bid(s, id, s.alice, 100n); await bid(s, id, s.bob, 300n); await bid(s, id, s.carol, 200n);
-    await expect(s.market.snapshot(await epochOf(s, id), 50, GAS)).to.be.revertedWith("Epoch not over");
+    await expect(s.market.close(id, GAS)).to.be.revertedWith("Still bidding");
     await expect(bid(s, id, s.carol, 1n)).to.not.be.reverted;   // còn trong giờ nhận bid (carol bid thêm: tổng 201)
 
     await toEnd(s, id);
     await expect(bid(s, id, s.alice, 5n)).to.be.revertedWith("Bidding closed");
     await expect(s.market.connect(s.alice).settle(id, "0x", "0x")).to.be.revertedWith("Not closed");
-    await s.market.connect(s.carol).snapshot(await epochOf(s, id), 50, GAS);    // BẤT KỲ AI cũng chốt được
+    await s.market.connect(s.carol).close(id, GAS);    // BẤT KỲ AI cũng đóng được
     expect((await s.market.auctionInfo(id)).state).to.eq(State.Closed);
     await expect(bid(s, id, s.alice, 5n)).to.be.reverted;
 
@@ -137,7 +141,7 @@ describe("Chợ đấu giá kín (FHE, cUSDT, ERC-1155)", function () {
 
     // hoà: bob bid 200 trước, carol 200 sau → bob thắng
     await s.items.connect(s.alice).setApprovalForAll(s.ma, true);
-    await s.market.connect(s.alice).list(ITEM, 1, 10, 2); id = await s.market.auctionCount();
+    await s.market.connect(s.alice).list(ITEM, 1, 10); id = await s.market.auctionCount();
     await bid(s, id, s.bob, 200n); await bid(s, id, s.carol, 200n);
     await closeAndSettle(s, id, s.seller);
     expect((await s.market.auctionInfo(id)).winner).to.eq(s.bob.address);
@@ -171,27 +175,41 @@ describe("Chợ đấu giá kín (FHE, cUSDT, ERC-1155)", function () {
     await expect(bid(s, id, s.seller, 10n)).to.be.revertedWith("Seller cannot bid");
     await bid(s, id, s.alice, 60n);
     await expect(s.market.connect(s.seller).cancel(id)).to.be.revertedWith("Has bids");
-    const id2 = await (async () => { await s.items.connect(s.seller).claimTestItem(ITEM + 1); await s.market.connect(s.seller).list(ITEM + 1, 1, 5, 2); return s.market.auctionCount(); })();
+    const id2 = await (async () => { await s.items.connect(s.seller).claimTestItem(ITEM + 1); await s.market.connect(s.seller).list(ITEM + 1, 1, 5); return s.market.auctionCount(); })();
     await expect(s.market.connect(s.bob).cancel(id2)).to.be.revertedWith("Only seller");
     await s.market.connect(s.seller).cancel(id2);
     expect(await s.items.balanceOf(s.seller.address, ITEM + 1)).to.eq(1n);
     await expect(bid(s, id2, s.bob, 10n)).to.be.revertedWith("Not open");
   });
 
-  it("chốt theo GIỜ: mỗi mốc giờ chốt đúng các phiên của mốc đó (theo lô), phiên sau chưa bị đụng", async () => {
+  it("mỗi phiên là một máy trạng thái riêng: đóng đúng phiên đã hết giờ, phiên chưa tới giờ vẫn Open; closeMany gom lô, bỏ qua phiên chưa tới giờ, tối đa 20", async () => {
     const s = await setup();
-    const a = await list(s, 50n, 2);
+    const a = await list(s, 50n);
+    await time.increase(180);   // phiên b mở muộn hơn 3 phút → hết giờ muộn hơn a 3 phút
     await s.items.connect(s.seller).claimTestItem(ITEM + 1);
-    await s.market.connect(s.seller).list(ITEM + 1, 1, 50, 4); const b = await s.market.auctionCount();
+    await s.market.connect(s.seller).list(ITEM + 1, 1, 50); const b = await s.market.auctionCount();
     await bid(s, a, s.alice, 100n); await bid(s, b, s.bob, 100n);
-    const ea = await epochOf(s, a), eb = await epochOf(s, b);
-    expect(eb - ea).to.eq(2n);
     await toEnd(s, a);
-    await s.market.snapshot(ea, 50, GAS);
+    await expect(s.market.close(b, GAS)).to.be.revertedWith("Still bidding");           // b còn ~3 phút
+    expect(await s.market.closeMany.staticCall([a, b, 999], GAS)).to.eq(1n);            // chỉ a; b chưa tới giờ, 999 không tồn tại → bỏ qua, không revert
+    await s.market.connect(s.carol).closeMany([a, b, 999], GAS);
     expect((await s.market.auctionInfo(a)).state).to.eq(State.Closed);
-    expect((await s.market.auctionInfo(b)).state).to.eq(State.Open);        // chưa tới giờ
-    await expect(s.market.snapshot(eb, 50, GAS)).to.be.revertedWith("Epoch not over");
-    const ei = await s.market.epochInfo(ea); expect(ei.total).to.eq(1n); expect(ei.cursor).to.eq(1n);
+    expect((await s.market.auctionInfo(b)).state).to.eq(State.Open);                     // chưa tới giờ nên không bị đụng
+    await expect(s.market.close(a, GAS)).to.be.revertedWith("Not open");                 // đóng rồi
+    await expect(s.market.closeMany(Array(21).fill(a), GAS)).to.be.revertedWith("Too many");
+    await toEnd(s, b); await s.market.close(b, GAS);
+    expect((await s.market.auctionInfo(b)).state).to.eq(State.Closed);
+  });
+
+  it("không ai bid: phiên của người bán đóng xong là NFT về người bán ngay (Settled, không cần KMS / settle)", async () => {
+    const s = await setup();
+    const id = await list(s);
+    await toEnd(s, id);
+    await s.market.connect(s.carol).close(id, GAS);
+    const a = await s.market.auctionInfo(id);
+    expect(a.state).to.eq(State.Settled); expect(a.winner).to.eq(ZERO);
+    expect(await s.items.balanceOf(s.seller.address, ITEM)).to.eq(1n);
+    expect(await s.items.balanceOf(s.ma, ITEM)).to.eq(0n);
   });
 
   it("danh sách phân trang cho UI", async () => {
@@ -202,7 +220,7 @@ describe("Chợ đấu giá kín (FHE, cUSDT, ERC-1155)", function () {
   });
 });
 
-describe("Cửa hàng hệ thống (kho mặc định, phiên tự mở)", function () {
+describe("Cửa hàng hệ thống (kho mặc định, món đứng yên tới bid đầu tiên)", function () {
   before(function () { if (!fhevm.isMock) this.skip(); });
   const IDS = [27, 28, 29];
 
@@ -221,71 +239,77 @@ describe("Cửa hàng hệ thống (kho mặc định, phiên tự mở)", funct
     await expect(s.market.connect(s.alice).stockShop(IDS, 1, [1n, 1n, 1n])).to.be.revertedWith("Only owner");
     await expect(s.market.stockShop(IDS, 1, [1n])).to.be.revertedWith("Bad input");
     const l = await s.market.shopList(); expect(l.tokenIds.length).to.eq(3);
-    expect(await s.market.shopPending()).to.eq(3n);
+    expect(l.openable.every(Boolean)).to.eq(true);          // cả 3 món đang đứng yên (đang bán)
+    expect(await s.market.auctionCount()).to.eq(0n);         // nạp kho KHÔNG mở phiên nào
   });
 
-  it("openShop: AI CŨNG gọi được; mở 1 phiên (1 bản) cho mỗi món, không mở trùng khi phiên đang chạy", async () => {
+  it("bidShop: món đứng yên không tốn giao dịch; bid ĐẦU TIÊN mở phiên (1 bản) + bắt đầu đồng hồ 5 phút; người bid sau vào cùng phiên", async () => {
     const s = await shopSetup();
-    expect(await s.market.connect(s.alice).openShop.staticCall(2)).to.eq(2n);
-    await s.market.connect(s.alice).openShop(2, GAS);
-    expect(await s.market.auctionCount()).to.eq(2n);
+    await time.increase(3600);                                // đứng yên bao lâu cũng không có phiên / đồng hồ nào
+    expect(await s.market.auctionCount()).to.eq(0n);
+    await expect(bidShop(s, 999, s.alice, 5n)).to.be.revertedWith("Not in shop");
+    const id = await bidShop(s, 27, s.alice, 40n);            // món 27, giá khởi điểm 10
+    expect(id).to.eq(1n); expect(await s.market.auctionCount()).to.eq(1n);
     const a = await s.market.auctionInfo(1);
-    expect(a.seller).to.eq(s.ma); expect(a.qty).to.eq(1n); expect(a.reserve).to.eq(10n); expect(a.state).to.eq(State.Open);
-    expect(a.endsAt % BigInt(HOUR)).to.eq(0n);
+    expect(a.seller).to.eq(s.ma); expect(a.qty).to.eq(1n); expect(a.reserve).to.eq(10n); expect(a.state).to.eq(State.Open); expect(a.bids).to.eq(1n);
+    expect(a.endsAt - BigInt(await time.latest())).to.eq(300n);   // 5 phút kể từ bid ĐẦU TIÊN
     expect(await s.market.shopStock(27)).to.eq(99n);
-    expect(await s.market.shopPending()).to.eq(1n);
-    await s.market.connect(s.bob).openShop(10, GAS);              // chỉ còn món thứ 3
-    expect(await s.market.auctionCount()).to.eq(3n);
-    expect(await s.market.connect(s.bob).openShop.staticCall(10)).to.eq(0n);
-    expect(await s.market.shopPending()).to.eq(0n);
+    expect(await s.market.shopLive(28)).to.eq(0n);            // món khác vẫn đứng yên
+    const id2 = await bidShop(s, 27, s.bob, 25n);             // người thứ hai vào CÙNG phiên, không mở phiên mới
+    expect(id2).to.eq(1n); expect(await s.market.auctionCount()).to.eq(1n);
+    expect((await s.market.auctionInfo(1)).bids).to.eq(2n);
+    expect(await s.market.shopStock(27)).to.eq(99n);
+    const l = await s.market.shopList(); const i27 = l.tokenIds.findIndex((x: bigint) => x === 27n);
+    expect(l.openable[i27]).to.eq(false);                     // đang có phiên chạy → không còn "đứng yên"
+    await toEnd(s, 1n);
+    await expect(bidShop(s, 27, s.carol, 5n)).to.be.revertedWith("Bidding closed");   // hết giờ mà chưa đóng: chờ close + settle, không mở phiên chồng
   });
 
-  it("bán được: người thắng nhận 1 bản, toàn bộ giá thắng vào quỹ chủ chợ; xong thì mở phiên kế tiếp (kho 98)", async () => {
+  it("bán được: người thắng nhận 1 bản, toàn bộ giá thắng vào quỹ chủ chợ; xong thì món đứng yên lại, bid kế tiếp mở phiên mới (kho 98)", async () => {
     const s = await shopSetup();
-    await s.market.openShop(1, GAS);                               // món 27, giá khởi điểm 10
-    await bid(s, 1, s.alice, 40n); await bid(s, 1, s.bob, 25n);
-    await expect(bid(s, 1, s.carol, 1n)).to.not.be.reverted;
-    await closeAndSettle(s, 1n, s.carol);
-    const a = await s.market.auctionInfo(1);
+    const id = await bidShop(s, 27, s.alice, 40n);             // món 27, giá khởi điểm 10
+    await bid(s, id, s.bob, 25n);
+    await expect(bid(s, id, s.carol, 1n)).to.not.be.reverted;
+    await closeAndSettle(s, id, s.carol);
+    const a = await s.market.auctionInfo(id);
     expect(a.winner).to.eq(s.alice.address);
     expect(await s.items.balanceOf(s.alice.address, 27)).to.eq(1n);
     expect(await s.items.balanceOf(s.ma, 27)).to.eq(99n);          // kho còn 99 bản trong contract
     expect(await s.market.shopStock(27)).to.eq(99n);
-    expect(await fhevm.userDecryptEuint(FhevmType.euint64, await s.market.finalPriceHandle(1), s.ma, s.alice)).to.eq(40n);
-    await s.market.connect(s.bob).claimRefund(1, GAS); expect(await balance(s, s.bob)).to.eq(1000n);
+    expect(await fhevm.userDecryptEuint(FhevmType.euint64, await s.market.finalPriceHandle(id), s.ma, s.alice)).to.eq(40n);
+    await s.market.connect(s.bob).claimRefund(id, GAS); expect(await balance(s, s.bob)).to.eq(1000n);
     await s.market.withdrawFees(GAS); expect(await balance(s, s.owner)).to.eq(40n);    // 100% (không trừ phí)
-    expect(await s.market.shopPending()).to.eq(3n);                // 27 mở lại được; 28 và 29 chưa từng mở
-    await s.market.openShop(1, GAS);
-    expect(await s.market.shopLive(27)).to.eq(await s.market.auctionCount());
+    const l = await s.market.shopList(); const i27 = l.tokenIds.findIndex((x: bigint) => x === 27n);
+    expect(l.openable[i27]).to.eq(true);                           // 27 đứng yên trở lại
+    const id2 = await bidShop(s, 27, s.bob, 11n);
+    expect(id2).to.eq(2n); expect(await s.market.shopStock(27)).to.eq(98n);
   });
 
-  it("không ai đạt giá khởi điểm: bản đó quay về kho (không mất hàng), phiên mới mở lại được", async () => {
+  it("không ai đạt giá khởi điểm: bản đó quay về kho (không mất hàng), món đứng yên lại", async () => {
     const s = await shopSetup();
-    await s.market.openShop(1, GAS);
-    await bid(s, 1, s.alice, 9n);                                   // < reserve 10
-    await closeAndSettle(s, 1n, s.carol);
-    expect((await s.market.auctionInfo(1)).winner).to.eq(ZERO);
+    const id = await bidShop(s, 27, s.alice, 9n);                   // < reserve 10
+    await closeAndSettle(s, id, s.carol);
+    expect((await s.market.auctionInfo(id)).winner).to.eq(ZERO);
     expect(await s.market.shopStock(27)).to.eq(100n);
     expect(await s.items.balanceOf(s.ma, 27)).to.eq(100n);
-    await s.market.connect(s.alice).claimRefund(1, GAS); expect(await balance(s, s.alice)).to.eq(1000n);
-    expect(await s.market.connect(s.bob).openShop.staticCall(1)).to.eq(1n);
+    await s.market.connect(s.alice).claimRefund(id, GAS); expect(await balance(s, s.alice)).to.eq(1000n);
+    const l = await s.market.shopList(); expect(l.openable[l.tokenIds.findIndex((x: bigint) => x === 27n)]).to.eq(true);
   });
 
-  it("phiên chưa settle (Closed) thì chưa mở phiên mới cho món đó; kho cạn thì dừng", async () => {
+  it("phiên chưa settle (Closed) thì món chưa bid mới được; kho cạn thì dừng", async () => {
     const s = await shopSetup();
-    await s.market.openShop(1, GAS);
-    await bid(s, 1, s.alice, 50n);
-    await toEnd(s, 1n); await s.market.snapshot(await epochOf(s, 1n), 50, GAS);
-    expect((await s.market.auctionInfo(1)).state).to.eq(State.Closed);
-    expect(await s.market.shopPending()).to.eq(2n);                 // 27 đang Closed → chưa mở lại
+    const id = await bidShop(s, 27, s.alice, 50n);
+    await toEnd(s, id); await s.market.close(id, GAS);
+    expect((await s.market.auctionInfo(id)).state).to.eq(State.Closed);
+    await expect(bidShop(s, 27, s.bob, 5n)).to.be.revertedWith("Not open");   // phiên cũ đang Closed → chờ settle
+    const l0 = await s.market.shopList(); expect(l0.openable[l0.tokenIds.findIndex((x: bigint) => x === 27n)]).to.eq(false);
     // kho 1 bản: bán xong thì hết
     await s.items.mint(s.owner.address, 40, 1);
     await s.market.stockShop([40], 1, [5n]);
-    await s.market.openShop(10, GAS);
+    const id40 = await bidShop(s, 40, s.bob, 6n);
     expect(await s.market.shopStock(40)).to.eq(0n);
-    const id40 = await s.market.shopLive(40);
-    await bid(s, id40, s.bob, 6n); await closeAndSettle(s, id40, s.carol);
-    expect(await s.market.connect(s.alice).openShop.staticCall(10)).to.be.lessThan(3n);
+    await closeAndSettle(s, id40, s.carol);
+    await expect(bidShop(s, 40, s.alice, 6n)).to.be.revertedWith("Sold out");
     const l = await s.market.shopList(); const i = l.tokenIds.findIndex((x: bigint) => x === 40n);
     expect(l.openable[i]).to.eq(false);
   });
@@ -293,8 +317,9 @@ describe("Cửa hàng hệ thống (kho mặc định, phiên tự mở)", funct
   it("danh sách phiên liên quan tới ví (đăng bán + đã bid) cho UI; người bán thường vẫn trả phí 2,5%", async () => {
     const s = await shopSetup();
     const id = await list(s, 50n, 2);                               // người chơi đăng (id 1)
-    await s.market.openShop(1, GAS);                                // phiên shop (id 2)
-    await bid(s, id, s.alice, 100n); await bid(s, 2, s.alice, 20n); await bid(s, 2, s.alice, 5n);
+    await bid(s, id, s.alice, 100n);
+    const sid = await bidShop(s, 27, s.alice, 20n);                 // phiên shop (id 2) do bid đầu tiên mở
+    expect(sid).to.eq(2n); await bid(s, sid, s.alice, 5n);
     expect(await s.market.involvedCount(s.seller.address)).to.eq(1n);
     expect(await s.market.involvedCount(s.alice.address)).to.eq(2n);   // bid lại không thêm
     const ids = await s.market.involvedIds(s.alice.address, 0, 10);
@@ -304,7 +329,7 @@ describe("Cửa hàng hệ thống (kho mặc định, phiên tự mở)", funct
     expect(await balance(s, s.seller)).to.eq(98n);                  // 100 − floor(2,5) = 98
   });
 
-  it("kho mặc định đầy đủ như deploy: mintBatch + stockShop cho MỌI món bán được trong catalog (100 bản / món), mở phiên theo lô 5 trong giới hạn gas", async () => {
+  it("kho mặc định đầy đủ như deploy: mintBatch + stockShop cho MỌI món bán được trong catalog (100 bản / món); không mở phiên nào; bid đầu tiên của một món nằm trong giới hạn gas", async () => {
     const s = await setup();
     // cùng cách scripts/shop.mjs đọc catalog: bỏ món miễn phí
     const src = fs.readFileSync(path.resolve(__dirname, "../../src/profile/catalog.ts"), "utf8").split(/\r?\n/);
@@ -316,30 +341,26 @@ describe("Cửa hàng hệ thống (kho mặc định, phiên tự mở)", funct
     await s.items.setApprovalForAll(s.ma, true);
     await s.market.stockShop(ids, 100, ids.map(() => 1_000_000n), { gasLimit: 400_000n + 120_000n * BigInt(ids.length) });
     for (const id of [ids[0], ids[ids.length - 1]]) { expect(await s.market.shopStock(id)).to.eq(100n); expect(await s.items.balanceOf(s.ma, id)).to.eq(100n); }
-    expect(await s.market.shopPending()).to.eq(BigInt(ids.length));
-    let batches = 0, maxGas = 0n;
-    while ((await s.market.shopPending()) > 0n) {
-      const rc = await (await s.market.connect(s.alice).openShop(5, { gasLimit: 14_000_000n })).wait();
-      maxGas = rc.gasUsed > maxGas ? rc.gasUsed : maxGas; batches++;
-    }
-    expect(batches).to.eq(Math.ceil(ids.length / 5));
-    expect(await s.market.auctionCount()).to.eq(BigInt(ids.length));
-    expect(maxGas).to.be.lessThan(14_000_000n);
-    console.log(`      (${ids.length} món → ${batches} giao dịch mở phiên, tối đa ${maxGas} gas / giao dịch)`);
+    expect(await s.market.auctionCount()).to.eq(0n);              // chưa tốn giao dịch mở phiên nào, dù có bao nhiêu món
+    const l = await s.market.shopList(); expect(l.openable.every(Boolean)).to.eq(true); expect(l.tokenIds.length).to.eq(ids.length);
+    const e = await fhevm.createEncryptedInput(s.ma, s.alice.address).add64(1_000_000n).encrypt();
+    const rc = await (await s.market.connect(s.alice).bidShop(ids[0], e.handles[0], e.inputProof, { gasLimit: 15_000_000n })).wait();
+    expect(rc.gasUsed).to.be.lessThan(15_000_000n);
+    expect(await s.market.auctionCount()).to.eq(1n);              // chỉ món vừa có bid mới có phiên
+    console.log(`      (${ids.length} món đứng yên; bid đầu tiên mở phiên + bid tốn ${rc.gasUsed} gas)`);
   });
 
-  it("scripts/shop.mjs stockShop (đúng code deploy dùng): đúc + nạp + MỞ LUÔN phiên đầu tiên cho mọi món", async () => {
+  it("scripts/shop.mjs stockShop (đúng code deploy dùng): đúc + nạp kho cho mọi món, KHÔNG mở phiên nào (món đứng yên)", async () => {
     const s = await setup();
     const imp = new Function("p", "return import(p)") as (p: string) => Promise<any>;
     const mod = await imp("file://" + path.resolve(__dirname, "../../scripts/shop.mjs"));
     const cat = await mod.stockShop(s.owner, await s.items.getAddress(), s.ma, { items: s.items.interface.fragments, market: s.market.interface.fragments }, 100, () => {}, path.resolve(__dirname, "../../src/profile/catalog.ts"));
-    expect(await s.market.shopPending()).to.eq(0n);
-    expect(await s.market.auctionCount()).to.eq(BigInt(cat.length));
-    expect(await s.market.shopStock(cat[0].tokenId)).to.eq(99n);
-    const a = await s.market.auctionInfo(1); expect(a.seller).to.eq(s.ma); expect(a.state).to.eq(State.Open);
-    // chạy lại với qty = 0 không mở thêm gì (đã đủ phiên)
+    expect(await s.market.auctionCount()).to.eq(0n);
+    expect(await s.market.shopStock(cat[0].tokenId)).to.eq(100n);
+    const l = await s.market.shopList(); expect(l.tokenIds.length).to.eq(cat.length); expect(l.openable.every(Boolean)).to.eq(true);
+    // chạy lại với qty = 0 chỉ cập nhật giá, không đổi kho
     await mod.stockShop(s.owner, await s.items.getAddress(), s.ma, { items: s.items.interface.fragments, market: s.market.interface.fragments }, 0, () => {}, path.resolve(__dirname, "../../src/profile/catalog.ts"));
-    expect(await s.market.auctionCount()).to.eq(BigInt(cat.length));
+    expect(await s.market.shopStock(cat[0].tokenId)).to.eq(100n);
+    expect(await s.market.auctionCount()).to.eq(0n);
   });
 });
-

@@ -1,3 +1,13 @@
+## v5.1.0 — Chợ: mỗi phiên một vòng đời riêng + keeper chạy nền
+
+- **Bỏ epoch / snapshot.** `ItemAuction` giờ có `close(id)` và `closeMany(ids)` (tối đa 20): hết giờ phiên nào thì ai cũng đóng đúng phiên đó, rồi `settle(id)`. Đã xoá `snapshot`, `epochInfo`, `currentEpoch`, `EPOCH`, sự kiện `Snapshot` / `Renewed`.
+- **Shop đứng yên tới bid đầu tiên.** Bỏ `openShop` / `shopPending`; thêm `bidShop(tokenId, …)`: mở phiên (1 bản) và đặt bid trong một giao dịch, đồng hồ 5 phút bắt đầu từ đó; người bid sau vào cùng phiên. Món không ai bid không tốn giao dịch / gas, nên số món không còn là giới hạn. Deploy không còn bước mở phiên (nhanh hơn rõ rệt: chỉ còn nạp kho).
+- **Keeper:** `scripts/keeper.mjs` (`npm run keeper`, `KEEPER.bat`; `npm start` / `CHAY.bat` tự bật cùng game, tắt bằng `KEEPER=0` hoặc `--no-keeper`). Hẹn giờ riêng từng phiên, đóng theo lô, settle song song, thử lại riêng từng phiên, cấp nonce tuần tự + tự gỡ giao dịch kẹt, quét lại mỗi 30 giây để vớt phiên sót.
+- **Giao diện:** mở chợ chỉ để xem. Thẻ shop đứng yên hiện "chưa ai bid — đồng hồ 5 phút bắt đầu từ bid đầu tiên"; bid đầu tiên gọi `bidShop` rồi tự chọn phiên vừa mở. Giao diện chỉ tự đóng / settle hộ khi phiên đã quá hạn hơn 90 giây (keeper không chạy); nút ⏱ Chốt kết quả vẫn còn làm tay.
+- `package.json`: thêm `@zama-fhe/relayer-sdk` (keeper dùng bản Node để lấy bằng chứng KMS) và script `keeper`; `run.mjs` kiểm tra thư viện này nên máy đã có `node_modules` sẽ tự cài thêm (có thanh %).
+- Test (`hh/test/market.test.ts`) viết lại theo API mới.
+- **Cần redeploy contract:** `npm start` tự làm vì mã contract đã đổi (chợ cũ và phiên cũ không chuyển sang). Chưa biên dịch / chạy test ở bản này: nếu `ItemAuction` báo lỗi biên dịch thì deploy sẽ tắt chợ và in lý do; kích thước runtime được in khi deploy.
+
 ## Súng mẫu mới (hình dáng riêng) — tokenId 49–62
 - `src/world/gunvariants.ts`: 11 mẫu súng dựng mịn — súng lục (Magnum, ổ xoay, liên thanh Bọ Cạp, tiêu âm), AK (AKM gỗ cong băng, AK ngắn, trống đạn hạng nặng, chiến thuật tiêu âm), súng ngắm (gỗ cổ điển, chống tăng .50, Gauss phát sáng). Chọn mẫu qua `skin.model` trong catalog; vẫn đổi màu được bằng skin; chỉ ngoại hình.
 - Góc nhìn thứ nhất tự dựng lại súng khi đổi mẫu (`camera.ts → refreshFpLook`); súng đeo sau lưng có `slingMid/slingK` riêng cho súng dài/nặng.

@@ -1,6 +1,6 @@
 {
   "name": "lost-island-fhe",
-  "version": "5.0.0",
+  "version": "5.1.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -11,9 +11,11 @@
     "compile": "node scripts/deploy.mjs --compile-only",
     "deploy": "node scripts/deploy.mjs",
     "shop:new": "node scripts/shop.mjs new",
-    "test": "npm --prefix hh install --legacy-peer-deps --no-audit --no-fund && npm --prefix hh test"
+    "test": "npm --prefix hh install --legacy-peer-deps --no-audit --no-fund && npm --prefix hh test",
+    "keeper": "node scripts/keeper.mjs"
   },
   "dependencies": {
+    "@zama-fhe/relayer-sdk": "^0.4.1",
     "ethers": "^6.17.0",
     "three": "^0.170.0"
   },

@@ -60,8 +60,10 @@ const mods = {};   // key -> { name, abi, bytecode }
 for (const [file, name, key] of OPTIONAL) {
   const r = compile([[file, name]]);
   if (r.errs) { console.warn(`  ⚠ ${name} did not compile: that feature is disabled.\n${r.errs.map((e) => "    " + e.formattedMessage.split("\n")[0]).join("\n")}`); continue; }
+  const rt = r.res[name].runtime;   // giới hạn EIP-170 (24.576 B) áp cho mã CHẠY: vượt thì giao dịch deploy sẽ revert → tắt module này ngay từ bước biên dịch
+  if (rt > 24576) { console.warn(`  ⚠ ${name}: runtime ${rt} bytes is OVER the 24,576-byte limit — that feature is disabled.`); continue; }
   mods[key] = { name, ...r.res[name] };
-  console.log(`  ✓ ${name}: ${(r.res[name].bytecode.length - 2) / 2} bytes`);
+  console.log(`  ✓ ${name}: ${(r.res[name].bytecode.length - 2) / 2} bytes (runtime ${rt}${24576 - rt < 400 ? `, only ${24576 - rt} left under the limit` : ""})`);
 }
 
 const abis = { vault: core.res.StakeVault.abi, stats: core.res.LostIslandStats.abi };
@@ -173,7 +175,7 @@ await send("game.configure(vault, stats, modules)", () => game.c.configure(vault
 await send("stats.wire(game, vault)", () => stats.c.wire(game.a, vault ? vault.a : ethers.ZeroAddress));
 if (vault) await send("vault.wire(game, stats, modules)", () => vault.c.wire(game.a, stats.a, [addr.bounty].filter(Boolean)));
 
-// Ghi địa chỉ + cập nhật README TRƯỚC khi nạp shop: lỡ nạp shop bị kẹt / bấm Ctrl+C thì các contract mới vẫn được lưu (nạp shop làm tiếp bằng: node scripts/shop.mjs open).
+// Ghi địa chỉ + cập nhật README TRƯỚC khi nạp shop: lỡ nạp shop bị kẹt / bấm Ctrl+C thì các contract mới vẫn được lưu (kiểm tra bằng: node scripts/shop.mjs check).
 fs.writeFileSync("src/config/deployment.json", JSON.stringify({
   ...empty, address: game.a, token: staking ? token : "", vault: vault ? vault.a : "", stats: stats.a, modules: addr,
 }));
@@ -182,10 +184,10 @@ console.log("✓ Deployed. Game:", game.a, "→ src/config/deployment.json");
 try { const r = updateReadme({ address: game.a, vault: vault ? vault.a : "", stats: stats.a, modules: addr }); console.log(`✓ README.md đã cập nhật: ${r.changed} địa chỉ đổi, ${r.added} dòng mới.`); }
 catch (e) { console.warn("⚠ Không cập nhật được README.md:", e?.message || e); }
 
-// ── cửa hàng hệ thống: kho mặc định (SHOP_QTY bản / món, mặc định 100). Phiên đấu giá tự mở khi có người mở chợ. ──
+// ── cửa hàng hệ thống: kho mặc định (SHOP_QTY bản / món, mặc định 100). Món đứng yên tới bid đầu tiên — không mở phiên nào lúc deploy. ──
 if (SHOP && addr.items && addr.market) {
   try { const cat = await stockShop(wallet, addr.items, addr.market, abis, Number(process.env.SHOP_QTY || 100)); bar(`shop stocked: ${cat.length} items`); }
-  catch (e) { console.warn("\n  ⚠⚠ COULD NOT STOCK THE SHOP — the market will be EMPTY. Reason:", String(e?.shortMessage || e?.message || e).slice(0, 300), "\n  → contracts are already saved. Check:  node scripts/shop.mjs check   · then finish opening the sessions:  node scripts/shop.mjs open   (re-running plain `node scripts/shop.mjs` adds MORE stock)\n"); }
+  catch (e) { console.warn("\n  ⚠⚠ COULD NOT STOCK THE SHOP — the market will be EMPTY. Reason:", String(e?.shortMessage || e?.message || e).slice(0, 300), "\n  → contracts are already saved. Check:  node scripts/shop.mjs check   · (re-running plain `node scripts/shop.mjs` adds MORE stock; to stock only what is missing use `node scripts/shop.mjs new`)\n"); }
 }
 
 

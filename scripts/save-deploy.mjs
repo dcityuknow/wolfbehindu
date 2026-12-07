@@ -1,7 +1,7 @@
 // Khôi phục src/config/deployment.json + README khi deploy bị ngắt giữa chừng (Ctrl+C lúc đang nạp shop) — địa chỉ lấy từ log của lần deploy đó.
 //   1) npm run compile                      (ghi lại ABI vào deployment.json)
 //   2) node scripts/save-deploy.mjs game=0x… vault=0x… stats=0x… token=0x… will=0x… chat=0x… bounty=0x… bribe=0x… items=0x… market=0x…
-//   3) node scripts/shop.mjs check          → xem kho / số phiên;  node scripts/shop.mjs open  → mở nốt phiên còn chờ
+//   3) node scripts/shop.mjs check          → xem kho / số phiên;  npm run keeper  → bật keeper đóng + settle từng phiên
 import fs from "fs";
 import { updateReadme } from "./readme.mjs";
 const F = "src/config/deployment.json", D = JSON.parse(fs.readFileSync(F, "utf8")), a = Object.fromEntries(process.argv.slice(2).map((x) => x.split("=")));
