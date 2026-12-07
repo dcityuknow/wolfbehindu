@@ -23,6 +23,8 @@ import { ctx } from "../web3/context";
  */
 const lang = () => (locale.lang === "vi" ? "vi" : "en");
 const BY_TOKEN: Record<number, Item> = Object.fromEntries(ITEMS.map((i) => [i.tokenId, i]));
+/** Giáp ngựa (horseSet) nằm chung tab "Ngựa" với màu lông ngựa. */
+const tabOf = (sl: Slot | undefined): Slot | undefined => (sl === "horseSet" ? "horseCoat" : sl);
 const TRADABLE = ITEMS.filter((i) => !i.free);   // món miễn phí ai cũng có sẵn → không bán / đấu giá
 const short = (a: string) => a.slice(0, 6) + "…" + a.slice(-4);
 const hhmm = (sec: number) => new Date(sec * 1e3).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -38,7 +40,7 @@ const slotOf = (tokenId: number): Slot | undefined => SLOT_OF[tokenId];
 function pic(tokenId: number, cls = ""): HTMLElement {
   const it = BY_TOKEN[tokenId], w = el("div", "mk-pic r-" + (it?.rarity ?? "common") + (cls ? " " + cls : "")), ph = el("i", "sw");
   ph.style.background = it?.preview ?? "#556"; w.append(ph);
-  if (it && (!hasThumb(it.slot) || it.slot === "horseCoat" || it.slot === "saddle")) { ph.classList.add("big"); ph.textContent = SLOT_ICON[it.slot]; }   // chưa có ảnh (hoặc đang chụp ngựa / yên) → ô màu + biểu tượng
+  if (it && (!hasThumb(it.slot) || it.slot === "horseCoat" || it.slot === "saddle" || it.slot === "horseSet")) { ph.classList.add("big"); ph.textContent = SLOT_ICON[it.slot]; }   // chưa có ảnh (hoặc đang chụp ngựa / yên) → ô màu + biểu tượng
   if (it && hasThumb(it.slot)) thumb(it, (u) => { const im = el("img"); im.src = u; im.alt = ""; w.replaceChildren(im); });
   return w;
 }
@@ -50,6 +52,7 @@ export async function openMarket() {
   if (!hasMarket()) { toast(t("mk.off")); return; }
   let tab: "market" | "mine" | "results" = "market", cat: "all" | Slot = "all", shop: ShopRow[] = [], as: Auction[] = [], inv: Record<number, number> = {}, bal: bigint | null = null, busy = false, faucet = false, lastAuto = 0, shopErr = false;
   let selA = 0, selT = 0, bidText = "", sellText = "", sellHrs = "24";   // phiên / món đang chọn + nội dung ô nhập (giữ khi vẽ lại)
+  const raw = new Map<number, bigint>(), note = new Map<string, string>();   // raw: tổng bid của bạn (đã biết, theo id phiên) · note: trạng thái / lỗi hiện ngay dưới nút
   const seen = new Map<string, string>();   // khoá "b<id>" / "p<id>" → số đã giải mã (chỉ giữ trong bộ nhớ)
 
   root = el("div"); root.id = "mk";
@@ -106,9 +109,9 @@ export async function openMarket() {
     cats.hidden = tab === "results";
     if (cats.hidden) return;
     const count = (sl: Slot | "all") => tab === "market"
-      ? as.filter((a) => a.state === St.Open && (sl === "all" || slotOf(a.tokenId) === sl)).length
-      : Object.keys(inv).filter((id) => BY_TOKEN[+id] && !BY_TOKEN[+id].free && (sl === "all" || slotOf(+id) === sl)).length;
-    const slots = SLOTS.filter((sl) => TRADABLE.some((i) => i.slot === sl));
+      ? as.filter((a) => a.state === St.Open && (sl === "all" || tabOf(slotOf(a.tokenId)) === sl)).length
+      : Object.keys(inv).filter((id) => BY_TOKEN[+id] && !BY_TOKEN[+id].free && (sl === "all" || tabOf(slotOf(+id)) === sl)).length;
+    const slots = SLOTS.filter((sl) => TRADABLE.some((i) => tabOf(i.slot) === sl));   // horseSet gộp vào tab Ngựa
     const mk = (k: "all" | Slot, label: string) => {
       const b = el("button", "mk-cat" + (k === cat ? " on" : ""), label), n = count(k);
       b.append(el("small", "", String(n))); if (!n && k !== "all") b.classList.add("zero");
@@ -119,7 +122,7 @@ export async function openMarket() {
 
   function marketTab(): HTMLElement[] {
     const stock = new Map(shop.map((r) => [r.tokenId, r.stock]));
-    const open = as.filter((a) => a.state === St.Open && (cat === "all" || slotOf(a.tokenId) === cat))
+    const open = as.filter((a) => a.state === St.Open && (cat === "all" || tabOf(slotOf(a.tokenId)) === cat))
       .sort((x, y) => (ORDER[x.tokenId] ?? 1e9) - (ORDER[y.tokenId] ?? 1e9) || y.id - x.id);
     if (!open.length) return [el("div", "mk-empty", cat === "all" ? (shopErr ? t("mk.shopOld") : pending() || busy ? t("mk.shopOpening") : !shop.length ? t("mk.shopEmpty") : t("mk.empty")) : t("mk.emptyCat"))];
     const grid = el("div", "mk-grid");
@@ -142,7 +145,7 @@ export async function openMarket() {
   }
 
   function mineTab(): HTMLElement[] {
-    const out: HTMLElement[] = [], owned = Object.entries(inv).filter(([id]) => BY_TOKEN[+id] && !BY_TOKEN[+id].free && (cat === "all" || slotOf(+id) === cat)).sort((x, y) => (ORDER[+x[0]] ?? 1e9) - (ORDER[+y[0]] ?? 1e9));
+    const out: HTMLElement[] = [], owned = Object.entries(inv).filter(([id]) => BY_TOKEN[+id] && !BY_TOKEN[+id].free && (cat === "all" || tabOf(slotOf(+id)) === cat)).sort((x, y) => (ORDER[+x[0]] ?? 1e9) - (ORDER[+y[0]] ?? 1e9));
     if (!owned.length) out.push(el("div", "mk-empty", t("mk.emptyInv")));
     const grid = el("div", "mk-grid");
     for (const [id, n] of owned) {
@@ -154,7 +157,7 @@ export async function openMarket() {
     out.push(grid, el("div", "mk-hint", t("mk.fee")));
     if (faucet) {
       const f = el("div", "mk-faucet"), sel = el("select"), b = el("button", "g", t("mk.claim"));
-      for (const it of TRADABLE.filter((i) => cat === "all" || i.slot === cat)) { const o = el("option", "", `${itemName(it, lang())} (${t("wd.r." + it.rarity)})`); o.value = String(it.tokenId); sel.append(o); }
+      for (const it of TRADABLE.filter((i) => cat === "all" || tabOf(i.slot) === cat)) { const o = el("option", "", `${itemName(it, lang())} (${t("wd.r." + it.rarity)})`); o.value = String(it.tokenId); sel.append(o); }
       b.onclick = () => run(t("mk.claim"), async () => { await claimTestItem(+sel.value); confetti(); });
       f.append(el("b", "", "🧪 " + t("mk.faucet")), sel, b); out.push(f);
     }
@@ -197,15 +200,23 @@ export async function openMarket() {
       detail.append(el("div", "mk-l", `${t("mk.reserve")}: ${fmtC(a.reserve)} cUSDT`), el("div", "mk-l", over ? t("mk.waitSnap") : t("mk.endsAt", hhmm(a.endsAt))),
         el("div", "mk-l dim", `${t("mk.bids", a.bids)} · ${a.shop ? "🏪 " + t("mk.shop") + " · " + t("mk.stock", shop.find((r) => r.tokenId === a.tokenId)?.stock ?? 0, SHOP_FULL) : mine ? t("mk.yours") : short(a.seller)}`));
       if (a.hasBid) {
-        const k = "b" + a.id, sh = el("div", "mk-l mk-sealed", seen.has(k) ? t("mk.myBidIs", seen.get(k)) : "🔒"), b = el("button", "g sm", t("mk.myBid"));
-        b.onclick = () => run(t("mk.myBid"), async () => { seen.set(k, fmtC(await myBid(a.id))); });
+        const vi = lang() === "vi", k = "b" + a.id, shown = seen.get(k), msg = note.get(k), sh = el("div", "mk-l mk-sealed", msg ?? (shown !== undefined ? t("mk.myBidIs", shown) : "🔒")), b = el("button", "g sm", t("mk.myBid"));
+        if (msg?.startsWith("✗")) sh.style.color = "#ff8a8a";
+        b.disabled = busy || msg?.startsWith("⏳") === true;
+        b.onclick = async () => {   // giải mã bid của bạn: hiện "đang giải mã", kết quả hoặc LÝ DO LỖI ngay trong khung (không chỉ toast thoáng qua)
+          note.set(k, vi ? "⏳ Đang giải mã bid… (ví có thể hiện hộp xin chữ ký)" : "⏳ Decrypting your bid… (your wallet may ask for a signature)"); render();
+          try { const v = await myBid(a.id); raw.set(a.id, v); seen.set(k, fmtC(v)); note.delete(k); }
+          catch (e: any) { console.error("[market] myBid", e); note.set(k, "✗ " + (vi ? "Không giải mã được: " : "Could not decrypt: ") + String(e?.shortMessage || e?.reason || e?.message || e).slice(0, 140)); }
+          render();
+        };
         detail.append(sh, b);
       }
       if (mine) { if (a.bids === 0) { const b = el("button", "g sm", t("mk.cancel")); b.onclick = () => run(t("mk.cancel"), () => cancelAuction(a.id)); detail.append(b); } }
       else if (!over) {
         const row = el("div", "mk-row"), inp = el("input"); inp.type = "text"; inp.inputMode = "decimal"; inp.placeholder = t("mk.amt"); inp.autocomplete = "off"; inp.value = bidText; inp.oninput = () => { bidText = inp.value; };
         const b = el("button", "", "🔒 " + t("mk.bid"));
-        b.onclick = () => { const v = parseC(inp.value); if (!v) { toast(t("mk.invalid")); return; } run(t("mk.bid"), async () => { await placeBid(a.id, v); bidText = ""; seen.delete("b" + a.id); }); };
+        b.onclick = () => { const v = parseC(inp.value); if (!v) { toast(t("mk.invalid")); return; } const was = a.hasBid, prev = raw.get(a.id); run(t("mk.bid"), async () => { await placeBid(a.id, v); bidText = ""; const tot = !was ? v : prev !== undefined ? prev + v : undefined;   // bid cộng dồn: biết tổng thì hiện luôn, không cần giải mã
+          if (tot !== undefined) { raw.set(a.id, tot); seen.set("b" + a.id, fmtC(tot)); } else { raw.delete(a.id); seen.delete("b" + a.id); } note.delete("b" + a.id); }); };
         row.append(inp, b); detail.append(row, el("div", "mk-hint", t("mk.bidHint")));
       }
     } else {
@@ -217,7 +228,7 @@ export async function openMarket() {
       b.onclick = () => { const v = parseC(price.value); if (!v) { toast(t("mk.invalid")); return; } run(t("mk.sell"), async () => { await listItem(tokenId, 1, v, +hrs.value); sellText = ""; }); };
       row.append(price, hrs, b); detail.append(row, el("div", "mk-hint", t("mk.fee")));
     }
-    if (it.slot === "horseCoat" || it.slot === "saddle" || it.slot === "trail") detail.append(el("div", "mk-hint", t(it.slot === "trail" ? "wd.trailNote" : "wd.horseNote")));
+    if (it.slot === "horseCoat" || it.slot === "saddle" || it.slot === "horseSet" || it.slot === "trail") detail.append(el("div", "mk-hint", t(it.slot === "trail" ? "wd.trailNote" : "wd.horseNote")));
   }
 
   /* ───── đồng hồ + tự chốt ───── */

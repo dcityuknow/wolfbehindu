@@ -27,9 +27,20 @@ import * as medBarbuta from "./medieval/barbuta-helm";
 import * as medKettle from "./medieval/kettle-hat";
 import * as medVisored from "./medieval/visored-barbute";
 
+// Giáp ngựa (slot horseSet)
+import * as horseLava from "./horse/lava";
+import * as horseFrost from "./horse/frost";
+import * as horseRoyal from "./horse/royal";
+import * as horseVenom from "./horse/venom";
+import * as horseVoid from "./horse/void";
+import * as horseSteel from "./horse/steel";
+import * as horseReindeer from "./horse/reindeer";
+import * as horseStorm from "./horse/storm";
+
 export const ITEM_MODULES: ItemModule[] = [
   xmasSanta, xmasElf, xmasCamo, xmasSnow, xmasReindeer, xmasDress, xmasBeret, xmasBoonie, xmasUshanka, xmasElves, xmasCap, xmasCapDx,
   medRoyal, medPaladin, medCrusader, medVanguard, medDread, medTunic, medKnight, medSallet, medBascinet, medBarbuta, medKettle, medVisored,
+  horseLava, horseFrost, horseRoyal, horseVenom, horseVoid, horseSteel, horseReindeer, horseStorm,
 ];
 /** id món → hàm dựng (robloxHead.ts gọi cho mũ, soldier.ts gọi cho áo). */
 export const HAT_MODELS: Record<string, (c: HatCtx) => void> = {};

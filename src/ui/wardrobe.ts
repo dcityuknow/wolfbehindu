@@ -55,7 +55,7 @@ export function openWardrobe() {
       if (has) { const b = el("button", "", cur === it.id ? t("wd.unequip") : t("wd.equip")); b.onclick = () => { equip(slot, cur === it.id ? null : it.id); sel = null; draw(); rebuild(); }; info.append(b); }
       else { info.append(el("div", "wd-lock", "🔒 " + t("wd.unlockBy", lockText(it) || t("wd.shop"))), el("div", "wd-try", t("wd.tryNote"))); }
     }
-    if (slot === "horseCoat" || slot === "saddle" || slot === "trail") info.append(el("div", "wd-note", t(slot === "trail" ? "wd.trailNote" : "wd.horseNote")));
+    if (slot === "horseCoat" || slot === "saddle" || slot === "horseSet" || slot === "trail") info.append(el("div", "wd-note", t(slot === "trail" ? "wd.trailNote" : "wd.horseNote")));
   };
   const off = onProfile(() => { draw(); });
   draw(); rebuild();
