@@ -24,15 +24,15 @@
 
 | Contract | Role | Address |
 | :--- | :--- | :--- |
-| `SpaceImpostorFHE` | Core game (rooms, roles, kills, tasks, votes, settlement) | [`0xc521793F24693a0113945936772da50acBC4F99a`](https://sepolia.etherscan.io/address/0xc521793F24693a0113945936772da50acBC4F99a) |
-| `StakeVault` | Escrow for encrypted cUSDT stakes, pot, payouts, refunds | [`0x87cD6180B02A8faa111070f4113988e3464c53D4`](https://sepolia.etherscan.io/address/0x87cD6180B02A8faa111070f4113988e3464c53D4) |
-| `LostIslandStats` | Leaderboard + opt-in public encrypted earnings | [`0xF26Fb9fF405cC0152f2cCeA021547A78514c583A`](https://sepolia.etherscan.io/address/0xF26Fb9fF405cC0152f2cCeA021547A78514c583A) |
-| `LastWill` | Encrypted last will of a proven murder victim | [`0xa178eA86cD8329684b86Cbc5507bA8c892E57409`](https://sepolia.etherscan.io/address/0xa178eA86cD8329684b86Cbc5507bA8c892E57409) |
-| `RoomChat` | Members-only table talk | [`0xBfFe2E638eAA349ec606859cDDE031d57C42DAdD`](https://sepolia.etherscan.io/address/0xBfFe2E638eAA349ec606859cDDE031d57C42DAdD) |
-| `BountyBoard` | Secret personal tasks paid out of the pot | [`0xD4a92094dcDA902d29206E8627d0A0c893ae2678`](https://sepolia.etherscan.io/address/0xD4a92094dcDA902d29206E8627d0A0c893ae2678) |
-| `BribeEscrow` | Conditional encrypted bribes verified inside FHE | [`0x30A2c64e4A844425Fc6F933DF416D149328246e6`](https://sepolia.etherscan.io/address/0x30A2c64e4A844425Fc6F933DF416D149328246e6) |
-| `GameItems` | Cosmetic item tokens (ERC-1155): skins, horse armor sets | [`0x8DC44D6e695e8E7a2BD88B4Cf3997D0262407F9F`](https://sepolia.etherscan.io/address/0x8DC44D6e695e8E7a2BD88B4Cf3997D0262407F9F) |
-| `ItemAuction` | Sealed-bid item market + system shop | [`0x92a07e68FE75048fBAAe8732251863A2B4378135`](https://sepolia.etherscan.io/address/0x92a07e68FE75048fBAAe8732251863A2B4378135) |
+| `SpaceImpostorFHE` | Core game (rooms, roles, kills, tasks, votes, settlement) | [`0xB733F745F646f3E13f1CA41876A5235Ed5A19134`](https://sepolia.etherscan.io/address/0xB733F745F646f3E13f1CA41876A5235Ed5A19134) |
+| `StakeVault` | Escrow for encrypted cUSDT stakes, pot, payouts, refunds | [`0xB6FbF01D54EB662b2dd95EB341A5Df76Ef5Bef7C`](https://sepolia.etherscan.io/address/0xB6FbF01D54EB662b2dd95EB341A5Df76Ef5Bef7C) |
+| `LostIslandStats` | Leaderboard + opt-in public encrypted earnings | [`0x465AAc4Cea0e39217f1099fa9d9B30307eb2C468`](https://sepolia.etherscan.io/address/0x465AAc4Cea0e39217f1099fa9d9B30307eb2C468) |
+| `LastWill` | Encrypted last will of a proven murder victim | [`0xEb0Ce06E8cE89bc2b726af20c2a16787d337bA49`](https://sepolia.etherscan.io/address/0xEb0Ce06E8cE89bc2b726af20c2a16787d337bA49) |
+| `RoomChat` | Members-only table talk | [`0xE11Eed05B70f2b54682cf50841BF9E9c20bC2f11`](https://sepolia.etherscan.io/address/0xE11Eed05B70f2b54682cf50841BF9E9c20bC2f11) |
+| `BountyBoard` | Secret personal tasks paid out of the pot | [`0xa92e5393C8A14293811867e5CeB35D160919Ef2f`](https://sepolia.etherscan.io/address/0xa92e5393C8A14293811867e5CeB35D160919Ef2f) |
+| `BribeEscrow` | Conditional encrypted bribes verified inside FHE | [`0xEf0bB2A1CbCD512A4d473FC313B652D73dCBdD2E`](https://sepolia.etherscan.io/address/0xEf0bB2A1CbCD512A4d473FC313B652D73dCBdD2E) |
+| `GameItems` | Cosmetic item tokens (ERC-1155): skins, horse armor sets | [`0xb2C1A2393f92DB5493BF5F4e7882c8a95b9C26B3`](https://sepolia.etherscan.io/address/0xb2C1A2393f92DB5493BF5F4e7882c8a95b9C26B3) |
+| `ItemAuction` | Sealed-bid item market + system shop | [`0xc74E719b533195094457733aEB969BB1278e74CB`](https://sepolia.etherscan.io/address/0xc74E719b533195094457733aEB969BB1278e74CB) |
 | cUSDT (ERC-7984) | Confidential stake token (Zama protocol registry) | [`0x4E7B06D78965594eB5EF5414c357ca21E1554491`](https://sepolia.etherscan.io/address/0x4E7B06D78965594eB5EF5414c357ca21E1554491) |
 
 ---
