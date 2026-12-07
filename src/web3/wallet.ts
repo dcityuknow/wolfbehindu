@@ -5,16 +5,19 @@ import deployment from "../config/deployment.json";
 import { ctx } from "./context";
 import { toast } from "../ui/dom";
 import { unlockGameWallet } from "./gamewallet";
+import { chooseEthProvider } from "./provider";
 
 let hooked = false;
+let ethProv: any = null;   // provider của ví đang dùng (MetaMask / OKX / …)
 /** Đăng nhập ví (nhẹ, không khởi tạo FHE): lấy signer + contract. Dùng ở menu để hiện ví game; gọi lại nhiều lần được. */
 export async function loginWallet() {
   if (!deployment.address) throw new Error("Contract not deployed: run npm run deploy");
-  if (!window.ethereum) throw new Error("MetaMask is not installed — get it at metamask.io and reload the page");
-  await window.ethereum.request({ method: "eth_requestAccounts" });
-  try { await window.ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: "0xaa36a7" }] }); } catch { /* user tự đổi mạng */ }
-  const provider = new ethers.BrowserProvider(window.ethereum);
-  if ((await provider.getNetwork()).chainId !== 11155111n) throw new Error("Please switch MetaMask to the Sepolia network and try again");
+  const eth = await chooseEthProvider();   // quét ví đã bật; ≥2 ví thì hiện hộp chọn
+  ethProv = eth;
+  await eth.request({ method: "eth_requestAccounts" });
+  try { await eth.request({ method: "wallet_switchEthereumChain", params: [{ chainId: "0xaa36a7" }] }); } catch { /* user tự đổi mạng */ }
+  const provider = new ethers.BrowserProvider(eth);
+  if ((await provider.getNetwork()).chainId !== 11155111n) throw new Error("Please switch your wallet to the Sepolia network and try again");
   ctx.mainSigner = await provider.getSigner();
   ctx.mainAccount = await ctx.mainSigner.getAddress();
   setActiveAddress(ctx.mainAccount);   // hồ sơ ngoại hình theo ví (profile/store.ts)
@@ -24,7 +27,7 @@ export async function loginWallet() {
   ctx.address = deployment.address;
   ctx.game = new ethers.Contract(deployment.address, deployment.abi, gw);
   ctx.opGame = ctx.game; ctx.pvpKey = true;
-  if (!hooked) { hooked = true; window.ethereum.on?.("accountsChanged", () => location.reload()); window.ethereum.on?.("chainChanged", () => location.reload()); }   // đổi ví / đổi mạng → nạp lại để ví game đổi theo
+  if (!hooked) { hooked = true; eth.on?.("accountsChanged", () => location.reload()); eth.on?.("chainChanged", () => location.reload()); }   // đổi ví / đổi mạng → nạp lại để ví game đổi theo
 }
 /** Đăng nhập ví + khởi tạo FHE (nặng, chỉ làm 1 lần). */
 export async function connect() {
@@ -37,5 +40,5 @@ export async function connect() {
   await L.initSDK(window.crossOriginIsolated ? { thread } : undefined);
   if (!window.crossOriginIsolated) console.warn("[FHE] Trang chưa 'cross-origin isolated' (thiếu header COOP/COEP) -> mã hoá chạy 1 luồng, game sẽ đơ vài giây mỗi lần mã hoá.");
   else console.info("[FHE] mã hoá đa luồng:", thread, "luồng");
-  ctx.inst = await L.createInstance({ ...L.SepoliaConfig, network: window.ethereum });
+  ctx.inst = await L.createInstance({ ...L.SepoliaConfig, network: ethProv });
 }
