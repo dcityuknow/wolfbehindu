@@ -5,7 +5,7 @@ import type { GunSkin } from "../profile/types";
  * Skin súng = ĐỔI MÀU đỉnh theo nhóm màu của gunsmooth.ts (ốp tay/báng ô-liu · điểm nhấn vàng · thân đen · thép). Không đổi hình, kích thước, nòng, chỗ nắm — nên
  * tư thế tay, nạp đạn, giật, camera không đổi. Giữ bản màu gốc trong mesh.userData.origCol nên áp lại nhiều lần / gỡ skin đều đúng.
  */
-const GROUPS: { key: keyof GunSkin; refs: number[] }[] = [
+const GROUPS: { key: Exclude<keyof GunSkin, "model">; refs: number[] }[] = [
   { key: "furniture", refs: [0x56663f, 0x46543a] },
   { key: "accent", refs: [0xffc933] },
   { key: "body", refs: [0x1c1d21, 0x2b2d33, 0x383b42, 0x121316] },
