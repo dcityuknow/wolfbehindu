@@ -12,6 +12,7 @@ function previewOf(l: Look): string {
     case "gun": return hx(l.skin.furniture ?? l.skin.body ?? l.skin.accent ?? 0x777777);
     case "horse": return hx(l.coat.body);
     case "saddle": return hx(l.saddle.pad);
+    case "horseSet": return hx(l.set.glow);
     case "trail": return hx(l.color);
   }
 }
@@ -101,7 +102,7 @@ export const BY_ID: Record<string, Item> = Object.fromEntries(ITEMS.map((i) => [
 export const itemsOf = (slot: Slot) => ITEMS.filter((i) => i.slot === slot);
 export const FREE_ITEMS = ITEMS.filter((i) => i.free);
 /** Biểu tượng từng slot (phòng thay đồ + chợ dùng chung). */
-export const SLOT_ICON: Record<Slot, string> = { outfit: "🪖", head: "🎩", face: "🕶", gloves: "🧤", back: "🎒", gunPistol: "🔫", gunRifle: "🔫", gunSniper: "🎯", horseCoat: "🐎", saddle: "🏇", trail: "✨", emote: "😀" };
+export const SLOT_ICON: Record<Slot, string> = { outfit: "🪖", head: "🎩", face: "🕶", gloves: "🧤", back: "🎒", gunPistol: "🔫", gunRifle: "🔫", gunSniper: "🎯", horseCoat: "🐎", saddle: "🏇", horseSet: "🛡️", trail: "✨", emote: "😀" };
 export const itemName = (it: Item, lang: string) => (lang === "vi" ? it.name.vi : it.name.en);
 
 /** Khoá được phép ghi đè vào định nghĩa lính (soldier.ts). Không có khoá nào ngoài danh sách này — nên vật phẩm KHÔNG thể đổi kích thước / hitbox / tầm nhìn. */

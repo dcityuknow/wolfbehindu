@@ -2,7 +2,7 @@
  * Hồ sơ ngoại hình theo ví. CHỈ NGOẠI HÌNH: mọi vật phẩm là DỮ LIỆU (màu / kiểu mũ), không có mã chạy,
  * không có trường nào đụng tới máu, sát thương, tốc độ, tầm bắn, băng đạn, hitbox hay tầm nhìn của Bot.
  */
-export const SLOTS = ["outfit", "head", "face", "gloves", "back", "gunPistol", "gunRifle", "gunSniper", "horseCoat", "saddle", "trail", "emote"] as const;
+export const SLOTS = ["outfit", "head", "face", "gloves", "back", "gunPistol", "gunRifle", "gunSniper", "horseCoat", "saddle", "horseSet", "trail", "emote"] as const;
 export type Slot = (typeof SLOTS)[number];
 export type Rarity = "common" | "uncommon" | "rare" | "epic" | "legendary";
 export type GunKind = "pistol" | "rifle" | "sniper";
@@ -12,12 +12,27 @@ export interface GunSkin { furniture?: number; accent?: number; body?: number; s
 export interface HorseCoatLook { body: number; mane: number; light: number; hoof: number; muzzle: number; legs?: number }
 export interface SaddleLook { pad: number; leather: number; dark: number }
 
+/** BỘ GIÁP NGỰA (slot horseSet): đi kèm một bộ — giáp đầu / ngực / lưng / chân, yên, sừng-mão-gạc, lửa bờm + đuôi và hào quang. Chỉ ngoại hình. */
+export type HorseHead = "horned" | "crest" | "crown" | "antler" | "spike";
+export type HorseAura = "ember" | "snow" | "star" | "leaf" | "bolt" | "void";
+export interface HorseSetLook {
+  coat: HorseCoatLook; saddle: SaddleLook;
+  metal: number;    // giáp đầu · ngực · chân
+  metal2: number;   // giáp lưng / hông + phụ kiện yên
+  trim: number;     // sừng · mão · viền yên
+  glow: number;     // màu đường nối giáp phát sáng + mắt
+  head: HorseHead;
+  plume: number | null;   // màu lửa / ánh sáng ở bờm + đuôi (null = không có)
+  aura: { kind: HorseAura; color: number; color2: number };   // hào quang: viền sáng + hạt lấp lánh + vòng sáng dưới đất
+}
+
 /** Kiểu hiệu ứng của vật phẩm — mỗi kiểu chỉ mang màu / kiểu mũ, không mang số liệu chiến đấu. */
 export type Look =
   | { t: "def"; def: Record<string, unknown>; outfitNation?: string }
   | { t: "gun"; gun: GunKind; skin: GunSkin }
   | { t: "horse"; coat: HorseCoatLook }
   | { t: "saddle"; saddle: SaddleLook }
+  | { t: "horseSet"; set: HorseSetLook }
   | { t: "trail"; color: number };
 
 export interface Item {
