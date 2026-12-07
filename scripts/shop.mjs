@@ -11,7 +11,7 @@ import { ethers } from "ethers";
 const UNIT = 1_000_000n;
 export const PRICE = { common: 1n, uncommon: 5n, rare: 15n, epic: 50n, legendary: 150n };   // × UNIT
 
-/** Đọc src/profile/catalog.ts + src/items/**/*.ts (mỗi món một dòng `I("id", "slot", tokenId, "rarity", …, { free: true … })`) → các món có thể bán. */
+/** Đọc src/profile/catalog.ts + src/items (mọi thư mục con) (mỗi món một dòng `I("id", "slot", tokenId, "rarity", …, { free: true … })`) → các món có thể bán. */
 export function shopCatalog(file = "src/profile/catalog.ts", only = null) {
   const out = [];
   for (const line of fs.readFileSync(file, "utf8").split(/\r?\n/)) {
@@ -33,19 +33,37 @@ export function shopCatalog(file = "src/profile/catalog.ts", only = null) {
       out.push({ id: m[1], slot: m[2], tokenId: Number(m[3]), rarity: m[4] });
     }
   }
-  return out;
+  const seen = new Set();   // thư mục src/items/item là bản sao cũ → cùng tokenId xuất hiện 2 lần: chỉ giữ một
+  return out.filter((c) => !seen.has(c.tokenId) && seen.add(c.tokenId));
+}
+
+/** Gửi nhiều giao dịch CÙNG LÚC từ một ví: đánh số nonce liên tiếp rồi gửi hết, sau đó mới chờ xác nhận (thay vì gửi 1 → chờ 1 → gửi 1…).
+ *  Ví chỉ có một dãy nonce nên giao dịch vẫn được thực thi theo thứ tự, nhưng nhiều giao dịch nằm chung một khối → nhanh gấp ~SHOP_PARALLEL lần. Mặc định 3; SHOP_PARALLEL=1 để tắt.
+ *  Mỗi giao dịch chờ tối đa 4 phút — kẹt hơn thế thì báo lỗi rõ ràng (chạy lại bằng `node scripts/shop.mjs open`) thay vì treo mãi. */
+const PAR = Math.max(1, Number(process.env.SHOP_PARALLEL || 3)), TMO = 240_000;
+async function sendAll(signer, jobs, log) {
+  for (let i = 0; i < jobs.length; i += PAR) {
+    const chunk = jobs.slice(i, i + PAR), base = await signer.getNonce("pending");
+    const txs = await Promise.all(chunk.map((j, k) => j.fn(base + k)));
+    for (let k = 0; k < txs.length; k++) {
+      try { await txs[k].wait(1, TMO); } catch (e) { throw new Error(`giao dịch "${chunk[k].label}" (${txs[k].hash}) chưa được xác nhận sau 4 phút — có thể kẹt vì phí gas thấp. Xem trên sepolia.etherscan.io, rồi chạy tiếp: node scripts/shop.mjs open. Gốc: ${e?.shortMessage || e?.message || e}`); }
+      log("  ✓ " + chunk[k].label);
+    }
+  }
 }
 
 /** Mở phiên đấu giá kín cho mọi món shop còn hàng mà chưa có phiên (mỗi giao dịch 5 món). Ví gọi chỉ cần ít ETH Sepolia trả gas. Trả số phiên đã mở. */
 export async function openShopAuctions(signer, marketAddr, marketAbi, log = console.log) {
   const market = new ethers.Contract(marketAddr, marketAbi, signer);
   let opened = 0;
-  for (let guard = 0; guard < 30; guard++) {
+  for (let guard = 0; guard < 40; guard++) {
     const left = Number(await market.shopPending());
     if (!left) break;
-    const n = Math.min(5, left);
-    const tx = await market.openShop(5, { gasLimit: 14_000_000n }); await tx.wait();
-    opened += n; log(`  ✓ mở ${n} phiên (còn chờ ${left - n})`);
+    const k = Math.min(PAR, Math.ceil(left / 5));   // k giao dịch mở phiên cùng lúc (mỗi giao dịch mở tối đa 5 món còn chờ)
+    await sendAll(signer, Array.from({ length: k }, () => ({ label: "mở tối đa 5 phiên", fn: (nonce) => market.openShop(5, { gasLimit: 14_000_000n, nonce }) })), () => {});
+    const after = Number(await market.shopPending());
+    opened += left - after; log(`  ✓ mở ${left - after} phiên (còn chờ ${after})`);
+    if (after >= left) throw new Error("mở phiên không tiến triển (còn chờ " + after + ") — kiểm tra ví / gas rồi chạy: node scripts/shop.mjs open");
   }
   return opened;
 }
@@ -64,11 +82,12 @@ export async function stockShop(owner, itemsAddr, marketAddr, abis, qty = 100, l
     if (!(await items.isApprovedForAll(owner.address, marketAddr))) await send("cho chợ nhận vật phẩm", items.setApprovalForAll(marketAddr, true));
   }
   // nạp theo lô nhỏ: trên Sepolia mỗi món tốn nhiều gas hơn nhiều so với máy thử, một giao dịch 40 món sẽ hết gas
-  const BATCH = 5;
+  const BATCH = 5, jobs = [];
   for (let i = 0; i < ids.length; i += BATCH) {
     const end = Math.min(ids.length, i + BATCH);
-    await send(`nạp kho + giá khởi điểm (${end}/${ids.length} món)`, market.stockShop(ids.slice(i, end), qty, prices.slice(i, end), { gasLimit: 6_000_000n }));
+    jobs.push({ label: `nạp kho + giá khởi điểm (${end}/${ids.length} món)`, fn: (nonce) => market.stockShop(ids.slice(i, end), qty, prices.slice(i, end), { gasLimit: 6_000_000n, nonce }) });
   }
+  await sendAll(owner, jobs, log);   // các lô nạp kho gửi song song (xem sendAll)
   const opened = await openShopAuctions(owner, marketAddr, abis.market, log);
   log(`  ✓ shop: ${ids.length} món, ${opened} phiên đang mở`);
   return cat;

@@ -5,6 +5,7 @@ import { ethers } from "ethers";
 import "dotenv/config";
 import { srcHash } from "./srchash.mjs";
 import { stockShop } from "./shop.mjs";
+import { updateReadme } from "./readme.mjs";
 
 /** Confidential USDT (ERC-7984) on Sepolia, from the official Zama protocol registry (CONFIDENTIAL_USDT_MOCK).
  *  Override with STAKE_TOKEN in .env. Use 0x000...000 to disable staking (no vault, bounties or bribes). Always re-check it against
@@ -89,13 +90,68 @@ const SHOP = process.env.SHOP !== "0";   // SHOP=0: không nạp cửa hàng h�
 const STEPS = 2 + (staking ? 1 : 0) + deployable + 2 + (staking ? 1 : 0) + (SHOP && staking && mods.items && mods.market ? 1 : 0);
 let step = 0;
 const bar = (label) => { step++; const w = 24, f = Math.round((step / STEPS) * w); console.log(`[${"█".repeat(f)}${"░".repeat(w - f)}] ${String(Math.round((step / STEPS) * 100)).padStart(3)}%  ${label}`); };
+const WAIT_MS = Number(process.env.TX_TIMEOUT_MS || 90000);   // quá thời gian này mà chưa xác nhận → coi là kẹt, tự xử lý
+const gw = (n) => ethers.parseUnits(String(n), "gwei");
+
+/** Tự hủy mọi giao dịch đang kẹt (pending) của ví bằng cách gửi 0 ETH cho chính ví, cùng nonce, gas cao hơn nhiều. */
+async function clearStuck(why) {
+  for (let round = 1; round <= 4; round++) {
+    const latest = await provider.getTransactionCount(wallet.address, "latest");
+    const pending = await provider.getTransactionCount(wallet.address, "pending");
+    if (pending <= latest) return;
+    console.log(`  🔧 ${why}: ${pending - latest} stuck transaction(s) (nonce ${latest}…${pending - 1}) — auto-replacing with higher gas (round ${round})…`);
+    const fee = await provider.getFeeData();
+    const mult = 3n * 2n ** BigInt(round - 1);
+    const base = (fee.maxPriorityFeePerGas ?? gw(1)) > gw(2) ? fee.maxPriorityFeePerGas : gw(2);
+    const prio = base * mult, max = (fee.maxFeePerGas ?? gw(20)) * mult + prio;
+    const sent = [];
+    for (let n = latest; n < pending; n++) {
+      try { sent.push(await wallet.sendTransaction({ to: wallet.address, value: 0n, nonce: n, gasLimit: 21000, maxPriorityFeePerGas: prio, maxFeePerGas: max })); }
+      catch (e) { console.log(`     nonce ${n}: ${String(e?.shortMessage || e?.message || e).slice(0, 110)}`); }
+    }
+    await Promise.race([Promise.allSettled(sent.map((t) => t.wait())), new Promise((r) => setTimeout(r, 90000))]);
+  }
+  const l = await provider.getTransactionCount(wallet.address, "latest"), pe = await provider.getTransactionCount(wallet.address, "pending");
+  if (pe > l) throw new Error("Could not clear stuck transactions automatically. Set a different RPC_URL in .env (e.g. https://sepolia.drpc.org) and run again.");
+  console.log("  ✓ Stuck transactions cleared — continuing.");
+}
+
+/** Chạy một thao tác gửi tx; in tx hash + đếm giây; nếu quá WAIT_MS thì tự gỡ kẹt rồi gửi lại (tối đa 3 lần). */
+async function sendAndWait(label, start) {
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    console.log(`  → ${attempt === 1 ? "" : `(retry ${attempt}) `}${label}…`);
+    const { tx, wait, result } = await start(attempt);
+    console.log(`  ⏳ ${label}: tx ${tx.hash} — waiting for confirmation…`);
+    const t0 = Date.now();
+    const iv = setInterval(() => console.log(`  … waiting for ${label} (${Math.round((Date.now() - t0) / 1000)}s)`), 10000);
+    try {
+      await Promise.race([wait(), new Promise((_, rej) => setTimeout(() => rej(new Error("TIMEOUT")), WAIT_MS))]);
+      return result();
+    } catch (e) {
+      if (e.message !== "TIMEOUT") throw e;
+      console.log(`  ⚠ ${label} not confirmed after ${Math.round(WAIT_MS / 1000)}s — treating as stuck.`);
+      await clearStuck("auto-fix");
+    } finally { clearInterval(iv); }
+  }
+  throw new Error(`${label}: still not confirmed after 3 attempts. Try another RPC_URL in .env.`);
+}
+
 async function deploy(label, abi, bytecode, ...args) {
-  const c = await new ethers.ContractFactory(abi, bytecode, wallet).deploy(...args);
-  await c.waitForDeployment();
+  const c = await sendAndWait(label, async (attempt) => {
+    const fee = await provider.getFeeData();
+    const k = BigInt(130 + 100 * (attempt - 1));   // +30% gas, mỗi lần thử lại cộng thêm
+    const bump = (v) => (v ? (v * k) / 100n : v);
+    const c = await new ethers.ContractFactory(abi, bytecode, wallet).deploy(...args, { maxFeePerGas: bump(fee.maxFeePerGas), maxPriorityFeePerGas: bump(fee.maxPriorityFeePerGas) });
+    return { tx: c.deploymentTransaction(), wait: () => c.waitForDeployment(), result: () => c };
+  });
   const a = await c.getAddress(); bar(`${label} → ${a}`);
   return { c, a };
 }
-const send = async (label, p) => { const tx = await p; await tx.wait(); bar(label); };
+const send = (label, fn) => sendAndWait(label, async () => { const tx = await fn(); return { tx, wait: () => tx.wait(), result: () => null }; }).then(() => bar(label));
+
+console.log("Checking wallet for stuck transactions…");
+await clearStuck("pre-flight");
+console.log("RPC OK, wallet nonce clean.");
 
 const stats = await deploy("LostIslandStats", core.res.LostIslandStats.abi, core.res.LostIslandStats.bytecode);
 const vault = staking ? await deploy("StakeVault", core.res.StakeVault.abi, core.res.StakeVault.bytecode, token) : null;
@@ -113,17 +169,23 @@ if (staking && addr.items) await dep("market", addr.items, token);
 
 // ── wiring (each contract only accepts one wiring call, from this deployer) ──
 const hookModules = ["bounty", "bribe"].map((k) => addr[k]).filter(Boolean);       // may call the game's FHE hooks
-await send("game.configure(vault, stats, modules)", game.c.configure(vault ? vault.a : ethers.ZeroAddress, stats.a, hookModules));
-await send("stats.wire(game, vault)", stats.c.wire(game.a, vault ? vault.a : ethers.ZeroAddress));
-if (vault) await send("vault.wire(game, stats, modules)", vault.c.wire(game.a, stats.a, [addr.bounty].filter(Boolean)));
+await send("game.configure(vault, stats, modules)", () => game.c.configure(vault ? vault.a : ethers.ZeroAddress, stats.a, hookModules));
+await send("stats.wire(game, vault)", () => stats.c.wire(game.a, vault ? vault.a : ethers.ZeroAddress));
+if (vault) await send("vault.wire(game, stats, modules)", () => vault.c.wire(game.a, stats.a, [addr.bounty].filter(Boolean)));
 
-// ── cửa hàng hệ thống: kho mặc định (SHOP_QTY bản / món, mặc định 100). Phiên đấu giá tự mở khi có người mở chợ. ──
-if (SHOP && addr.items && addr.market) {
-  try { const cat = await stockShop(wallet, addr.items, addr.market, abis, Number(process.env.SHOP_QTY || 100)); bar(`shop stocked: ${cat.length} items`); }
-  catch (e) { console.warn("\n  ⚠⚠ COULD NOT STOCK THE SHOP — the market will be EMPTY. Reason:", String(e?.shortMessage || e?.message || e).slice(0, 300), "\n  → fix the cause, then run:  node scripts/shop.mjs   (check with: node scripts/shop.mjs check)\n"); }
-}
-
+// Ghi địa chỉ + cập nhật README TRƯỚC khi nạp shop: lỡ nạp shop bị kẹt / bấm Ctrl+C thì các contract mới vẫn được lưu (nạp shop làm tiếp bằng: node scripts/shop.mjs open).
 fs.writeFileSync("src/config/deployment.json", JSON.stringify({
   ...empty, address: game.a, token: staking ? token : "", vault: vault ? vault.a : "", stats: stats.a, modules: addr,
 }));
 console.log("✓ Deployed. Game:", game.a, "→ src/config/deployment.json");
+// Contract MỚI vừa deploy → tự ghi địa chỉ mới vào bảng contract trong README.md
+try { const r = updateReadme({ address: game.a, vault: vault ? vault.a : "", stats: stats.a, modules: addr }); console.log(`✓ README.md đã cập nhật: ${r.changed} địa chỉ đổi, ${r.added} dòng mới.`); }
+catch (e) { console.warn("⚠ Không cập nhật được README.md:", e?.message || e); }
+
+// ── cửa hàng hệ thống: kho mặc định (SHOP_QTY bản / món, mặc định 100). Phiên đấu giá tự mở khi có người mở chợ. ──
+if (SHOP && addr.items && addr.market) {
+  try { const cat = await stockShop(wallet, addr.items, addr.market, abis, Number(process.env.SHOP_QTY || 100)); bar(`shop stocked: ${cat.length} items`); }
+  catch (e) { console.warn("\n  ⚠⚠ COULD NOT STOCK THE SHOP — the market will be EMPTY. Reason:", String(e?.shortMessage || e?.message || e).slice(0, 300), "\n  → contracts are already saved. Check:  node scripts/shop.mjs check   · then finish opening the sessions:  node scripts/shop.mjs open   (re-running plain `node scripts/shop.mjs` adds MORE stock)\n"); }
+}
+
+
