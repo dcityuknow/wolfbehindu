@@ -18,7 +18,8 @@ import { hooks } from "../gameplay/combat";
 import { sfx, horseVoice, warmHorseVoices } from "../audio";
 import { toast } from "../ui/dom";
 import { locale } from "../i18n";
-import type { HorseCoatLook, SaddleLook } from "../profile/types";
+import type { HorseCoatLook, HorseSetLook, SaddleLook } from "../profile/types";
+import { buildGear, type Gear } from "./horseGear";
 
 /**
  * NGỰA HOANG: HORSE.count con rải ngẫu nhiên khắp đảo (mỗi lần vào game một kiểu), mỗi con một màu lông.
@@ -202,7 +203,7 @@ function pickSpots(n: number): [number, number][] {
 
 /* ───── bầy ngựa ───── */
 interface Horse { name: string; root: THREE.Group; mesh: THREE.Mesh; uGraze: { value: number }; uF: FrostU; cold: number; x: number; y: number; z: number; rot: number; hx: number; hz: number; st: 0 | 1 | 2 | 3 | 4; t: number; tx: number; tz: number; clk: number; a: number; graze: number; pitch: number; sp: number; seed: number;
-  hp: number; dead: boolean; deadT: number; side: number; tamed: boolean; tameT: number; autoT: number; rider: boolean; mt: number; bleedT: number; bleedAcc: number; wl: [number, number, number]; kick: number; neighCd: number; saddle: THREE.Group; saddleK: number; air: boolean; vy: number; airK: number; airP: number; jcd: number; vcd: number; vt: number; alertCd: number; pst: number; fast: boolean; fastCd: number }
+  hp: number; dead: boolean; deadT: number; side: number; tamed: boolean; tameT: number; autoT: number; rider: boolean; mt: number; bleedT: number; bleedAcc: number; wl: [number, number, number]; kick: number; neighCd: number; saddle: THREE.Group; saddleK: number; air: boolean; vy: number; airK: number; airP: number; jcd: number; vcd: number; vt: number; alertCd: number; pst: number; fast: boolean; fastCd: number; gear?: Gear }
 export type HorseT = Horse;
 export const HORSES: Horse[] = [];
 let ready = false;
@@ -382,6 +383,8 @@ function styleMine(h: Horse) {
   else if (orig && RIG) paint(h.mesh.geometry as THREE.BufferGeometry, RIG, orig, h.seed);
   (h.mesh.geometry.attributes.color as THREE.BufferAttribute).needsUpdate = true;
   paintSaddle(h.saddle, L.saddle);
+  if (h.gear) { h.gear.dispose(); h.gear = undefined; }   // bộ giáp ngựa (đầu / ngực / lưng / chân + yên + hào quang) — chỉ trên con ngựa bạn thu phục
+  if (L.horseSet && RIG) h.gear = buildGear({ geo: RIG.geo, cat: RIG.cat, S: L.horseSet, saddle: h.saddle, uGraze: h.uGraze, mesh: h.mesh, parent: h.root, scale: HORSE.scale });
 }
 /** Tô màu yên theo bộ yên `S` (không có = màu gốc). Dùng chung cho ngựa trong ván và ngựa xem trước ở chợ / phòng thay đồ. */
 function paintSaddle(saddle: THREE.Group, S: SaddleLook | undefined) {
@@ -569,13 +572,48 @@ export function horseRigReady(): Promise<boolean> {
  * `coat` = màu lông (không có → nâu đỏ), `saddle` = bộ màu yên, `withSaddle` = có đặt yên lên lưng hay không. Chưa nạp xong mô hình → null.
  * Mỗi lần gọi là một bản geometry riêng → gọi disposeGroup() khi bỏ.
  */
-export function buildHorsePreview(coat: HorseCoatLook | undefined, saddle: SaddleLook | undefined, withSaddle: boolean): THREE.Group | null {
+export function buildHorsePreview(coat: HorseCoatLook | undefined, saddle: SaddleLook | undefined, withSaddle: boolean, set?: HorseSetLook): THREE.Group | null {
   if (!RIG) return null;
   const p = makeHorse(RIG, coat ? { name: "preview", ...coat } : COATS[4], 123), inf = p.mesh.morphTargetInfluences!;
   for (let i = 0; i < RIG.nT; i++) inf[i] = 0; inf[RIG.nT] = 1;                                   // đúng tư thế ĐỨNG của ngựa trong ván khi đứng yên (a = 0)
   p.mesh.position.set(0, -yOff(0) * HORSE.scale, 25 * HORSE.scale);
   p.saddle.visible = withSaddle; p.saddle.position.y = SADDLE_Y; paintSaddle(p.saddle, saddle);
+  if (set) buildGear({ geo: RIG.geo, cat: RIG.cat, S: set, saddle: p.saddle, uGraze: p.uGraze, mesh: p.mesh, parent: p.root, scale: HORSE.scale }).update(0, 0.4, inf, 0);   // ảnh chợ: giáp + hào quang
   return p.root;
+}
+/**
+ * NGỰA SỐNG cho khung xem trước "nhân vật cưỡi ngựa": cùng cách hoạt hình morph như ngựa trong ván (đứng → đi → kiệu → phi theo tốc độ `sp`, nhảy = bốn chân duỗi + ngẩng / chúi mũi) và mặc bộ giáp `set` nếu có.
+ * `step()` trả về độ cao hông người cưỡi so với mặt đất (RIDE_Y, nhún theo nhịp phi) — avatarView đặt người lên đó. Khi bỏ: dispose() rồi disposeGroup(root).
+ */
+export interface HorseLive { root: THREE.Group; step(dt: number, t: number, sp: number, jumping: boolean, vy: number): number; dispose(): void }
+export function makeHorseLive(coat: HorseCoatLook | undefined, saddle: SaddleLook | undefined, set?: HorseSetLook): HorseLive | null {
+  if (!RIG) return null;
+  const R = RIG, p = makeHorse(R, coat ? { name: "preview", ...coat } : COATS[4], 123), inf = p.mesh.morphTargetInfluences!, nT = R.nT, tm = R.times, vv = R.vals, nk = tm.length;
+  p.saddle.visible = true; p.saddle.position.y = SADDLE_Y; paintSaddle(p.saddle, saddle);
+  const gear = set ? buildGear({ geo: R.geo, cat: R.cat, S: set, saddle: p.saddle, uGraze: p.uGraze, mesh: p.mesh, parent: p.root, scale: HORSE.scale }) : null;
+  let a = 0, clk = 0, airK = 0, airP = 0;
+  return {
+    root: p.root,
+    step(dt, t, sp, jumping, vy) {
+      a += ((sp < 0.3 ? 0 : sp < 6 ? 0.4 : sp < 11 ? 0.72 : 1) - a) * Math.min(1, dt * 4);
+      const moving = sp > 0.15, asp = 3 + Math.min(sp, 21) * 0.5;
+      if (moving) clk = (clk + dt * R.dur * (0.32 + 0.16 * asp)) % R.dur;
+      airK += ((jumping ? 1 : 0) - airK) * Math.min(1, dt * (jumping ? 14 : 9));
+      airP += ((jumping ? clampN(-vy * 0.05, -0.35, 0.3) : 0) - airP) * Math.min(1, dt * 10);
+      let i0 = 0; while (i0 < nk - 2 && clk >= tm[i0 + 1]) i0++;
+      const f = Math.max(0, Math.min(1, (clk - tm[i0]) / (tm[i0 + 1] - tm[i0]))), aa = moving || a > 0.02 ? a : 0;
+      for (let k = 0; k < nT; k++) inf[k] = lerpN(aa * (vv[i0 * nT + k] * (1 - f) + vv[(i0 + 1) * nT + k] * f), k === 1 ? 1 : 0, airK);
+      inf[nT] = lerpN(1 - aa, 0, airK);
+      p.uGraze.value = 0.07 * Math.sin(t * 0.8);
+      const bob = moving ? Math.abs(Math.sin(clk / R.dur * Math.PI * 2 * 2)) : 0;
+      p.saddle.position.y = SADDLE_Y - 0.1 * a;
+      p.root.rotation.set(airP, 0, 0);
+      p.mesh.position.set(0, -lerpN(yOff(a), 0, airK) * HORSE.scale + bob * 0.03 * a, 25 * HORSE.scale);
+      gear?.update(dt, t, inf, p.uGraze.value);
+      return RIDE_Y - 0.1 * a + bob * 0.04 * a;
+    },
+    dispose() { gear?.dispose(); },
+  };
 }
 export function updateHorses(dt: number, t: number) {
   if (!ready) { if (RIG) { spawn(RIG); warmHorseVoices(); } else return; }
@@ -674,6 +712,7 @@ export function updateHorses(dt: number, t: number) {
     // ── đặt mô hình: đáy chân chạm đất theo biên độ hiện tại ──
     h.root.position.set(h.x, h.y + Math.sin(h.kick * Math.PI) * 0.05, h.z); h.root.rotation.set(h.pitch + h.airP - h.kick * 0.1, h.rot, 0);
     h.mesh.position.set(0, -lerpN(yOff(h.a), 0, h.airK) * HORSE.scale + (moving ? Math.abs(Math.sin(h.clk / R.dur * Math.PI * 2 * 2)) * 0.03 * h.a : 0), 25 * HORSE.scale);
+    h.gear?.update(dt, t, inf, h.uGraze.value);   // giáp bám theo morph vừa tính + hạt hào quang
     // ── người cưỡi bám theo yên (mesh người đã được main.ts đặt trước đó → cập nhật lại độ cao) ──
     if (h.rider && h.mt >= 1 && pl) { pl.y = h.y + RIDE_Y - 0.1 * h.a + (moving ? Math.abs(Math.sin(h.clk / R.dur * Math.PI * 2 * 2)) * 0.04 * h.a : 0); if (!pl.g.userData.posed) pl.g.position.set(pl.x, pl.y, pl.z); }
   }
