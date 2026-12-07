@@ -1,6 +1,7 @@
 import { $ } from "./dom";
 import { t } from "../i18n";
 import { loginWallet } from "../web3/wallet";
+import { getEthProvider } from "../web3/provider";
 import { ctx } from "../web3/context";
 import { unlockGameWallet, hasCachedKey, ethBalance, fmtEth, short, topUp, withdrawAll, gwState, FUND, ensureGas } from "../web3/gamewallet";
 import { cusdtEnabled, revealCusdt, getTestCusdt, withdrawCusdt, fmtC } from "../web3/ctoken";
@@ -62,7 +63,7 @@ export function mountWalletPanel() {
   // quay lại trang trong cùng tab: ví đã cấp quyền + khoá đã mở khoá → hiện ngay, không popup
   (async () => {
     try {
-      const eth = (window as any).ethereum; if (!eth) return;
+      const eth = await getEthProvider(); if (!eth) return;
       const acc: string[] = await eth.request({ method: "eth_accounts" }); const id = await eth.request({ method: "eth_chainId" });
       if (acc.length && id === "0xaa36a7" && hasCachedKey(acc[0])) { await loginWallet(); await show(); }
     } catch { /* hiện nút Kết nối */ }

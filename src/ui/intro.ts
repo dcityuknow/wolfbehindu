@@ -1,4 +1,5 @@
 import { $ } from "./dom";
+import { getEthProvider } from "../web3/provider";
 import { openWardrobe } from "./wardrobe";
 import { openMarket } from "./marketUi";
 import { clipHtml, mountClips } from "./ruleStage";
@@ -42,7 +43,7 @@ const connectHtml = () => `
 
 
 async function checkEnv() {
-  const eth = (window as any).ethereum, c1 = $("#chk1"), c2 = $("#chk2");
+  const eth = await getEthProvider(), c1 = $("#chk1"), c2 = $("#chk2");
   if (!eth) { c1.innerHTML = t("chk.none"); c2.textContent = ""; return; }
   c1.textContent = t("chk.ok");
   try {
