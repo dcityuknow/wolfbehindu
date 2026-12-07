@@ -16,8 +16,14 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
 
 let root: HTMLElement | null = null, stop: (() => void) | null = null;
 
+/** Đọc số dư ERC-1155 trên chuỗi (vật phẩm thắng đấu giá / mua ở chợ) → ghi vào hồ sơ; hồ sơ đổi thì kho tự vẽ lại (onProfile). Trước đây chỉ làm khi mở CHỢ nên thắng xong mở kho vẫn không thấy. */
+async function syncChainItems() {
+  try { const m = await import("../web3/market"), { ctx } = await import("../web3/context"); if (ctx.account && m.hasMarket()) await m.myItems(); } catch (e) { console.warn("[wardrobe] chain sync", e); }
+}
+
 export function openWardrobe() {
   if (root) return;
+  void syncChainItems();
   let slot: Slot = "outfit", sel: Item | null = null;
   const slots = SLOTS.filter((s) => itemsOf(s).length > 0);
   root = el("div"); root.id = "wd";

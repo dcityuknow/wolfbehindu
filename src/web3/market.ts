@@ -10,25 +10,29 @@ import { UNIT } from "./ctoken";
 /**
  * CHỢ ĐẤU GIÁ KÍN (contracts/market/): vật phẩm ERC-1155 (GameItems) + đấu giá bằng cUSDT (ItemAuction).
  *  · Bid được MÃ HOÁ FHE ngay trên máy bạn; chợ so sánh bid trong FHE nên không ai biết giá bid.
- *  · Mỗi giờ tròn có một đợt chốt (snapshot): ai cũng chốt được; người trả cao nhất nhận vật phẩm, người bán nhận cUSDT (trừ phí 2,5%).
+ *  · Mỗi phiên là một máy trạng thái riêng theo id: nhận bid đúng 5 phút → close(id) → settle(id). Keeper chạy nền (scripts/keeper.mjs) tự đóng + settle từng phiên;
+ *    ai cũng đóng / settle được nên giao diện chỉ làm DỰ PHÒNG khi keeper không chạy. Người trả cao nhất nhận vật phẩm, người bán nhận cUSDT (trừ phí 2,5%).
+ *  · Món của cửa hàng đứng yên (không tốn giao dịch) tới khi có BID ĐẦU TIÊN — lúc đó mới mở phiên và đồng hồ 5 phút mới chạy.
  *  · Người thua tự rút lại tiền (claimRefund).
  * Ví game là người chơi (xem wallet.ts) nên mọi giao dịch ở đây KHÔNG có popup.
  */
 export const hasMarket = () => stakingEnabled() && hasModule("items") && hasModule("market");
-export const EPOCH = 3600;
+export const AUCTION_SECS = 300;   // mỗi phiên nhận bid đúng 5 phút
+export const CLOSE_BATCH = 20;     // closeMany tối đa 20 phiên / giao dịch (khớp contract)
+/** Keeper chạy nền lo việc đóng + settle; nếu một phiên đã hết giờ quá chừng này giây mà vẫn chưa xong thì giao diện mới ra tay làm hộ (dự phòng). */
+export const KEEPER_GRACE = 90;
 export const nowSec = () => Math.floor(Date.now() / 1e3);
-/** Giây còn lại tới mốc giờ tròn kế tiếp (đợt chốt tiếp theo). */
-export const secsToNextSnapshot = () => EPOCH - (nowSec() % EPOCH);
+/** Giây còn lại của một phiên (0 = đã hết giờ nhận bid). */
+export const secsLeft = (endsAt: number) => Math.max(0, endsAt - nowSec());
 
 export enum St { None, Open, Closed, Settled, Cancelled }
 export type Auction = { id: number; seller: string; tokenId: number; qty: number; reserve: bigint; endsAt: number; state: St; bids: number; winner: string; hasBid: boolean; refunded: boolean; shop: boolean };
-/** Một món trong cửa hàng hệ thống: còn bao nhiêu bản trong kho, giá khởi điểm, phiên đang chạy (0 = chưa có) và có thể mở phiên mới ngay không. */
+/** Một món trong cửa hàng hệ thống: còn bao nhiêu bản trong kho, giá khởi điểm, phiên gần nhất (0 = chưa có) và `openable` = đang đứng yên (bid đầu tiên sẽ mở phiên). */
 export type ShopRow = { tokenId: number; stock: number; reserve: bigint; live: number; openable: boolean };
 /** Kho mặc định mỗi món khi deploy (xem scripts/shop.mjs) — chỉ dùng để hiển thị "còn x/100". */
 export const SHOP_FULL = 100;
 
-const GAS = { list: 6_000_000n, bid: 12_000_000n, snap: 8_000_000n, settle: 12_000_000n, refund: 8_000_000n, shop: 14_000_000n };
-const SHOP_BATCH = 5;   // số phiên shop mở mỗi giao dịch (giữ dưới ngân sách gas / FHE)
+const GAS = { list: 6_000_000n, bid: 12_000_000n, bidShop: 15_000_000n, close: 2_000_000n, closeMany: 10_000_000n, settle: 12_000_000n, refund: 8_000_000n };
 const lc = (a: string) => a.toLowerCase();
 const isZero = (a: string) => /^0x0+$/.test(a);
 
@@ -94,6 +98,14 @@ export async function loadShop(): Promise<ShopRow[]> {
   for (let i = 0; i < r.tokenIds.length; i++) out.push({ tokenId: Number(r.tokenIds[i]), stock: Number(r.stocks[i]), reserve: BigInt(r.reserves[i]), live: Number(r.lives[i]), openable: Boolean(r.openable[i]) });
   return out;
 }
+/** Thẻ "đứng yên" của cửa hàng: món còn hàng mà chưa có phiên nào (id ÂM = −tokenId, endsAt 0 = đồng hồ chưa chạy). Không có trên chain — chỉ để giao diện vẽ thẻ. */
+export const isIdle = (a: Auction) => a.id < 0;
+export function withIdleShop(real: Auction[], shop: ShopRow[], shopAddr: string): Auction[] {
+  const idle: Auction[] = shop.filter((r) => r.openable).map((r) => ({
+    id: -r.tokenId, seller: lc(shopAddr), tokenId: r.tokenId, qty: 1, reserve: r.reserve, endsAt: 0, state: St.Open, bids: 0, winner: "", hasBid: false, refunded: false, shop: true,
+  }));
+  return [...real, ...idle];
+}
 /** Tổng bid CỦA BẠN cho phiên (chỉ bạn giải mã được). */
 export async function myBid(id: number): Promise<bigint> {
   const h: string = await modC("market").myBidHandle(id, ctx.account);
@@ -107,10 +119,10 @@ export async function finalPrice(id: number): Promise<bigint> {
 
 // ───────────────────────────── hành động ─────────────────────────────
 /** Niêm yết: tự xin phép (setApprovalForAll) lần đầu. reserve = đơn vị gốc cUSDT (≥ 1). */
-export async function listItem(tokenId: number, qty: number, reserve: bigint, hours: number) {
+export async function listItem(tokenId: number, qty: number, reserve: bigint) {
   const it = modC("items"), ma = moduleAddress("market");
   if (!(await it.isApprovedForAll(ctx.account, ma))) await tx("Allow the market to hold your item", () => it.setApprovalForAll(ma, true));
-  return tx("List item for sealed auction", () => modC("market").list(tokenId, qty, reserve, hours, { gasLimit: GAS.list }));
+  return tx("List item for sealed auction", () => modC("market").list(tokenId, qty, reserve, { gasLimit: GAS.list }));
 }
 export const cancelAuction = (id: number) => tx("Cancel listing", () => modC("market").cancel(id, { gasLimit: 400_000n }));
 
@@ -121,22 +133,31 @@ export async function placeBid(id: number, amount: bigint) {
   const e = await encryptFor(ma, (b) => b.add64(amount));
   return tx("Place sealed bid (FHE)", () => modC("market").bid(id, e.handles[0], e.inputProof, { gasLimit: GAS.bid }));
 }
+/** BID ĐẦU TIÊN cho món shop đang đứng yên: contract mở phiên rồi đặt bid trong cùng một giao dịch (đồng hồ 5 phút bắt đầu từ đây). Nếu có người nhanh tay hơn thì bid vào phiên của họ. */
+export async function placeShopBid(tokenId: number, amount: bigint) {
+  const ma = moduleAddress("market");
+  await ensureOperatorFor(ma, "Allow the market to hold your cUSDT bid");
+  const e = await encryptFor(ma, (b) => b.add64(amount));
+  return tx("Place first sealed bid (starts the 5-minute clock)", () => modC("market").bidShop(tokenId, e.handles[0], e.inputProof, { gasLimit: GAS.bidShop }));
+}
 export const claimRefund = (id: number) => tx("Claim back your bid (encrypted)", () => modC("market").claimRefund(id, { gasLimit: GAS.refund }));
 
-// ───────────────────────────── chốt mỗi giờ ─────────────────────────────
-/** Các mốc giờ đã qua mà vẫn còn phiên Open chưa chốt. */
-export const dueEpochs = (as: Auction[]) => [...new Set(as.filter((a) => a.state === St.Open && a.endsAt <= nowSec()).map((a) => a.endsAt / EPOCH))].sort((x, y) => x - y);
+// ───────────────────────────── đóng + settle từng phiên ─────────────────────────────
+/** Phiên (có thật trên chain) đã hết giờ nhận bid mà chưa được đóng. */
+export const dueClose = (as: Auction[]) => as.filter((a) => a.id > 0 && a.state === St.Open && a.endsAt > 0 && nowSec() >= a.endsAt);
 export const needSettle = (as: Auction[]) => as.filter((a) => a.state === St.Closed);
-/** `shopPending` = số món shop đang chờ mở phiên mới (xem loadShop). */
-export const hasWork = (as: Auction[], shopPending = 0) => shopPending > 0 || dueEpochs(as).length > 0 || needSettle(as).length > 0;
+export const hasWork = (as: Auction[]) => dueClose(as).length > 0 || needSettle(as).length > 0;
+/** Còn việc tồn đọng LÂU hơn `grace` giây (keeper chắc chắn đang không chạy) → giao diện làm hộ. Phiên Closed không có mốc giờ nên tính theo endsAt của nó. */
+export const overdue = (as: Auction[], grace = KEEPER_GRACE) => [...dueClose(as), ...needSettle(as)].some((a) => a.endsAt > 0 && nowSec() >= a.endsAt + grace);
 
-/** SNAPSHOT của một mốc giờ (theo lô tới khi xong). Ai cũng gọi được. */
-async function snapshotEpoch(epoch: number) {
+/** Đóng các phiên đã hết giờ: 1 phiên → close(id), nhiều phiên → closeMany theo lô tối đa CLOSE_BATCH. Ai cũng gọi được. */
+export async function closeDue(ids: number[], onStep: (m: string) => void = () => {}) {
   const m = modC("market");
-  for (let guard = 0; guard < 20; guard++) {
-    const [total, cursor] = await m.epochInfo(epoch);
-    if (cursor >= total) return;
-    await tx(`Hourly snapshot #${epoch}`, () => m.snapshot(epoch, 8, { gasLimit: GAS.snap }));
+  for (let i = 0; i < ids.length; i += CLOSE_BATCH) {
+    const chunk = ids.slice(i, i + CLOSE_BATCH);
+    onStep(`⏱ close ×${chunk.length}`);
+    if (chunk.length === 1) await tx(`Close auction #${chunk[0]}`, () => m.close(chunk[0], { gasLimit: GAS.close }));
+    else await tx(`Close ${chunk.length} auctions`, () => m.closeMany(chunk, { gasLimit: GAS.closeMany }));
   }
 }
 /** Settle một phiên đã Closed: KMS giải mã CÔNG KHAI chỉ ví thắng (giá vẫn mã hoá) → nộp lên chợ. */
@@ -145,25 +166,14 @@ export async function settleAuction(id: number) {
   const r = await kms([h], "market");
   return tx("Settle auction (NFT + payment)", () => modC("market").settle(id, r.abiEncodedClearValues, r.decryptionProof, { gasLimit: GAS.settle }));
 }
-/** Mở phiên đấu giá kín mới cho các món shop còn hàng mà chưa có phiên đang chạy (ai cũng gọi được). Trả số phiên đã mở. */
-export async function openShop(onStep: (m: string) => void = () => {}): Promise<number> {
-  const m = modC("market");
-  let opened = 0;
-  for (let guard = 0; guard < 12; guard++) {
-    const left = Number(await m.shopPending());
-    if (!left) break;
-    onStep(`🏪 ${Math.min(left, SHOP_BATCH)}/${left}`);
-    await tx("Open shop auctions", () => m.openShop(SHOP_BATCH, { gasLimit: GAS.shop }));
-    opened += Math.min(left, SHOP_BATCH);
-  }
-  return opened;
-}
-/** Làm hết việc tới hạn: snapshot các mốc giờ đã qua, settle các phiên đã đóng, rồi mở phiên shop mới (phiên vừa xong giải phóng chỗ). Trả số phiên đã settle. */
+/** DỰ PHÒNG khi keeper không chạy: đóng các phiên hết giờ rồi settle các phiên đã đóng. Trả số phiên đã settle. */
 export async function finalizeAll(as: Auction[], onStep: (m: string) => void = () => {}): Promise<number> {
-  for (const e of dueEpochs(as)) { onStep(`⏱ snapshot ${new Date(e * EPOCH * 1e3).toLocaleTimeString()}`); await snapshotEpoch(e); }
+  const due = dueClose(as).map((a) => a.id);
+  if (due.length) await closeDue(due, onStep);
   const fresh = await loadAuctions();
   const todo = needSettle(fresh);
-  for (const a of todo) { onStep(`🔑 settle #${a.id}`); try { await settleAuction(a.id); } catch (e) { console.warn("[market] settle", a.id, e); } }
-  try { await openShop(onStep); } catch (e) { console.warn("[market] openShop", e); }
-  return todo.length;
+  let done = 0, firstErr: unknown = null;
+  for (const a of todo) { onStep(`🔑 settle #${a.id}`); try { await settleAuction(a.id); done++; } catch (e) { console.warn("[market] settle", a.id, e); firstErr ??= e; } }
+  if (firstErr && !done) throw firstErr;   // settle thất bại thì báo lý do cho người chơi
+  return done;
 }

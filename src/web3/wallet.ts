@@ -27,6 +27,7 @@ export async function loginWallet() {
   ctx.address = deployment.address;
   ctx.game = new ethers.Contract(deployment.address, deployment.abi, gw);
   ctx.opGame = ctx.game; ctx.pvpKey = true;
+  void import("./market").then((m) => (m.hasMarket() ? m.myItems() : null)).catch(() => {});   // vật phẩm đã thắng ở chợ → vào hồ sơ / kho thay đồ ngay khi đăng nhập
   if (!hooked) { hooked = true; eth.on?.("accountsChanged", () => location.reload()); eth.on?.("chainChanged", () => location.reload()); }   // đổi ví / đổi mạng → nạp lại để ví game đổi theo
 }
 /** Đăng nhập ví + khởi tạo FHE (nặng, chỉ làm 1 lần). */
