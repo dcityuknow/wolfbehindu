@@ -1,3 +1,12 @@
+## v5.5 — hố nổ nông + vết cháy mới
+- `island.ts`: `diggableShallow` + `SHALLOW_RING` (0.7). Vành ngoài của mặt bằng công trình (trại, trạm, nhà…) giờ đào được HỐ NÔNG (sâu 1 khối, bán kính ≤ 2,3 m); trong 0,7×bán kính nền vẫn không đào để đồ đạc/đuốc/lửa trại không bị lơ lửng.
+- `terrain.ts`: `digCrater` có chế độ nông; hố đầy đủ (đất tự nhiên) giữ nguyên.
+- `fx.ts`: vết cháy khi không khoét được hố: quầng tro viền lởm chởm + lõi đen + vệt tia + mảnh đất văng, hình ngẫu nhiên mỗi lần nổ.
+
+## v5.4 — log màn giải mã danh tính (gián điệp)
+- Khung radio ở màn giải mã: mỗi dòng có giờ HH:MM:SS, thành công xanh lá, lỗi đỏ.
+- Giao dịch / KMS thất bại giờ phát sự kiện `fail` kèm lỗi thật (tối đa 300 ký tự) và hiện lên khung radio; KMS thử lại cũng kèm lỗi của lần trước. Nút "Thử lại" hiện sau dòng lỗi.
+
 ## v5.3 — log đúng ngôn ngữ đã chọn
 - `src/i18n/logs.ts`: bảng dịch 81 câu log/thông báo (nhãn giao dịch, KMS, relayer, ví game, ngựa, rơi, thành tựu…) cho 10 ngôn ngữ; tiếng Anh dùng câu gốc. Dùng `lt("câu tiếng Anh", ...tham số)`.
 - Log có giờ HH:MM:SS, mỗi log một dòng, lỗi đỏ / thành công xanh lá (menu, thông báo góc màn hình, PvP).
