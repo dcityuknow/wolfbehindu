@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { lt } from "../i18n/logs";
 import { emit } from "../events";
 import { myLook } from "../profile/apply";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -360,11 +361,11 @@ const hearts = Array.from({ length: 8 }, () => { const sp = new THREE.Sprite(new
 function hideTameFx() { TFX.ring.visible = TFX.ring2.visible = TFX.pillar.visible = false; }
 function startTame(h: Horse) {
   taming = h; h.tameT = 0.001; h.st = 0; h.t = 5; TFX.acc = 0; say(h, "nicker", 0.8);   // bị tiếp cận: hừ khẽ, dịu dần
-  toast(vi() ? "🐎 Đang thu phục ngựa… đứng yên gần nó" : "🐎 Taming the horse… stay close and still");
+  toast(lt("🐎 Taming the horse… stay close and still"));
 }
 function cancelTame(h: Horse, say: boolean) {
   h.tameT = 0; if (taming === h) taming = null; hideTameFx();
-  if (say) toast(vi() ? "🐎 Thu phục bị gián đoạn" : "🐎 Taming interrupted");
+  if (say) toast(lt("🐎 Taming interrupted"));
 }
 function tameTick(h: Horse, dt: number) {
   const u = clampN(h.tameT / HORSE.tameTime, 0, 1), k = ease(u), r = lerpN(3.4, 1.5, k);
@@ -400,7 +401,7 @@ function finishTame(h: Horse) {
   TFX.flashT = 1; TFX.x = h.x; TFX.y = h.y; TFX.z = h.z;
   burst(V.set(h.x, h.y + 0.8, h.z), "spark", 40, 6, 0.1, 1.3, 3.6);
   hearts.forEach((o) => { o.t = 1.1 + Math.random() * 0.7; o.vx = (Math.random() - 0.5) * 0.9; o.vz = (Math.random() - 0.5) * 0.9; o.sp.position.set(h.x + (Math.random() - 0.5) * 1.6, h.y + 1.4 + Math.random() * 0.8, h.z + (Math.random() - 0.5) * 1.6); o.sp.scale.setScalar(0.35 + Math.random() * 0.3); o.sp.visible = true; });
-  sfx.tame(); say(h, "whinny", 1); toast(vi() ? `✨ Đã thu phục ${h.name}!` : `✨ Tamed: ${h.name}!`);
+  sfx.tame(); say(h, "whinny", 1); toast(lt("✨ Tamed: {0}!", h.name));
 }
 function fxTick(dt: number) {   // vòng sáng nổ ra khi thu phục xong + trái tim bay lên
   if (TFX.flashT > 0) {
@@ -444,7 +445,7 @@ function mount(h: Horse) {
   resetNade();   // cất lựu đạn nếu đang cầm
   W.maxHp = COMBAT.playerHp * HORSE.hpMul; W.hp = W.hp * HORSE.hpMul;   // cưỡi ngựa: máu ×3 (cả tối đa lẫn hiện tại)
   say(h, Math.random() < 0.5 ? "nicker" : "snort", 0.8); h.vt = rnd(6, 12);   // lên yên: hừ / khịt
-  toast(vi() ? `🐎 Lên ngựa — máu x${HORSE.hpMul}, chạy nhanh dần tới x${HORSE.rideMul} tốc độ` : `🐎 Mounted — HP x${HORSE.hpMul}, speed builds up to x${HORSE.rideMul}`);
+  toast(lt("🐎 Mounted — HP x{0}, speed builds up to x{1}", HORSE.hpMul, HORSE.rideMul));
 }
 /** Xuống ngựa (bấm E) hoặc bị hất xuống (ngựa chết / hết ván). Máu về mức thường theo tỉ lệ. */
 function dismount(forced: boolean) {

@@ -290,6 +290,11 @@ export const CAMP_Y = H(0, 0);
 /** Đất tự nhiên đào được hố: đất liền, không phải ao/cầu tàu, ngoài mặt bằng công trình (PADS: trại, trạm, nhà, tượng…) và sân thánh địa. */
 export const diggable = (x: number, z: number) => walkable(x, z) && !onDock(x, z) && H(Math.floor(x), Math.floor(z)) >= 1 && !PADS.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + 1) && !inRect(x, z, PREC, 3);
 
+/** HỐ NÔNG (sâu 1 khối) cho phép cả TRONG vành ngoài của mặt bằng công trình: cách tâm công trình ≥ SHALLOW_RING × bán kính nền (đồ đạc/đuốc/lửa trại nằm gần tâm nên không bị lơ lửng).
+ *  Vẫn cấm: nước, cầu tàu, sân thánh địa. Chỉnh SHALLOW_RING nhỏ hơn nếu muốn hố gần tâm hơn, lớn hơn nếu thấy đồ vật lơ lửng. */
+export const SHALLOW_RING = 0.7;
+export const diggableShallow = (x: number, z: number) => walkable(x, z) && !onDock(x, z) && H(Math.floor(x), Math.floor(z)) >= 1 && !PADS.some((p) => Math.hypot(p.x - x, p.z - z) < p.r * SHALLOW_RING) && !inRect(x, z, PREC, 3);
+
 /** Độ dốc cục bộ = chênh lệch cao nhất giữa ô và 4 ô kề. */
 export const slopeAt = (ix: number, iz: number) => { const h = H(ix, iz); return Math.max(Math.abs(H(ix + 1, iz) - h), Math.abs(H(ix - 1, iz) - h), Math.abs(H(ix, iz + 1) - h), Math.abs(H(ix, iz - 1) - h)); };
 

@@ -3,7 +3,7 @@ import { initAchievements } from "./profile/achievements";
 import { swimTick } from "./events";
 import * as THREE from "three";
 import { G } from "./state";
-import { torch, scene, render } from "./world/scene";
+import { torch, scene, render, renderer } from "./world/scene";
 import "./world/map";
 import { updateSanctuary } from "./world/sanctuary";
 import { updateDoors } from "./world/nddoors";
@@ -66,6 +66,7 @@ canvasEl.addEventListener("wheel", (e) => { if (G.phase === "play" && rig.mode =
 const TWIST_MAX = 1.35, TWIST_WALK = 1.0;   // rad: thân vặn tối đa so với chân khi đứng yên (~77°) · khi đi ngang/lùi (~57°)
 function update(dt: number) {
   const m = me();
+  if (G.phase !== "menu") { const mn = $("#menu"); if (mn.style.display !== "none") mn.style.display = "none"; }   // chốt chặn: đang trong ván thì màn chờ luôn ẩn
   if (G.phase !== "play") { MV.roll = 0; MV.swimming = false; MV.swimK = 0; MV.inWater = false; MV.depth = 0; MV.under = false; MV.air = 1; }
   if (G.phase === "play") {
     MV.rollCd = Math.max(0, MV.rollCd - dt);
@@ -175,7 +176,11 @@ function update(dt: number) {
 preloadVoices();   // giọng 11 lính (audio sprite) nạp nền ngay khi vào game
 let tNow = 0;
 let last = performance.now();
+let idle = false;   // đang ở màn chờ (không phải cảnh phim): vẽ 30 FPS, độ phân giải 1x cho nhẹ máy
 (function loop(now: number) {
+  const wait = G.phase === "menu" && !CINE.active;
+  if (wait !== idle) { idle = wait; renderer.setPixelRatio(wait ? 1 : Math.min(devicePixelRatio, 2)); }
+  if (idle && now > last && now - last < 1000 / 30 - 2) { requestAnimationFrame(loop); return; }
   fpsTick(now);
   update(Math.min(0.05, (now - last) / 1e3)); last = now;
   render(); requestAnimationFrame(loop);

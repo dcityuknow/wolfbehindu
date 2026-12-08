@@ -150,14 +150,48 @@ const exPool: Ex[] = Array.from({ length: 4 }, () => {
 });
 let exWarm = 2;                                                                                  // 2 khung đầu cho các vật liệu nổ được render một lần (biên dịch shader) rồi ẩn đi
 const exHide = (e: Ex) => { e.core.visible = e.flash.visible = e.aura.visible = e.ring.visible = false; for (const s of e.smoke) s.visible = false; };
-/* vết cháy sẫm trên đất, giữ lại (xoay vòng 12 vết) */
-const scMat = [mkEx(0x0d0a07, 0.75), mkEx(0x2a2117, 0.45)], scGeo = new THREE.CircleGeometry(1, 28);
-const scorches = Array.from({ length: 12 }, () => { const g = new THREE.Group(), a = new THREE.Mesh(scGeo, scMat[1]), b = new THREE.Mesh(scGeo, scMat[0]); for (const m of [a, b]) { m.rotation.x = -Math.PI / 2; m.material = m.material; } a.renderOrder = 1; b.renderOrder = 2; b.position.y = 0.004; g.add(a, b); g.visible = false; scene.add(g); return { g, a, b }; });
+/* VẾT CHÁY trên đất khi KHÔNG khoét được hố (giữ lại, xoay vòng 12 vết): quầng tro viền lởm chởm + lõi cháy đen + vài vệt tia toả ra + mảnh đất/than văng quanh.
+ * Mỗi lần nổ dựng lại hình ngẫu nhiên nên không quả nào giống quả nào. */
+const scMat = { halo: mkEx(0x2a2117, 0.5), core: mkEx(0x0d0a07, 0.8), streak: mkEx(0x14100b, 0.7) };
+const chunkMat = [0x3a2d1f, 0x26201a, 0x4a3623].map((c) => new THREE.MeshBasicMaterial({ color: c })), chunkGeo = new THREE.BoxGeometry(1, 1, 1);
+const SC_CHUNKS = 9;
+/** Đa giác lởm chởm nằm phẳng (mặt XZ): bán kính R, độ gồ ghề jag. */
+function blobGeo(R: number, jag: number) {
+  const N = 28, pos: number[] = [0, 0, 0], idx: number[] = [], ph = Math.random() * 6.28, f2 = 2 + ((Math.random() * 3) | 0), f3 = 5 + ((Math.random() * 3) | 0);
+  for (let i = 0; i < N; i++) { const a = (i / N) * 6.2832, rr = R * (1 + jag * (0.5 * Math.sin(a * f2 + ph) + 0.35 * Math.sin(a * f3 - ph * 1.7) + (Math.random() - 0.5) * 0.5)); pos.push(Math.cos(a) * rr, 0, Math.sin(a) * rr * 0.92); }
+  for (let i = 0; i < N; i++) idx.push(0, 1 + i, 1 + ((i + 1) % N));
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); return g;
+}
+/** Vài vệt nhọn toả ra từ tâm vụ nổ. */
+function streakGeo(R: number) {
+  const pos: number[] = [], n = 5 + ((Math.random() * 4) | 0), a0 = Math.random() * 6.28;
+  for (let k = 0; k < n; k++) {
+    const a = a0 + (k / n) * 6.2832 + (Math.random() - 0.5) * 0.5, L = R * (1.0 + Math.random() * 0.75), w = R * (0.07 + Math.random() * 0.07), c = Math.cos(a), s = Math.sin(a), r0 = R * 0.3;
+    pos.push(c * r0 - s * w, 0, s * r0 + c * w, c * r0 + s * w, 0, s * r0 - c * w, c * L, 0, s * L);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); return g;
+}
+const scorches = Array.from({ length: 12 }, () => {
+  const g = new THREE.Group(), halo = new THREE.Mesh(blobGeo(1, 0), scMat.halo), core = new THREE.Mesh(blobGeo(1, 0), scMat.core), streak = new THREE.Mesh(streakGeo(1), scMat.streak);
+  halo.renderOrder = 1; streak.renderOrder = 2; core.renderOrder = 3; core.position.y = 0.006; streak.position.y = 0.004;
+  const chunks = Array.from({ length: SC_CHUNKS }, (_, i) => { const m = new THREE.Mesh(chunkGeo, chunkMat[i % chunkMat.length]); g.add(m); return m; });
+  g.add(halo, streak, core); g.visible = false; scene.add(g); return { g, halo, core, streak, chunks };
+});
 let sci = 0;
 function scorch(p: THREE.Vector3, r: number) {
   const gy = groundAt(p.x, p.z); if (p.y - gy > 3.2 || surfaceAt(p.x, p.z) > gy + 0.01) return;      // chỉ khi nổ sát mặt đất liền
-  const o = scorches[sci++ % scorches.length], k = 0.8 + Math.random() * 0.3;
-  o.g.position.set(p.x, gy + 0.05, p.z); o.g.rotation.y = Math.random() * 6.28; o.a.scale.set(r * 0.85 * k, r * 0.7 * k, 1); o.b.scale.set(r * 0.45 * k, r * 0.38 * k, 1); o.g.visible = true;
+  const o = scorches[sci++ % scorches.length], k = 0.85 + Math.random() * 0.3, R = r * 0.72 * k;
+  o.halo.geometry.dispose(); o.core.geometry.dispose(); o.streak.geometry.dispose();
+  o.halo.geometry = blobGeo(R, 0.34); o.core.geometry = blobGeo(R * 0.55, 0.28); o.streak.geometry = streakGeo(R);
+  o.g.position.set(p.x, gy + 0.05, p.z); o.g.rotation.y = Math.random() * 6.28; o.g.visible = true;
+  // mảnh đất / than văng quanh, đặt theo độ cao đất thật tại chỗ (địa hình bậc thang → không lơ lửng)
+  o.g.updateMatrixWorld(true);
+  for (const c of o.chunks) {
+    const a = Math.random() * 6.2832, d = R * (0.3 + Math.random() * 0.85), ox = Math.cos(a) * d, oz = Math.sin(a) * d, th = o.g.rotation.y;   // (ox,oz) = lệch trong hệ TRỜI; đổi sang hệ cục bộ của nhóm đang xoay th
+    const lx = ox * Math.cos(th) - oz * Math.sin(th), lz = ox * Math.sin(th) + oz * Math.cos(th), wx = p.x + ox, wz = p.z + oz;
+    const sx = 0.1 + Math.random() * 0.26, sy = 0.07 + Math.random() * 0.16, sz = 0.1 + Math.random() * 0.26, wy = groundAt(wx, wz) - o.g.position.y;
+    c.scale.set(sx, sy, sz); c.rotation.set(0, Math.random() * 6.28, 0); c.position.set(lx, wy + sy * 0.5, lz); c.visible = true;
+  }
 }
 export function explosion(p: THREE.Vector3, radius: number, scorchIt = true) {
   const e = exPool.find((x) => !x.on) ?? exPool.reduce((a, b) => (a.t > b.t ? a : b));
@@ -265,7 +299,7 @@ export function updateBlood(dt: number) {
 
 /** Biên dịch trước shader của mọi vật liệu hiệu ứng (vết đạn, hạt, máu, vết cháy…) lúc nạp game — lần đầu bắn trúng / nổ / chảy máu không còn bị khựng vài chục ms. */
 export function warmFx() {
-  const mats: THREE.Material[] = [tMat, ...Object.values(PM), ...scMat, ...bloodMats];
+  const mats: THREE.Material[] = [tMat, ...Object.values(PM), ...Object.values(scMat), ...chunkMat, ...bloodMats];
   for (const k of Object.keys(HM) as HoleKind[]) mats.push(HM[k].rim, HM[k].mid, HM[k].core);
   const tmp = mats.map((m) => { const o = new THREE.Mesh(k0, m); o.frustumCulled = false; scene.add(o); return o; });
   try { renderer.compile(scene, camera); } catch { /* môi trường không hỗ trợ: bỏ qua */ }

@@ -3,7 +3,7 @@ import { scene, sky, camera } from "./scene";
 import { DAY } from "./daycycle";
 import { CINE } from "./cineState";
 import { VoxelBatch, Glow, hash, fbm, smooth } from "./voxel";
-import { H, WATER_Y, PADS, PONDS, ISLE, SC, limit, dist6, slopeAt, isPond, LAKE_BOX, groundAt, walkable, setH, diggable, NG, SANCT, SANCT_PAD, PREC, sanctZone, sanctClear } from "./island";
+import { H, WATER_Y, PADS, PONDS, ISLE, SC, limit, dist6, slopeAt, isPond, LAKE_BOX, groundAt, walkable, setH, diggable, diggableShallow, NG, SANCT, SANCT_PAD, PREC, sanctZone, sanctClear } from "./island";
 import { WALLS, TRUNKS, CANOPIES } from "./map";
 import { registerTree, treesNear, type TreeBox, type TreeRec } from "./shootable";
 import { mergeAlignedBatches, DIRS, UVS } from "./merge";
@@ -367,13 +367,18 @@ function rebuildBowl() {
 }
 /** Khoét hố tại điểm nổ p (bán kính R mét). Trả true nếu đã khoét (nổ sát mặt đất liền, ngoài khu công trình). */
 export function digCrater(p: THREE.Vector3, R = 2.9): boolean {
-  if (craterN >= 60 || p.y - groundAt(p.x, p.z) > 3.2 || !diggable(p.x, p.z)) return false;
+  if (craterN >= 60 || p.y - groundAt(p.x, p.z) > 3.2) return false;
+  // nổ ở đất tự nhiên → hố đầy đủ (sâu tới 2 khối/quả); nổ ở vành ngoài mặt bằng công trình (trại, trạm, nhà…) → HỐ NÔNG: nhỏ hơn, sâu đúng 1 khối
+  const full = diggable(p.x, p.z), shallow = !full && diggableShallow(p.x, p.z);
+  if (!full && !shallow) return false;
+  if (shallow) R = Math.min(R, 2.3);
+  const okCell = shallow ? diggableShallow : diggable;
   const fresh = new Map<number, number>(), cx = Math.floor(p.x), cz = Math.floor(p.z), W = Math.ceil(R) + 2;
   for (let ix = cx - W; ix <= cx + W; ix++) for (let iz = cz - W; iz <= cz + W; iz++) {
     const x = ix + 0.5, z = iz + 0.5, d = Math.hypot(x - p.x, z - p.z);
-    if (d > R * (0.82 + 0.34 * hash(ix, iz, 77)) || !diggable(x, z)) continue;                    // viền hố lởm chởm, không tròn đều
+    if (d > R * (0.82 + 0.34 * hash(ix, iz, 77)) || !okCell(x, z)) continue;                    // viền hố lởm chởm, không tròn đều
     const k = ck(ix, iz), h = H(ix, iz), h0 = craterCells.get(k) ?? h;
-    let nh = Math.max(0, h - (d < R * 0.43 ? 2 : 1)); if (h0 - nh > 4) nh = h0 - 4;                  // đáy sâu nhất 2 khối mỗi quả, tổng ≤ 4 khối
+    let nh = Math.max(0, h - (shallow ? 1 : d < R * 0.43 ? 2 : 1)); const cap = shallow ? 1 : 4; if (h0 - nh > cap) nh = h0 - cap;                  // đáy sâu nhất 2 khối mỗi quả, tổng ≤ 4 khối
     if (nh >= h) continue;
     if (treesNear(x, z, 1.6).some((t) => Math.hypot(t.x - x, t.z - z) < t.tw * 0.5 + 0.9)) continue;   // không khoét dưới gốc cây (cây sẽ lơ lửng)
     fresh.set(k, h0);

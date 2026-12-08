@@ -5,7 +5,7 @@ import "./i18n/packs";   // đăng ký các bản dịch
  * All text/story of the game lives here (theme: paratroopers · storm · desert island · spy).
  * To change dialogue, task names, chat lines… just edit this file.
  */
-export const GAME = { logo: "🪂 Lost Island", title: "Lost Island · The Spy Among Us", op: "OPERATION BLACK SPEARHEAD", squad: "ALPHA Squad" };
+export const GAME = { logo: "🪂 Z Delta", title: "Z Delta-Wolfbehindu", op: "OPERATION BLACK SPEARHEAD", squad: "ALPHA Squad" };
 
 /** Callsigns — [0] is the player. Used for name tags, chat and the voting board. */
 export const CALLSIGNS = ["You", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel", "India", "Juliet", "Kilo"];
