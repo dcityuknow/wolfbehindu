@@ -1,3 +1,7 @@
+## v5.3 — log đúng ngôn ngữ đã chọn
+- `src/i18n/logs.ts`: bảng dịch 81 câu log/thông báo (nhãn giao dịch, KMS, relayer, ví game, ngựa, rơi, thành tựu…) cho 10 ngôn ngữ; tiếng Anh dùng câu gốc. Dùng `lt("câu tiếng Anh", ...tham số)`.
+- Log có giờ HH:MM:SS, mỗi log một dòng, lỗi đỏ / thành công xanh lá (menu, thông báo góc màn hình, PvP).
+
 ## v5.2 — chuyển sang Zama SDK mới (`@zama-fhe/sdk`)
 - `@zama-fhe/relayer-sdk` (bản 0.4.5 trở xuống) đã deprecated, hết bảo trì từ 6/11/2026 → thay bằng `@zama-fhe/sdk`. Không còn nạp SDK từ CDN (`window.relayerSDK`); WASM/worker nằm trong bundle Vite.
 - Mọi khác biệt API gói trong `src/web3/zama.ts` (mã hoá, user-decrypt, public-decrypt); các file còn lại gần như giữ nguyên. Permit EIP-712 do SDK tự ký bằng ví game và cache (bỏ code permit/localStorage tự viết).
