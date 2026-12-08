@@ -27,13 +27,13 @@ export function lookOf(equipped: Partial<Record<Slot, string>>, owns: (id: strin
         break;
       }
       case "gun": out.guns[l.gun] = { ...l.skin }; break;
-      case "horse": out.horse = { ...l.coat }; break;
-      case "saddle": out.saddle = { ...l.saddle }; break;
+      case "horse": out.horse = { ...l.coat }; if (l.saddle) out.saddle = { ...l.saddle }; break;
       case "horseSet": out.horseSet = { ...l.set }; break;
+      case "eyes": out.def.eyes = { ...l.eyes }; break;
       case "trail": out.trail = l.color; break;
     }
   }
-  if (out.horseSet) { out.horse ??= { ...out.horseSet.coat }; out.saddle ??= { ...out.horseSet.saddle }; }   // bộ giáp kèm màu lông + yên; món màu lông / yên mặc riêng thì thắng
+  if (out.horseSet) { out.horse ??= { ...out.horseSet.coat }; out.saddle ??= { ...out.horseSet.saddle }; }   // ngựa trọn bộ kèm màu lông + yên
   return out;
 }
 

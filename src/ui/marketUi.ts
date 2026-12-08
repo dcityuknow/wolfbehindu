@@ -25,8 +25,8 @@ import { moduleAddress } from "../web3/modules";
  */
 const lang = () => (locale.lang === "vi" ? "vi" : "en");
 const BY_TOKEN: Record<number, Item> = Object.fromEntries(ITEMS.map((i) => [i.tokenId, i]));
-/** Giáp ngựa (horseSet) nằm chung tab "Ngựa" với màu lông ngựa. */
-const tabOf = (sl: Slot | undefined): Slot | undefined => (sl === "horseSet" ? "horseCoat" : sl);
+/** Ngựa là MỘT mục duy nhất (slot horse): mỗi món là nguyên con ngựa, không còn tách yên / giáp. */
+const tabOf = (sl: Slot | undefined): Slot | undefined => sl;
 const TRADABLE = ITEMS.filter((i) => !i.free);   // món miễn phí ai cũng có sẵn → không bán / đấu giá
 const short = (a: string) => a.slice(0, 6) + "…" + a.slice(-4);
 const mmss = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
@@ -45,7 +45,7 @@ const slotOf = (tokenId: number): Slot | undefined => SLOT_OF[tokenId];
 function pic(tokenId: number, cls = ""): HTMLElement {
   const it = BY_TOKEN[tokenId], w = el("div", "mk-pic r-" + (it?.rarity ?? "common") + (cls ? " " + cls : "")), ph = el("i", "sw");
   ph.style.background = it?.preview ?? "#556"; w.append(ph);
-  if (it && (!hasThumb(it.slot) || it.slot === "horseCoat" || it.slot === "saddle" || it.slot === "horseSet")) { ph.classList.add("big"); ph.textContent = SLOT_ICON[it.slot]; }   // chưa có ảnh (hoặc đang chụp ngựa / yên) → ô màu + biểu tượng
+  if (it && (!hasThumb(it.slot) || it.slot === "horse")) { ph.classList.add("big"); ph.textContent = SLOT_ICON[it.slot]; }   // chưa có ảnh (hoặc đang chụp ngựa / yên) → ô màu + biểu tượng
   if (it && hasThumb(it.slot)) thumb(it, (u) => { const im = el("img"); im.src = u; im.alt = ""; w.replaceChildren(im); });
   return w;
 }
@@ -138,7 +138,7 @@ export async function openMarket() {
     const count = (sl: Slot | "all") => tab === "market"
       ? as.filter((a) => a.state === St.Open && (sl === "all" || tabOf(slotOf(a.tokenId)) === sl)).length
       : Object.keys(inv).filter((id) => BY_TOKEN[+id] && !BY_TOKEN[+id].free && (sl === "all" || tabOf(slotOf(+id)) === sl)).length;
-    const slots = SLOTS.filter((sl) => TRADABLE.some((i) => tabOf(i.slot) === sl));   // horseSet gộp vào tab Ngựa
+    const slots = SLOTS.filter((sl) => TRADABLE.some((i) => tabOf(i.slot) === sl));   // tab Ngựa
     const mk = (k: "all" | Slot, label: string) => {
       const b = el("button", "mk-cat" + (k === cat ? " on" : ""), label), n = count(k);
       b.append(el("small", "", String(n))); if (!n && k !== "all") b.classList.add("zero");
@@ -257,7 +257,7 @@ export async function openMarket() {
       b.onclick = () => { const v = parseC(price.value); if (!v) { toast(t("mk.invalid")); return; } run(t("mk.sell"), async () => { await listItem(tokenId, 1, v); sellText = ""; }); };
       row.append(price, b); detail.append(row, el("div", "mk-hint", t("mk.dur") + " " + t("mk.fee")));
     }
-    if (it.slot === "horseCoat" || it.slot === "saddle" || it.slot === "horseSet" || it.slot === "trail") detail.append(el("div", "mk-hint", t(it.slot === "trail" ? "wd.trailNote" : "wd.horseNote")));
+    if (it.slot === "horse" || it.slot === "trail") detail.append(el("div", "mk-hint", t(it.slot === "trail" ? "wd.trailNote" : "wd.horseNote")));
   }
 
   /* ───── đồng hồ + tự chốt ───── */

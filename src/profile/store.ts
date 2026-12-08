@@ -23,7 +23,8 @@ export function migrate(raw: unknown, address: string | null): Profile {
   };
   if (r.stats && typeof r.stats === "object") for (const [k, v] of Object.entries(r.stats)) if (typeof v === "number" && Number.isFinite(v)) p.stats[k.slice(0, 40)] = v;
   if (r.equipped && typeof r.equipped === "object") for (const s of SLOTS) {
-    const id = r.equipped[s]; const it = typeof id === "string" ? BY_ID[id] : undefined;
+    // hồ sơ cũ có 3 mục ngựa riêng (horseSet / horseCoat / saddle) → nay gộp thành một mục "horse": lấy món ưu tiên theo thứ tự cũ
+    const id = s === "horse" ? (r.equipped.horse ?? r.equipped.horseSet ?? r.equipped.horseCoat ?? r.equipped.saddle) : r.equipped[s]; const it = typeof id === "string" ? BY_ID[id] : undefined;
     if (it && it.slot === s && (it.free || p.owned.includes(it.id))) p.equipped[s] = it.id;   // món không sở hữu không được trang bị
   }
   return p;

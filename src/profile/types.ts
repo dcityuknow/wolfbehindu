@@ -2,7 +2,7 @@
  * Hồ sơ ngoại hình theo ví. CHỈ NGOẠI HÌNH: mọi vật phẩm là DỮ LIỆU (màu / kiểu mũ), không có mã chạy,
  * không có trường nào đụng tới máu, sát thương, tốc độ, tầm bắn, băng đạn, hitbox hay tầm nhìn của Bot.
  */
-export const SLOTS = ["outfit", "head", "face", "gloves", "back", "gunPistol", "gunRifle", "gunSniper", "horseCoat", "saddle", "horseSet", "trail", "emote"] as const;
+export const SLOTS = ["outfit", "head", "face", "eyes", "gloves", "back", "gunPistol", "gunRifle", "gunSniper", "horse", "trail", "emote"] as const;
 export type Slot = (typeof SLOTS)[number];
 export type Rarity = "common" | "uncommon" | "rare" | "epic" | "legendary";
 export type GunKind = "pistol" | "rifle" | "sniper";
@@ -12,7 +12,24 @@ export interface GunSkin { furniture?: number; accent?: number; body?: number; s
 export interface HorseCoatLook { body: number; mane: number; light: number; hoof: number; muzzle: number; legs?: number }
 export interface SaddleLook { pad: number; leather: number; dark: number }
 
-/** BỘ GIÁP NGỰA (slot horseSet): đi kèm một bộ — giáp đầu / ngực / lưng / chân, yên, sừng-mão-gạc, lửa bờm + đuôi và hào quang. Chỉ ngoại hình. */
+/** MẮT ANIME (slot eyes): màu tròng (rìa → tâm), đồng tử, mi, phấn mắt, má hồng, hào quang phát sáng, sao lấp lánh. Chỉ ngoại hình — vẽ ở world/eyeTex.ts + eyeRig.ts. */
+export type EyePupil = "round" | "slit" | "star" | "heart" | "cross" | "ring" | "swirl" | "none";
+export type EyeSparkle = "none" | "stars" | "gems" | "hearts" | "snow";
+export interface EyeLook {
+  iris: number; iris2: number;      // màu tròng: rìa (tối) → tâm (sáng)
+  pupil?: EyePupil; pupilC?: number; // hình + màu đồng tử (mặc định tròn, gần đen)
+  lash?: number;                     // màu viền mi + lông mi (mặc định gần đen)
+  shadow?: number; blush?: number;   // phấn mắt phía trên · má hồng phía dưới
+  sclera?: number;                   // màu lòng trắng (mặc định trắng; đen = mắt hư không)
+  glow?: number;                     // có = mắt PHÁT SÁNG (quầng cộng sáng màu này + tròng tự sáng)
+  sparkle?: EyeSparkle; sparkC?: number;   // sao / ngọc / tim / tuyết nhấp nháy quanh mắt
+  big?: number;                      // phóng to mắt (1 = chuẩn)
+  hl?: number;                       // độ lớn điểm sáng (0 = không, mặc định 1)
+  gloss?: boolean;                   // ánh nước long lanh ở nửa dưới tròng
+  rainbow?: boolean;                 // tròng cầu vồng
+}
+
+/** NGỰA TRỌN BỘ (slot horse, kiểu horseSet): một con ngựa có tên riêng, đi kèm một bộ — giáp đầu / ngực / lưng / chân, yên, sừng-mão-gạc, lửa bờm + đuôi và hào quang. Chỉ ngoại hình. */
 export type HorseHead = "horned" | "crest" | "crown" | "antler" | "spike";
 export type HorseAura = "ember" | "snow" | "star" | "leaf" | "bolt" | "void";
 export interface HorseSetLook {
@@ -30,9 +47,9 @@ export interface HorseSetLook {
 export type Look =
   | { t: "def"; def: Record<string, unknown>; outfitNation?: string }
   | { t: "gun"; gun: GunKind; skin: GunSkin }
-  | { t: "horse"; coat: HorseCoatLook }
-  | { t: "saddle"; saddle: SaddleLook }
+  | { t: "horse"; coat: HorseCoatLook; saddle?: SaddleLook }   // ngựa nguyên con: màu lông (+ yên riêng nếu có)
   | { t: "horseSet"; set: HorseSetLook }
+  | { t: "eyes"; eyes: EyeLook }
   | { t: "trail"; color: number };
 
 export interface Item {

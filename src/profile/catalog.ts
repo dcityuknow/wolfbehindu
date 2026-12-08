@@ -1,4 +1,4 @@
-import type { GunSkin, Item, Look, Rarity, Slot } from "./types";
+import type { EyeLook, GunSkin, Item, Look, Rarity, Slot } from "./types";
 import { ITEM_MODULES } from "../items";
 
 /** Danh mục vật phẩm. Thêm món mới = thêm 1 dòng cuối mảng với tokenId mới (không bao giờ đổi / tái dùng tokenId cũ). */
@@ -11,16 +11,18 @@ function previewOf(l: Look): string {
     case "def": { const d = l.def as any; const c = d.hat?.c ?? d.uni?.pal?.[1] ?? d.gloveColor ?? d.pack ?? d.face?.c; return typeof c === "number" ? hx(c) : "#6b7a4a"; }
     case "gun": return hx(l.skin.furniture ?? l.skin.body ?? l.skin.accent ?? 0x777777);
     case "horse": return hx(l.coat.body);
-    case "saddle": return hx(l.saddle.pad);
     case "horseSet": return hx(l.set.glow);
+    case "eyes": return hx(l.eyes.glow ?? l.eyes.iris2);
     case "trail": return hx(l.color);
   }
 }
 const hat = (kind: string, c: number | "uni", extra: Record<string, unknown> = {}): Look => ({ t: "def", def: { hat: { kind, c, ...extra } } });
 const uni = (pal: number[], kind: string, seed: number, extra: Record<string, unknown> = {}): Look => ({ t: "def", def: { uni: { pal, kind, seed }, ...extra } });
+const eye = (e: EyeLook): Look => ({ t: "eyes", eyes: e });
 const gun = (g: "pistol" | "rifle" | "sniper", skin: GunSkin): Look => ({ t: "gun", gun: g, skin });
-const coat = (body: number, mane: number, light: number, hoof: number, muzzle: number, legs?: number): Look => ({ t: "horse", coat: { body, mane, light, hoof, muzzle, legs } });
-const sad = (pad: number, leather: number, dark: number): Look => ({ t: "saddle", saddle: { pad, leather, dark } });
+/** Ngựa nguyên con: màu lông + (tuỳ chọn) bộ yên riêng. */
+const coat = (body: number, mane: number, light: number, hoof: number, muzzle: number, saddle?: [number, number, number]): Look =>
+  ({ t: "horse", coat: { body, mane, light, hoof, muzzle }, saddle: saddle ? { pad: saddle[0], leather: saddle[1], dark: saddle[2] } : undefined });
 
 export const ITEMS: Item[] = [
   /* ── quân phục (outfit) ── */
@@ -65,15 +67,41 @@ export const ITEMS: Item[] = [
   I("gun.sniper.forest", "gunSniper", 34, "uncommon", "Súng ngắm rừng", "Forest sniper", gun("sniper", { furniture: 0x3a5a2e, accent: 0xc8d4a0 }), { unlock: "ach.sniper100" }),
   I("gun.sniper.desert", "gunSniper", 35, "rare", "Súng ngắm sa mạc", "Desert sniper", gun("sniper", { furniture: 0xb59a63, accent: 0x6a5a3a })),
   I("gun.sniper.noir", "gunSniper", 36, "epic", "Súng ngắm đen tuyền", "Noir sniper", gun("sniper", { furniture: 0x1a1b1f, accent: 0xb0b4bc, body: 0x0e0f12 })),
-  /* ── ngựa: màu lông + yên (chỉ hiện trên con ngựa BẠN thu phục) ── */
-  I("horse.black", "horseCoat", 37, "uncommon", "Ngựa đen tuyền", "Jet-black horse", coat(0x17171b, 0x09090b, 0x2a2a30, 0x050505, 0x26262b)),
-  I("horse.white", "horseCoat", 38, "rare", "Ngựa bạch", "White horse", coat(0xefefeb, 0xdedcd4, 0xffffff, 0x8a8478, 0xd9a9a5)),
-  I("horse.chestnut", "horseCoat", 39, "uncommon", "Ngựa nâu hạt dẻ", "Chestnut horse", coat(0xa0521f, 0x6b3213, 0xd8a566, 0x2a1a10, 0x7a4020)),
-  I("horse.palomino", "horseCoat", 40, "rare", "Ngựa vàng kem", "Palomino horse", coat(0xd6b06a, 0xf5eddb, 0xffffff, 0x6a5a40, 0xc89a8a)),
-  I("saddle.blue", "saddle", 41, "uncommon", "Yên xanh", "Blue saddle", sad(0x1c3c8a, 0x3a2410, 0x1a1a20)),
-  I("saddle.green", "saddle", 42, "uncommon", "Yên lục", "Green saddle", sad(0x1c6a34, 0x3a2410, 0x1a1a20)),
-  I("saddle.black", "saddle", 43, "rare", "Yên đen", "Black saddle", sad(0x141418, 0x1c1c20, 0x0a0a0c)),
-  I("saddle.gold", "saddle", 44, "epic", "Yên dát vàng", "Gold saddle", sad(0xc9a032, 0x6a4a14, 0x3a2a0c)),
+  /* ── NGỰA (một mục duy nhất): mỗi món là NGUYÊN MỘT CON NGỰA có tên kiếm hiệp — không còn tách yên / giáp ngựa. Hiện trên con ngựa BẠN thu phục.
+        id cũ (horse.* / saddle.* / horseSet.*) và tokenId 37–44, 87–94 được GIỮ NGUYÊN để không mất đồ đã mua. ── */
+  I("horse.black", "horse", 37, "uncommon", "Ô Vân Đạp Tuyết", "Black Cloud Snow-Trampler", coat(0x17171b, 0x09090b, 0x2a2a30, 0x050505, 0x26262b)),
+  I("horse.white", "horse", 38, "rare", "Chiếu Dạ Ngọc Sư Tử", "Moonlit Jade Lion", coat(0xefefeb, 0xdedcd4, 0xffffff, 0x8a8478, 0xd9a9a5)),
+  I("horse.chestnut", "horse", 39, "uncommon", "Xích Thố Hãn Huyết", "Blood-Sweat Red Hare", coat(0xa0521f, 0x6b3213, 0xd8a566, 0x2a1a10, 0x7a4020)),
+  I("horse.palomino", "horse", 40, "rare", "Hoàng Phiêu Kim Câu", "Golden Dapple Colt", coat(0xd6b06a, 0xf5eddb, 0xffffff, 0x6a5a40, 0xc89a8a)),
+  I("saddle.blue", "horse", 41, "uncommon", "Lam Điện Truy Phong", "Azure Lightning Wind-Chaser", coat(0x5a6a86, 0x1c2a4a, 0x8a9ab8, 0x1a1a22, 0x3a4660, [0x1c3c8a, 0x3a2410, 0x1a1a20])),
+  I("saddle.green", "horse", 42, "uncommon", "Bích Ảnh Phi Yến", "Jade Shadow Swallow-Flight", coat(0x6a7a5a, 0x2a3a24, 0xa0b088, 0x1a2014, 0x4a5a3a, [0x1c6a34, 0x3a2410, 0x1a1a20])),
+  I("saddle.black", "horse", 43, "rare", "Mặc Ảnh Truy Hồn", "Ink Shadow Soul-Chaser", coat(0x2b2c33, 0x8a8c96, 0x4a4c56, 0x0a0a0c, 0x3a3b44, [0x141418, 0x1c1c20, 0x0a0a0c])),
+  I("saddle.gold", "horse", 44, "epic", "Kim Lân Thiên Lý Mã", "Golden-Scale Thousand-Li Steed", coat(0xb8863a, 0xf0d890, 0xf5e6b0, 0x4a3a20, 0xa87a4a, [0xc9a032, 0x6a4a14, 0x3a2a0c])),
+  /* ── MẮT ANIME (slot eyes, tokenId 95–118): tròng chuyển màu + điểm sáng + mi cong; có loại LẤP LÁNH (sao / ngọc / tim nhấp nháy), PHÁT SÁNG (quầng cộng sáng) và đồng tử đặc biệt. Vẽ ở world/eyeTex.ts. ── */
+  I("eyes.onyx", "eyes", 95, "common", "Mặc Ngọc Nhãn", "Onyx Eyes", eye({ iris: 0x1c1218, iris2: 0x7a5a6a, blush: 0xff9a9a })),
+  I("eyes.amber", "eyes", 96, "common", "Hổ Phách Nhãn", "Amber Eyes", eye({ iris: 0x8a4a12, iris2: 0xffc060, blush: 0xff9a8a })),
+  I("eyes.azure", "eyes", 97, "uncommon", "Thanh Lam Nhãn", "Azure Eyes", eye({ iris: 0x1c4aa8, iris2: 0x7ad0ff, shadow: 0x9ab8ff, blush: 0xffa0a0 })),
+  I("eyes.emerald", "eyes", 98, "uncommon", "Bích Ngọc Nhãn", "Emerald Eyes", eye({ iris: 0x0f6a3a, iris2: 0x7aff9a, shadow: 0x9affb8, blush: 0xffa0a0 })),
+  I("eyes.silver", "eyes", 99, "uncommon", "Ngân Nguyệt Nhãn", "Silver Moon Eyes", eye({ iris: 0x6a7080, iris2: 0xe8f0ff, lash: 0x2a2e38, shadow: 0xc8d0e8 })),
+  I("eyes.violet", "eyes", 100, "rare", "Tử Ngọc Nhãn", "Violet Jade Eyes", eye({ iris: 0x4a1a78, iris2: 0xc890ff, shadow: 0xf0a8b0, blush: 0xffa0a0, gloss: true, hl: 1.15 })),
+  I("eyes.sakura", "eyes", 101, "rare", "Anh Đào Nhãn", "Cherry Blossom Eyes", eye({ iris: 0xc84a8a, iris2: 0xffc0e0, shadow: 0xffb0c8, blush: 0xff8aa8, gloss: true })),
+  I("eyes.gold", "eyes", 102, "rare", "Kim Đồng Nhãn", "Golden Pupil Eyes", eye({ iris: 0xb07a10, iris2: 0xffe880, shadow: 0xf0c060, gloss: true })),
+  I("eyes.ice", "eyes", 103, "rare", "Hàn Băng Nhãn", "Frost Eyes", eye({ iris: 0x2a8ac0, iris2: 0xe0fbff, shadow: 0xb0e8ff, sparkle: "snow", sparkC: 0xcff6ff })),
+  I("eyes.swirl", "eyes", 104, "rare", "Toàn Phong Nhãn", "Whirlwind Eyes", eye({ iris: 0x8a8a98, iris2: 0xf0f0f6, pupil: "swirl", pupilC: 0x14141c, blush: 0xff9aa8 })),
+  I("eyes.dew", "eyes", 105, "rare", "Lộ Châu Nhãn", "Dewdrop Eyes", eye({ iris: 0x2a6ac8, iris2: 0x9ae0ff, gloss: true, hl: 1.35, big: 1.12, sparkle: "gems", sparkC: 0xcfefff, blush: 0xffa8a8 })),
+  I("eyes.crimson", "eyes", 106, "epic", "Huyết Nhãn", "Blood Eyes", eye({ iris: 0x8a0a14, iris2: 0xff5a4a, pupil: "slit", shadow: 0xff8a7a, lash: 0x2a0a0a })),
+  I("eyes.starblue", "eyes", 107, "epic", "Lam Tinh Nhãn", "Blue Starlight Eyes", eye({ iris: 0x1858d8, iris2: 0x8ae0ff, sparkle: "stars", sparkC: 0xcdf4ff, big: 1.1, hl: 1.2, shadow: 0x9ab8ff })),
+  I("eyes.starpink", "eyes", 108, "epic", "Phấn Tinh Nhãn", "Pink Starlight Eyes", eye({ iris: 0xd0409a, iris2: 0xffb8f0, sparkle: "stars", sparkC: 0xffd0f4, shadow: 0xffa8d8, blush: 0xff8aa8, big: 1.1 })),
+  I("eyes.stargold", "eyes", 109, "epic", "Kim Tinh Nhãn", "Gold Starlight Eyes", eye({ iris: 0xc88a10, iris2: 0xfff0a0, pupil: "star", pupilC: 0x3a2400, sparkle: "stars", sparkC: 0xffe890, shadow: 0xf8d070 })),
+  I("eyes.heart", "eyes", 110, "epic", "Tâm Ý Nhãn", "Lovestruck Eyes", eye({ iris: 0xd02060, iris2: 0xff90b8, pupil: "heart", pupilC: 0xff3a7a, sparkle: "hearts", sparkC: 0xff8ab8, blush: 0xff6a9a, shadow: 0xffa0c0 })),
+  I("eyes.thunder", "eyes", 111, "epic", "Lôi Quang Nhãn", "Thunderlight Eyes", eye({ iris: 0xd0a010, iris2: 0xffffa0, glow: 0xffe85a, shadow: 0xffe070 })),
+  I("eyes.jade", "eyes", 112, "epic", "Thanh Hỏa Nhãn", "Jade Flame Eyes", eye({ iris: 0x20a040, iris2: 0xc8ff80, glow: 0x5aff6a, pupil: "slit", pupilC: 0x042a0c })),
+  I("eyes.cyanglow", "eyes", 113, "epic", "Bích Hỏa Nhãn", "Cyan Flame Eyes", eye({ iris: 0x1090c0, iris2: 0xc0ffff, glow: 0x4af0ff, pupilC: 0x03283a })),
+  I("eyes.rainbow", "eyes", 114, "legendary", "Thất Thải Nhãn", "Rainbow Eyes", eye({ iris: 0x7a5aff, iris2: 0xffffff, rainbow: true, gloss: true, sparkle: "gems", sparkC: 0xffffff, big: 1.1, hl: 1.2, shadow: 0xd0b0ff })),
+  I("eyes.galaxy", "eyes", 115, "legendary", "Tinh Hà Nhãn", "Galaxy Eyes", eye({ iris: 0x2a1060, iris2: 0xb070ff, glow: 0x9a5aff, sparkle: "stars", sparkC: 0xe0c8ff, shadow: 0x7a4ac8, big: 1.08 })),
+  I("eyes.inferno", "eyes", 116, "legendary", "Quỷ Hỏa Nhãn", "Demon Flame Eyes", eye({ iris: 0xc02800, iris2: 0xffd040, glow: 0xff6a1a, pupil: "slit", pupilC: 0x1a0400, sclera: 0x2a0a08, lash: 0x1a0606 })),
+  I("eyes.void", "eyes", 117, "legendary", "U Minh Nhãn", "Netherworld Eyes", eye({ iris: 0x5a20c0, iris2: 0xe0a0ff, glow: 0xb050ff, pupil: "cross", pupilC: 0xffffff, sclera: 0x07050c, lash: 0x0a0612 })),
+  I("eyes.byakugan", "eyes", 118, "legendary", "Bạch Quang Nhãn", "White Radiance Eyes", eye({ iris: 0x8890d8, iris2: 0xe8ecff, pupil: "ring", pupilC: 0x6a74c0, glow: 0x8a9aff, sclera: 0xd6dcf4, lash: 0x40405a, shadow: 0xb0b8e0 })),
   /* ── vệt đạn (trail) ── */
   I("trail.cyan", "trail", 45, "uncommon", "Vệt đạn xanh ngọc", "Cyan tracer", { t: "trail", color: 0x40e8ff }),
   I("trail.pink", "trail", 46, "rare", "Vệt đạn hồng", "Pink tracer", { t: "trail", color: 0xff6ac8 }),
@@ -102,11 +130,11 @@ export const BY_ID: Record<string, Item> = Object.fromEntries(ITEMS.map((i) => [
 export const itemsOf = (slot: Slot) => ITEMS.filter((i) => i.slot === slot);
 export const FREE_ITEMS = ITEMS.filter((i) => i.free);
 /** Biểu tượng từng slot (phòng thay đồ + chợ dùng chung). */
-export const SLOT_ICON: Record<Slot, string> = { outfit: "🪖", head: "🎩", face: "🕶", gloves: "🧤", back: "🎒", gunPistol: "🔫", gunRifle: "🔫", gunSniper: "🎯", horseCoat: "🐎", saddle: "🏇", horseSet: "🛡️", trail: "✨", emote: "😀" };
+export const SLOT_ICON: Record<Slot, string> = { outfit: "🪖", head: "🎩", face: "🕶", eyes: "👁️", gloves: "🧤", back: "🎒", gunPistol: "🔫", gunRifle: "🔫", gunSniper: "🎯", horse: "🐎", trail: "✨", emote: "😀" };
 export const itemName = (it: Item, lang: string) => (lang === "vi" ? it.name.vi : it.name.en);
 
 /** Khoá được phép ghi đè vào định nghĩa lính (soldier.ts). Không có khoá nào ngoài danh sách này — nên vật phẩm KHÔNG thể đổi kích thước / hitbox / tầm nhìn. */
-export const DEF_KEYS = ["uni", "vest", "pouch", "tabs", "boots", "belt", "knee", "hat", "gloveColor", "pack", "face", "outfitItem"] as const;
+export const DEF_KEYS = ["uni", "vest", "pouch", "tabs", "boots", "belt", "knee", "hat", "gloveColor", "pack", "face", "eyes", "outfitItem"] as const;
 export const HAT_KINDS = ["pith", "beret", "cap", "boonie", "ushanka", "helmet", "item", "none"] as const;
 export const FACE_KINDS = ["glasses", "shades"] as const;
 
@@ -116,8 +144,8 @@ export function validateCatalog(items: Item[] = ITEMS): string[] {
   for (const it of items) {
     if (ids.has(it.id)) err.push("trùng id " + it.id); ids.add(it.id);
     if (toks.has(it.tokenId)) err.push("trùng tokenId " + it.tokenId); toks.add(it.tokenId);
-    const pre: Record<string, string> = { gunPistol: "gun.pistol", gunRifle: "gun.rifle", gunSniper: "gun.sniper", horseCoat: "horse" };
-    if (!it.id.startsWith((pre[it.slot] ?? it.slot) + ".")) err.push("id không khớp slot: " + it.id);
+    const pre: Record<string, string[]> = { gunPistol: ["gun.pistol"], gunRifle: ["gun.rifle"], gunSniper: ["gun.sniper"], horse: ["horse", "horseSet", "saddle"] };   // món ngựa giữ id cũ để không mất đồ đã mua
+    if (!(pre[it.slot] ?? [it.slot]).some((p) => it.id.startsWith(p + "."))) err.push("id không khớp slot: " + it.id);
     if (it.look.t === "def") {
       for (const k of Object.keys(it.look.def)) if (!(DEF_KEYS as readonly string[]).includes(k)) err.push(`${it.id}: khoá cấm ${k}`);
       const h = (it.look.def as any).hat; if (h && !(HAT_KINDS as readonly string[]).includes(h.kind)) err.push(`${it.id}: kiểu mũ lạ ${h.kind}`);

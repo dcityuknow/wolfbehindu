@@ -12,9 +12,9 @@ import { buildHorsePreview, horseRigReady } from "../world/horses";
  * Ảnh minh hoạ từng vật phẩm (chợ dùng): CHỈ HIỆN MÓN ĐÓ, không kèm nhân vật (nhân vật mặc thử nằm ở khung bên trái):
  * mũ → riêng cái mũ · kính → riêng cái kính · găng → một chiếc găng · ba lô → riêng ba lô · súng → riêng khẩu súng · quân phục → thân + tay + chân (không đầu, không súng).
  * Chụp một lần bằng một renderer nhỏ dùng chung, lần lượt từng món (không giật), lưu thành dataURL trong bộ nhớ nên mở lại chợ là có ngay.
- * Màu ngựa / yên → ngựa 3D thật (cùng Horse.glb như trong ván). Vệt đạn không có mô hình xem trước → giao diện vẽ ô màu thay thế.
+ * Món ngựa → ngựa 3D thật (cùng Horse.glb như trong ván). Vệt đạn không có mô hình xem trước → giao diện vẽ ô màu thay thế.
  */
-const THUMB_SLOTS: Slot[] = ["outfit", "head", "face", "gloves", "back", "gunPistol", "gunRifle", "gunSniper", "horseCoat", "saddle", "horseSet", "trail"];
+const THUMB_SLOTS: Slot[] = ["outfit", "head", "face", "eyes", "gloves", "back", "gunPistol", "gunRifle", "gunSniper", "horse", "trail"];
 export const hasThumb = (slot: Slot) => THUMB_SLOTS.includes(slot);
 
 const cache = new Map<string, string>(), waiting = new Map<string, Array<(u: string) => void>>(), queue: Item[] = [];
@@ -36,10 +36,10 @@ function packModel(col: number): THREE.Group { const g = new THREE.Group(); g.ad
 /** Dựng đúng một món đồ (không nhân vật) + trả về góc xoay & độ phóng để chụp. */
 function buildItem(it: Item): { g: THREE.Object3D; yaw: number; k: number; frame?: { c: THREE.Vector3; size: number } } {
   const L = lookOf({}, () => false, { slot: it.slot, id: it.id }), gid = GUN_OF[it.slot];
-  if (it.slot === "horseCoat" || it.slot === "saddle" || it.slot === "horseSet") {   // NGỰA THẬT (Horse.glb như trong ván): món màu lông → con ngựa đó, không yên · món yên → yên đặt trên một con ngựa nâu đỏ cho thấy rõ yên
-    const h = buildHorsePreview(L.horse, L.saddle, it.slot !== "horseCoat", L.horseSet);   // bộ giáp: ngựa mặc đủ giáp + yên + hào quang
+  if (it.slot === "horse") {   // NGỰA THẬT (Horse.glb như trong ván): mỗi món = nguyên một con ngựa (màu lông + yên + giáp nếu có)
+    const h = buildHorsePreview(L.horse, L.saddle, true, L.horseSet);   // bộ giáp: ngựa mặc đủ giáp + yên + hào quang
     if (!h) throw new Error("horse rig not ready");
-    return { g: h, yaw: 1.0, k: 1, frame: { c: new THREE.Vector3(0, 0.95, 0.15), size: it.slot === "horseSet" ? 2.9 : 2.4 } };   // nhìn chéo 3/4; khung cố định vì Box3 của mô hình morph lấy theo tư thế phi, không phải tư thế đứng
+    return { g: h, yaw: 1.0, k: 1, frame: { c: new THREE.Vector3(0, 0.95, 0.15), size: it.look.t === "horseSet" ? 2.9 : 2.4 } };   // nhìn chéo 3/4; khung cố định vì Box3 của mô hình morph lấy theo tư thế phi, không phải tư thế đứng
   }
   if (it.slot === "trail") {   // vệt đạn: viên đạn + vệt sáng thon dần (mô hình 3D thật, màu theo item)
     const col = L.trail ?? 0xffffff, g = new THREE.Group();
@@ -51,6 +51,10 @@ function buildItem(it: Item): { g: THREE.Object3D; yaw: number; k: number; frame
   }
   if (gid) { const g = new THREE.Group(); g.add(buildGun(gid, L.guns?.[gid])); return { g, yaw: -Math.PI / 2 + 0.15, k: gid === "pistol" ? 0.56 : 0.52 }; }
   const def = mergeDef(nativeDef(SQUAD[0]), L);
+  if (it.slot === "eyes") {   // đầu trần + mắt: chụp cận mặt cho thấy rõ tròng, mi, lấp lánh / phát sáng
+    const rh = buildRobloxHead(def, vmat(), undefined, "eyes"); rh.face(0);
+    return { g: rh.neck, yaw: 0.28, k: 1, frame: { c: new THREE.Vector3(0, 1.5, 0.1), size: 0.3 } };
+  }
   if (it.slot === "head" || it.slot === "face") { const rh = buildRobloxHead(def, vmat(), undefined, it.slot === "head" ? "hat" : "face"); return { g: rh.neck, yaw: it.slot === "head" ? 0.55 : 0.35, k: 0.6 }; }
   if (it.slot === "back") return { g: packModel(def.pack ?? 0x5a6a3a), yaw: Math.PI - 0.55, k: 0.62 };
   const s = buildSoldier(def, vmat(), COLORS[0]);
@@ -91,7 +95,7 @@ async function pump() {
   while (queue.length) {
     const it = queue.shift()!;
     try {
-      if (it.slot === "horseCoat" || it.slot === "saddle" || it.slot === "horseSet") { if (!(await horseRigReady())) throw new Error("horse rig unavailable"); if (!waiting.has(it.id)) continue; }   // chờ mô hình ngựa nạp xong; chợ đã đóng trong lúc chờ thì bỏ
+      if (it.slot === "horse") { if (!(await horseRigReady())) throw new Error("horse rig unavailable"); if (!waiting.has(it.id)) continue; }   // chờ mô hình ngựa nạp xong; chợ đã đóng trong lúc chờ thì bỏ
       const u = shoot(it); cache.set(it.id, u); for (const f of waiting.get(it.id) ?? []) f(u); } catch (e) { console.warn("[thumb]", it.id, e); }
     waiting.delete(it.id);
     await new Promise((r) => setTimeout(r, 0));   // nhường khung hình cho giao diện

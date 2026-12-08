@@ -1,4 +1,4 @@
-import { $, toast, toastHook } from "../ui/dom";
+import { $, toast, toastHook, logKind } from "../ui/dom";
 import { connect } from "../web3/wallet";
 import { ctx } from "../web3/context";
 import * as chain from "../web3/chain";
@@ -33,7 +33,13 @@ const getN = (k: string) => { try { return Number(localStorage.getItem(key(k)) ?
 const setN = (k: string, n: number) => { try { localStorage.setItem(key(k), String(n)); } catch { /* ignore */ } };
 
 const body = () => $("#pvpBody");
-const log = (m: string) => { const l = document.getElementById("pvlog"); if (l) l.textContent = m + "\n" + l.textContent!.split("\n").slice(0, 7).join("\n"); };
+const pvLines: { t: string; m: string }[] = [];   // giữ log để vẽ lại khi màn hình PvP dựng lại
+const logRow = (r: { t: string; m: string }) => `<div class="lg-row ${logKind(r.m)}" title="${esc(r.m)}"><span class="lg-time">${r.t}</span>${esc(r.m)}</div>`;
+const log = (m: string) => {   // mỗi log một dòng có giờ HH:MM:SS, log mới ở cuối; lỗi đỏ, thành công xanh
+  const r = { t: new Date().toLocaleTimeString("en-GB"), m }; pvLines.push(r); if (pvLines.length > 40) pvLines.shift();
+  const l = document.getElementById("pvlog"); if (!l) return;
+  l.insertAdjacentHTML("beforeend", logRow(r)); while (l.children.length > 40) l.firstElementChild!.remove(); l.scrollTop = l.scrollHeight;
+};
 
 export function initPvp() {
   const root = $("#pvp");
@@ -56,7 +62,7 @@ export async function open() {
 }
 
 /* ───────────────────────────── screens ───────────────────────────── */
-const logBox = (keep = "") => `<div class="pv-log"><span>📡 Activity</span><pre id="pvlog" class="pvlog">${esc(keep)}</pre></div>`;
+const logBox = (keep = "") => `<div class="pv-log"><span>📡 Activity</span><div id="pvlog" class="pvlog">${keep ? pvLines.map(logRow).join("") : ""}</div></div>`;
 const MAXP = 7;
 
 async function home() {
@@ -267,7 +273,7 @@ function render() {
       <div class="pv-bal"><button class="g" data-act="bal">Show my cUSDT balance</button><span id="pvBal" class="dim"></span></div></section>`;
   }
   const stalled = v.stake > 0n && [PH.Playing, PH.Voting, PH.Tallying].includes(v.phase);
-  const keepLog = document.getElementById("pvlog")?.textContent ?? "";
+  const keepLog = pvLines.length ? "1" : "";
   const keepVote = picked("vote"), keepTgt = picked("tgt");
   const keepIn: Record<string, string> = {}; document.querySelectorAll<HTMLInputElement>("#pvp input[id^=pv],#pvp select[id^=pv]").forEach((i) => { if (i.type !== "checkbox") keepIn[i.id] = i.value; });
   const focusId = (document.activeElement as HTMLElement | null)?.id ?? "";

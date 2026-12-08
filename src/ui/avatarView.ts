@@ -128,20 +128,22 @@ export function createAvatarView(view: HTMLElement, cv: HTMLCanvasElement): Avat
   let live: Live | null = null, horse: HorseLive | null = null, paused = false, resumeTimer = 0;   // paused: người chơi đang click giữ nhân vật đứng yên
   const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.42, 28), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false })); shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.012; scene.add(shadow);
 
-  let mountedNow = false, seq = 0;
+  let mountedNow = false, seq = 0, closeUp = false;   // closeUp: xem thử MẮT → camera cận mặt, nhân vật đứng yên
   /** Khung hình theo chế độ: đứng (chỉ người) hay cưỡi ngựa (ngựa + người → camera lùi xa hơn, sàn rộng hơn). Đổi chế độ thì đặt lại góc xoay cho thấy rõ cả ngựa lẫn người. */
   const frame = (mounted: boolean) => {
+    floor.visible = shadow.visible = !closeUp;
+    if (closeUp) { cam.position.set(0, 1.6, 1.12); cam.lookAt(0, 1.51, 0); if (mounted !== mountedNow) { mountedNow = mounted; } return; }
     if (mounted) { cam.position.set(0, 1.9, 8.2); cam.lookAt(0, 1.5, 0); floor.scale.setScalar(1.9); }   // lùi xa hơn để thấy cả cú nhảy của ngựa + hào quang
     else { cam.position.set(0, 1.3, 5.3); cam.lookAt(0, 1.1, 0); floor.scale.setScalar(1); }   // lùi xa hơn một chút để thấy cả cú nhảy / lăn
     if (mounted !== mountedNow) { mountedNow = mounted; yaw = mounted ? 1.05 : 0.5; }
   };
   const show = (sel: Item | null, slot: Slot) => {
-    const my = ++seq;
+    const my = ++seq; closeUp = slot === "eyes";
     const L = lookOf(profile().equipped, owns, sel ? { slot: sel.slot, id: sel.id } : null);   // món chưa sở hữu: chỉ XEM THỬ, không ghi vào hồ sơ
     const put = (g: THREE.Group, mounted: boolean, lv: Live | null = null, hl: HorseLive | null = null) => { live = lv; horse?.dispose(); horse = hl; shadow.position.z = mounted ? 0.35 : 0; if (avatar) { pivot.remove(avatar); disposeGroup(avatar); } avatar = g; pivot.add(g); frame(mounted); };
     const standing = () => { const lv = makeLive(L, GUN_OF[slot] ?? "rifle"); put(lv.g, false, lv); };   // người đứng: dáng + hoạt ảnh góc thứ ba như trong ván
-    if (slot !== "horseCoat" && slot !== "saddle" && slot !== "horseSet") { standing(); return; }
-    // xem thử ngựa (màu lông / yên / BỘ GIÁP): nhân vật NGỒI TRÊN NGỰA THẬT — ngựa phi, nhảy; người cầm súng đúng dáng góc thứ ba, vừa cưỡi vừa bắn
+    if (slot !== "horse") { standing(); return; }
+    // xem thử ngựa (nguyên con, kể cả bộ giáp): nhân vật NGỒI TRÊN NGỰA THẬT — ngựa phi, nhảy; người cầm súng đúng dáng góc thứ ba, vừa cưỡi vừa bắn
     const mount = (): boolean => {
       const hl = makeHorseLive(L.horse, L.saddle, L.horseSet); if (!hl) return false;
       const lv = makeLive(L, "rifle", true), root = new THREE.Group(); root.add(hl.root, lv.g);
@@ -160,11 +162,12 @@ export function createAvatarView(view: HTMLElement, cv: HTMLCanvasElement): Avat
   cv.addEventListener("pointerleave", (e) => { if (e.pointerType !== "touch" && drag < 0) resume(); });   // rê chuột ra khỏi nhân vật → tiếp tục chạy / nhảy / bắn
   let raf = 0, last = performance.now();
   const loop = (now: number) => { raf = requestAnimationFrame(loop); const dt = Math.min(0.05, (now - last) / 1e3); last = now; idle += dt; if (live) {
-      const jy = stepLive(live, dt, now / 1e3, paused), k = 1 - Math.min(0.45, jy * 0.7);
+      const jy = stepLive(live, dt, now / 1e3, paused || closeUp), k = 1 - Math.min(0.45, jy * 0.7);
       if (horse && avatar) { live.g.position.y += horse.step(dt, now / 1e3, live.spd, live.jumping, live.vy); avatar.position.y = jy; shadow.scale.set(1.7 * k, 3.6 * k, 1); }   // ngựa theo nhịp phi / nhảy; người ngồi đúng yên
       else shadow.scale.setScalar(k);
     }
-    if (drag < 0 && Math.abs(vel) > 0.0004) { yaw += vel * dt * 60; vel *= Math.pow(0.9, dt * 60); } else if (drag < 0 && idle > 2 && !paused) yaw += dt * (live ? 0.3 : 0.5); pivot.rotation.y = yaw; renderer.render(scene, cam); };
+    if (drag < 0 && Math.abs(vel) > 0.0004) { yaw += vel * dt * 60; vel *= Math.pow(0.9, dt * 60); } else if (closeUp && drag < 0) yaw = 0.3 + 0.32 * Math.sin(now / 1700);   // cận mặt: lắc nhẹ trái phải để thấy mắt ôm mặt + lấp lánh
+    else if (drag < 0 && idle > 2 && !paused) yaw += dt * (live ? 0.3 : 0.5); pivot.rotation.y = yaw; renderer.render(scene, cam); };
   raf = requestAnimationFrame(loop);
   show(null, "outfit");
   return { show, dispose() { clearTimeout(resumeTimer); cancelAnimationFrame(raf); ro.disconnect(); renderer.dispose(); renderer.forceContextLoss?.(); } };
