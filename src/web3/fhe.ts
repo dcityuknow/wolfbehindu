@@ -3,13 +3,14 @@ import { ctx } from "./context";
 import { toast } from "../ui/dom";
 import { emit } from "./events";
 import { showCrypt } from "../ui/cryptFx";
+import { createEncryptedInput, userDecryptHandles, publicDecryptHandles } from "./zama";
 
 /** Nhường trình duyệt vẽ xong khung hình hiện tại (hiệu ứng, toast) TRƯỚC khi bắt đầu mã hoá nặng — phần WASM đồng bộ sẽ chặn luồng chính. */
 const frame = () => new Promise<void>((res) => requestAnimationFrame(() => setTimeout(res, 0)));
 /** Mã hoá 1 giá trị uint8 phía client (vote / mục tiêu kill). */
 export async function encrypt8(v: number, sender: string = ctx.account) {   // the proof is bound to the address that SENDS the tx (player wallet or its session wallet)
   await frame();
-  const b = ctx.inst.createEncryptedInput(ctx.address, sender);
+  const b = createEncryptedInput(ctx.address, sender);
   b.add8(v);
   return b.encrypt(); // { handles, inputProof }
 }
@@ -17,30 +18,37 @@ export async function encrypt8(v: number, sender: string = ctx.account) {   // t
 /** Mã hoá NHIỀU giá trị uint8 trong CÙNG một input proof (phiếu của cả lô Bot: castBotVotes). */
 export async function encryptMany(vs: number[], sender: string = ctx.account) {
   await frame();
-  const b = ctx.inst.createEncryptedInput(ctx.address, sender);
+  const b = createEncryptedInput(ctx.address, sender);
   vs.forEach((v) => b.add8(v));
   return b.encrypt(); // { handles[], inputProof }
 }
 
-type Permit = { kp: any; start: number; days: number; sig: string; exp: number };
-const permits = new Map<string, Permit>();
-
-/** User-decrypt: sign ONE EIP-712 permit per contract (cached for a day, also across reloads), then decrypt the handles this wallet is allowed to read (ACL). */
+/** User-decrypt: Zama SDK tự ký MỘT permit EIP-712 cho mỗi contract bằng ví game (không popup) và cache lại, rồi giải mã các handle mà ví này được ACL cho phép. */
 export async function userDecryptAt(contract: string, handles: string[]): Promise<Record<string, bigint>> {
-  const key = `li_permit_${ctx.account}_${contract}`;
-  let permit = permits.get(key) ?? null;
-  if (!permit) { try { const s = localStorage.getItem(key); if (s) permit = JSON.parse(s); } catch { /* ignore */ } }   // reuse today's signature after a reload
-  if (!permit || permit.exp < Date.now() / 1e3) {
-    const kp = ctx.inst.generateKeypair(), start = Math.floor(Date.now() / 1e3), days = 1;
-    const eip = ctx.inst.createEIP712(kp.publicKey, [contract], start, days);
-    toast(t("toast.sign"));
-    const sig = await ctx.signer.signTypedData(eip.domain, { UserDecryptRequestVerification: eip.types.UserDecryptRequestVerification }, eip.message);
-    permit = { kp, start, days, sig, exp: Date.now() / 1e3 + 80000 };
-    try { localStorage.setItem(key, JSON.stringify(permit)); } catch { /* ignore */ }
+  return relayerRetry("USER_DECRYPT", () => userDecryptHandles(contract, handles));
+}
+/** Lỗi do CHÍNH relayer Zama (HTTP 5xx / "insufficient funds" ở ví nội bộ của relayer trên chuỗi Gateway) — KHÔNG phải ví người chơi thiếu gas.
+ *  Địa chỉ trong log (vd 0xEA87…5298) là ví relayer gửi giao dịch lên Gateway nên tìm trên Sepolia Etherscan sẽ trống. Phía client không nạp tiền cho ví đó được. */
+const chainText = (e: any, d = 0): string => (e && d < 4 ? [e.name, e.shortMessage, e.message, e.details, e.code, chainText(e.cause, d + 1)].filter(Boolean).map(String).join(" | ") : "");
+/** Lỗi thật, gọn, để hiện cho người chơi: bỏ phần trùng lặp, cắt ở 300 ký tự. */
+export const errDetail = (e: any) => { const seen = new Set<string>(); return chainText(e).split(" | ").filter((x) => !seen.has(x) && seen.add(x)).join(" — ").replace(/\s+/g, " ").slice(0, 300); };
+export const isRelayerFunds = (e: any) => /insufficient funds for gas/i.test(chainText(e)) && /relayer|status: ?5\d\d|user-decrypt|USER_DECRYPT|input-proof/i.test(chainText(e));
+const isRelayerDown = (e: any) => isRelayerFunds(e) || /status: ?5\d\d|\b50[0-4]\b|RELAYER_REQUEST_FAILED|DecryptionFailed|timeout|timed out|fetch failed|Failed to fetch|NetworkError/i.test(chainText(e));
+/** Gọi relayer; khi relayer lỗi 5xx / hết gas nội bộ thì thử lại đúng 2 lần (chờ 3s rồi 6s), MỖI lần đều báo lỗi thật. Hết lượt → báo lỗi đầy đủ, không treo. */
+export async function relayerRetry<T>(op: string, fn: () => Promise<T>, retries = 2): Promise<T> {
+  for (let k = 0; ; k++) {
+    try { return await fn(); }
+    catch (e) {
+      const d = errDetail(e);
+      console.warn("[relayer] " + op + " lỗi (lần " + (k + 1) + "/" + (retries + 1) + "):", e);
+      if (!isRelayerDown(e)) throw e;   // lỗi khác (chữ ký sai, handle không có quyền…) → báo ngay, không thử lại
+      if (k >= retries) {
+        throw new Error((isRelayerFunds(e) ? "Relayer Zama testnet hết gas nội bộ (lỗi phía server Zama, không phải ví bạn thiếu ETH). " : "Relayer Zama lỗi. ") + "Đã thử " + (retries + 1) + " lần — " + op + ": " + d);
+      }
+      toast("⚠ " + op + " lỗi (lần " + (k + 1) + "/" + (retries + 1) + "): " + d.slice(0, 160) + " — thử lại sau " + (3 * (k + 1)) + "s…");
+      await new Promise((r) => setTimeout(r, 3000 * (k + 1)));
+    }
   }
-  permits.set(key, permit);
-  const p = permit;
-  return ctx.inst.userDecrypt(handles.map((h) => ({ handle: h, contractAddress: contract })), p.kp.privateKey, p.kp.publicKey, p.sig.replace("0x", ""), [contract], ctx.account, p.start, p.days);
 }
 /** Decrypt handles owned by the GAME contract. */
 export const userDecrypt = (handles: string[]) => userDecryptAt(ctx.address, handles);
@@ -57,13 +65,17 @@ export async function kms(hs: string[], step: string) {
   try { return await kmsInner(hs, step); } finally { done(); }
 }
 async function kmsInner(hs: string[], step: string) {
-  let last: unknown;
-  for (let k = 0; k < 6; k++) {
-    toast(k ? `🔑 KMS decrypt — retry ${k}…` : "🔑 KMS decrypting (FHE)…"); emit(k ? { kind: "kms", step, phase: "retry", n: k } : { kind: "kms", step, phase: "go" });
-    try { const r = await ctx.inst.publicDecrypt([...hs]); toast("✓ KMS decrypted"); emit({ kind: "kms", step, phase: "ok" }); return r; }
-    catch (e) { last = e; await new Promise((res) => setTimeout(res, 2500)); }
+  const TRIES = 3;   // 1 lần + thử lại 2 lần (ngay sau tx, relayer đôi khi chưa kịp đồng bộ handle)
+  for (let k = 0; ; k++) {
+    toast(k ? `🔑 KMS decrypt — retry ${k}/${TRIES - 1}…` : "🔑 KMS decrypting (FHE)…"); emit(k ? { kind: "kms", step, phase: "retry", n: k } : { kind: "kms", step, phase: "go" });
+    try { const r = await publicDecryptHandles([...hs]); toast("✓ KMS decrypted"); emit({ kind: "kms", step, phase: "ok" }); return r; }
+    catch (e) {
+      console.warn("[relayer] PUBLIC_DECRYPT lỗi (lần " + (k + 1) + "/" + TRIES + "):", e);
+      if (k >= TRIES - 1) throw new Error((isRelayerFunds(e) ? "Relayer Zama testnet hết gas nội bộ (lỗi phía server Zama). " : "Relayer Zama lỗi. ") + "Đã thử " + TRIES + " lần — PUBLIC_DECRYPT: " + errDetail(e));
+      toast("⚠ KMS decrypt lỗi (lần " + (k + 1) + "/" + TRIES + "): " + errDetail(e).slice(0, 160));
+      await new Promise((res) => setTimeout(res, 2500));
+    }
   }
-  throw last;
 }
 
 /** Giải mã công khai một danh sách handle bất kỳ (đã được contract makePubliclyDecryptable) -> mảng số theo đúng thứ tự handle. */

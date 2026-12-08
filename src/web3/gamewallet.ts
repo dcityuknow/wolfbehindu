@@ -48,8 +48,58 @@ export const gameWallet = () => wallet;
 /** Có khoá đã mở khoá sẵn trong tab này cho ví chính `account` (không cần ký lại)? */
 export const hasCachedKey = (account: string) => !!ss.get(kKey(account));
 
+/**
+ * GAS GỌN + TỰ NẠP CHO VÍ GAME. RPC giữ trước ETH = gasLimit × maxFeePerGas (+ value) rồi mới chạy; giao dịch FHE đặt cứng gasLimit 6–15 triệu và ethers mặc định
+ * maxFeePerGas = 2 × baseFee + tip → ví còn ~0.1 ETH vẫn bị "insufficient funds for gas * price + value" khi giá gas Sepolia nhích lên. Ba lớp xử lý:
+ *   1) gasLimit: ước lượng gas thật ×1.5 + 150k (chỉ khi thấp hơn mức đặt cứng và mức đó > 2 triệu; ước lượng lỗi → giữ mức cũ; không bao giờ tăng).
+ *   2) maxFeePerGas: baseFee × 1.25 + tip thay vì × 2 (đủ cho 1–2 khối tăng giá; tiền gas thật trả vẫn theo giá khối, không đổi).
+ *   3) vẫn thiếu: tự xin ví CHÍNH nạp đúng số thiếu (+0.01, 1 popup) rồi gửi lại 1 lần; thiếu quá lớn (> 0.3 ETH) thì báo lỗi kèm số liệu thật, không nạp bừa. Giá gas Sepolia hiện chỉ ~0.001–0.002 gwei, nên số ETH cần giữ trước rất nhỏ; tip bị chặn ≤ baseFee để mức giữ trước không bị đội lên 1 gwei mặc định của ethers.
+ */
+type FeeSrc = () => Promise<{ base: bigint; tip: bigint } | null>;
+const liveFees: FeeSrc = async () => { const [b, f] = await Promise.all([provider.getBlock("latest"), provider.getFeeData()]); return b?.baseFeePerGas != null ? { base: b.baseFeePerGas, tip: f.maxPriorityFeePerGas ?? 1_000_000n } : null; };
+const eth3 = (v: bigint) => Number(ethers.formatEther(v)).toPrecision(3);   // số nhỏ vẫn đọc được (fmtEth chỉ 4 chữ số thập phân)
+const MAX_AUTOFUND = ethers.parseEther("0.3"), AUTOFUND_EXTRA = ethers.parseEther("0.01");
+let funding: Promise<void> | null = null;
+const isFunds = (e: any) => /insufficient funds/i.test(String(e?.shortMessage ?? "") + String(e?.message ?? "") + String(e?.info?.error?.message ?? ""));
+
+export function leanGas(w: ethers.Wallet, fees: FeeSrc = liveFees, fund: (to: string, amount: bigint) => Promise<void> = fundFromMain): ethers.Wallet {
+  const send = w.sendTransaction.bind(w);
+  w.sendTransaction = async (tx: ethers.TransactionRequest) => {
+    try {
+      const cap = tx.gasLimit != null ? BigInt(tx.gasLimit as ethers.BigNumberish) : 0n;
+      if (cap > 2_000_000n) {
+        const est = await w.estimateGas({ ...tx, gasLimit: undefined }), lim = (est * 15n) / 10n + 150_000n;
+        if (lim < cap) { tx = { ...tx, gasLimit: lim }; console.info("[gas] đặt " + lim + " thay vì " + cap + " (ước lượng " + est + ")"); }
+      }
+    } catch { /* ước lượng lỗi → giữ mức gas cũ, để mạng báo lỗi thật (nếu có) */ }
+    try {
+      if (tx.maxFeePerGas == null && tx.gasPrice == null) { const f = await fees(); if (f) { const room = f.base > 1_000_000n ? f.base : 1_000_000n, tip = f.tip < room ? f.tip : room; tx = { ...tx, maxFeePerGas: (f.base * 125n) / 100n + tip, maxPriorityFeePerGas: tip }; } }
+    } catch { /* không lấy được giá → để ethers tự đặt */ }
+    try { return await send(tx); }
+    catch (e) {
+      if (!isFunds(e)) throw e;
+      const bal = await provider.getBalance(w.address), lim = tx.gasLimit != null ? BigInt(tx.gasLimit as ethers.BigNumberish) : 0n, mf = tx.maxFeePerGas != null ? BigInt(tx.maxFeePerGas as ethers.BigNumberish) : 0n;
+      const need = lim > 0n && mf > 0n ? lim * mf + BigInt((tx.value as ethers.BigNumberish) ?? 0) : bal + ethers.parseEther(FUND);
+      const miss = need > bal ? need - bal : 0n, top = miss + AUTOFUND_EXTRA;
+      console.warn("[gas] ví " + w.address + " thiếu ETH: có " + eth3(bal) + ", cần " + eth3(need) + " (gasLimit " + lim + ", maxFee " + mf + " wei)");
+      if (top > MAX_AUTOFUND) throw new Error("Ví game " + short(w.address) + " thiếu ETH: có " + eth3(bal) + ", cần " + eth3(need) + ". Nạp thêm vào ví game hoặc thử lại sau.");
+      funding ??= fund(w.address, top).finally(() => { funding = null; });
+      await funding;
+      for (let i = 0; i < 20 && (await provider.getBalance(w.address)) < need; i++) await new Promise((r) => setTimeout(r, 1000));
+      try { return await send(tx); }
+      catch (e2) { if (!isFunds(e2)) throw e2; throw new Error("Ví game " + short(w.address) + " thiếu ETH: có " + eth3(await provider.getBalance(w.address)) + ", cần " + eth3(need) + ". Nạp thêm vào ví game rồi thử lại."); }
+    }
+  };
+  return w;
+}
+/** Ví chính gửi `amount` wei sang ví game (1 popup trong MetaMask) rồi đợi xác nhận. */
+async function fundFromMain(to: string, amount: bigint) {
+  console.info("[gas] ví game " + to + " thiếu ETH → xin ví chính nạp " + eth3(amount) + " ETH");
+  await (await ctx.mainSigner.sendTransaction({ to, value: amount })).wait();
+}
+
 function adopt(account: string, key: string) {
-  const w = new ethers.Wallet(key, provider);
+  const w = leanGas(new ethers.Wallet(key, provider));
   const prev = ls.get(kAddr(account));
   gwState.drift = !!prev && prev.toLowerCase() !== w.address.toLowerCase();
   if (!prev) ls.set(kAddr(account), w.address);

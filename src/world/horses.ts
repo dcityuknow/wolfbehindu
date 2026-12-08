@@ -376,7 +376,7 @@ function tameTick(h: Horse, dt: number) {
     TFX.acc -= 0.035; const a = Math.random() * Math.PI * 2; burst(V.set(h.x + Math.cos(a) * r * 0.9, h.y + 0.1, h.z + Math.sin(a) * r * 0.9), "spark", 1, 0.5, 0.075, 1.0, 2.4);
   }
 }
-/** Màu lông + yên theo ngoại hình của NGƯỜI CHƠI (vật phẩm slot horseCoat / saddle) — chỉ áp lên con ngựa bạn thu phục; shader băng giá + gặm cỏ giữ nguyên (chỉ đổi màu đỉnh / màu vật liệu). */
+/** Màu lông + yên theo ngoại hình của NGƯỜI CHƠI (món ngựa, slot horse) — chỉ áp lên con ngựa bạn thu phục; shader băng giá + gặm cỏ giữ nguyên (chỉ đổi màu đỉnh / màu vật liệu). */
 function styleMine(h: Horse) {
   const L = myLook(), orig = COATS.find((c) => c.name === h.name);
   if (L.horse) paint(h.mesh.geometry as THREE.BufferGeometry, RIG!, { name: h.name, ...L.horse }, h.seed);

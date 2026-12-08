@@ -35,7 +35,7 @@ export const CH: any[] = [
 ];
 const baseDef = (k: string) => CH.find((c) => c.k === k) ?? CH[0];
 /** Khoá cho phép ghi đè từ vật phẩm ngoại hình (khớp DEF_KEYS trong profile/catalog.ts). Khoá khác bị bỏ qua → vật phẩm không đổi được kích thước / hitbox. */
-const OV_KEYS = ["uni", "vest", "pouch", "tabs", "boots", "belt", "knee", "hat", "gloveColor", "pack", "face", "outfitItem"];
+const OV_KEYS = ["uni", "vest", "pouch", "tabs", "boots", "belt", "knee", "hat", "gloveColor", "pack", "face", "eyes", "outfitItem"];
 const NATION_KEYS = ["uni", "vest", "pouch", "tabs", "boots", "belt", "knee"];
 /** Gộp định nghĩa gốc của 1 quốc gia với phần ghi đè từ hồ sơ: outfitNation (mượn nguyên bộ quân phục nước khác) rồi từng khoá riêng lẻ. */
 export function mergeDef(base: any, ov: { def?: Record<string, unknown>; outfitNation?: string } | null | undefined) {
