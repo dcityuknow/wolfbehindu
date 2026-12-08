@@ -19,7 +19,7 @@ const bar = (p, label) => {
 const exec = (cmd, args, opts = {}) => new Promise((res) => spawn(cmd, args, { stdio: "inherit", shell: win, ...opts }).on("close", res));
 
 async function install() {
-  const ok = ["three", "vite", "solc", "ethers", "typescript", "@zama-fhe/relayer-sdk"].every((d) => fs.existsSync(path.join("node_modules", d)));
+  const ok = ["three", "vite", "solc", "ethers", "typescript", "@zama-fhe/sdk"].every((d) => fs.existsSync(path.join("node_modules", d)));
   if (ok) return;
   let total = 60;
   try { total = Object.keys(JSON.parse(fs.readFileSync("package-lock.json", "utf8")).packages || {}).filter((k) => /^node_modules\/(@[^/]+\/)?[^/]+$/.test(k)).length || 60; } catch { /* dùng ước lượng */ }

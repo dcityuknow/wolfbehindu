@@ -153,10 +153,13 @@ async function flush() {
 let inst = null;
 async function getInst() {
   if (inst) return inst;
-  let sdk;
-  try { sdk = await import("@zama-fhe/relayer-sdk/node"); }
-  catch (e) { throw new Error("thiếu thư viện @zama-fhe/relayer-sdk — chạy `npm install --legacy-peer-deps` rồi bật lại keeper. (" + why(e) + ")"); }
-  inst = await sdk.createInstance({ ...sdk.SepoliaConfig, network: RPC });
+  let m;
+  try { m = await Promise.all([import("@zama-fhe/sdk"), import("@zama-fhe/sdk/ethers"), import("@zama-fhe/sdk/node"), import("@zama-fhe/sdk/chains")]); }
+  catch (e) { throw new Error("thiếu thư viện @zama-fhe/sdk (cần Node >= 22) — chạy `npm install --legacy-peer-deps` rồi bật lại keeper. (" + why(e) + ")"); }
+  const [{ ZamaSDK }, { createConfig }, { node }, { sepolia }] = m;
+  const chain = { ...sepolia, network: RPC };
+  const zama = new ZamaSDK(createConfig({ chains: [chain], signer: wallet, relayers: { [chain.id]: node() } }));
+  inst = { publicDecrypt: (hs) => zama.decryption.decryptPublicValues(hs) };   // { clearValues, abiEncodedClearValues, decryptionProof }
   return inst;
 }
 async function kms(handle) {
