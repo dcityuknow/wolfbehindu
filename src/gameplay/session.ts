@@ -15,7 +15,10 @@ import { playCutscene } from "../ui/cutscene";
 import { resetHorses } from "../world/horses";
 
 /** Luồng vào game: kết nối ví → cutscene mở đầu (song song) → tạo phòng Solo → chia vai trò FHE → giải mã vai trò của mình → bắt đầu. */
+let starting = false;
 export async function startSolo() {
+  if (starting || G.phase !== "menu") return;   // chặn vào ván 2 lần
+  starting = true;
   const btn = $<HTMLButtonElement>("#bPlay"); btn.disabled = true;
   let cine: ReturnType<typeof playCutscene> | undefined;
   try {
@@ -35,7 +38,7 @@ export async function startSolo() {
     requestAnimationFrame(() => window.bootLoad?.(false));
     setInterval(pollSelfDeath, 9000);
     $("#bChk").onclick = () => checkpoint(true);
-  } catch (e: any) { window.bootLoad?.(false); cine?.stop(); toast("✗ " + (e.message || e)); btn.disabled = false; }
+  } catch (e: any) { window.bootLoad?.(false); cine?.stop(); toast("✗ " + (e.message || e)); btn.disabled = false; starting = false; }
 }
 /** Trạng thái của chính mình luôn được ACL cho phép -> phát hiện mình bị giết ngay trong lúc chơi. */
 async function pollSelfDeath() {

@@ -1,4 +1,6 @@
 import { $, toast, toastHook, logKind } from "../ui/dom";
+import { G } from "../state";
+import { lt } from "../i18n/logs";
 import { connect } from "../web3/wallet";
 import { ctx } from "../web3/context";
 import * as chain from "../web3/chain";
@@ -287,12 +289,12 @@ function render() {
 const copy = async (txt: string, what: string) => {
   try { await navigator.clipboard.writeText(txt); }
   catch { const t = document.createElement("textarea"); t.value = txt; document.body.appendChild(t); t.select(); try { document.execCommand("copy"); } catch { /* ignore */ } t.remove(); }
-  toast(`📋 ${what} copied`);
+  toast(lt("📋 {0} copied", what));
 };
 
 /* ───────────────────────────── actions ───────────────────────────── */
 async function run(act: string, btn: HTMLElement) {
-  if (act === "close") { $("#pvp").style.display = "none"; $("#menu").style.display = "flex"; clearInterval(S.timer); return; }
+  if (act === "close") { $("#pvp").style.display = "none"; if (G.phase === "menu") $("#menu").style.display = "flex"; clearInterval(S.timer); return; }
   if (act === "leave") { await home(); return; }
   if (act === "board") { await showBoard(); return; }
   if (act === "copycode") { await copy(String(ctx.roomId), "Room ID"); return; }
@@ -318,7 +320,7 @@ async function run(act: string, btn: HTMLElement) {
       }
       case "quick0": case "quick1": {
         const st = act === "quick1" ? readStake() : 0n; if (act === "quick1" && st <= 0n) throw new Error("Enter a stake above 0");
-        const r = await P.quickMatch(st); toast(r.created ? "Opened a new public lobby" : "Joined a public lobby");
+        const r = await P.quickMatch(st); toast(lt(r.created ? "Opened a new public lobby" : "Joined a public lobby"));
         S.busy = false; await enter(r.id); S.busy = true; break;
       }
       case "join": {
@@ -354,7 +356,7 @@ async function run(act: string, btn: HTMLElement) {
 
 async function autoDeath() {
   S.busy = true;
-  try { toast("☠ You were killed — proving your death on-chain (auto-signed)…"); await chain.proveDeath(); }
+  try { toast(lt("☠ You were killed — proving your death on-chain (auto-signed)…")); await chain.proveDeath(); }
   catch (e: any) { toast("✗ " + String(e.shortMessage || e.reason || e.message || e).slice(0, 90)); }
   S.busy = false; void refresh();
 }

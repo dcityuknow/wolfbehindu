@@ -7,11 +7,12 @@ import { chainEv, txUrl, shortHash } from "../web3/events";
 import { NAMES } from "../config";
 import { ENDING, ROLE } from "../story";
 import { proveDeath, revealAllRoles, getRoom } from "../web3/chain";
+import { errDetail } from "../web3/fhe";
 import { playRevealCards, openRevealStage } from "../ui/revealCards";
 import { beginDeath, endDeathView } from "../ui/deathSeq";
 
 const plain = (h: string) => h.replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
-const errMsg = (e: any) => String(e?.shortMessage || e?.reason || e?.message || e).slice(0, 80);
+const errMsg = (e: any) => errDetail(e) || String(e?.shortMessage || e?.reason || e?.message || e).slice(0, 300);   // lỗi thật, đầy đủ hơn (tối đa 300 ký tự)
 
 /** Chuỗi cảnh khi NGƯỜI CHƠI chết (bị ám sát / bị cả đội xử bắn):
  *  ngã gần 90° → màn hình tối dần đều → (2 s sau lúc chết: chụp ảnh cả đội) → các thẻ ảnh hiện ra chờ đóng dấu → text chạy như radio ở dưới →
@@ -23,15 +24,16 @@ export async function deathFlow(o: { title: string; desc: string; fall?: boolean
   const names = NAMES.slice(0, entities.length), st = openRevealStage(names, G.slot);
   void st.say(plain(o.title)); void st.say(plain(o.desc)); void st.say(o.recording);
   st.clock(true); chainEv.fn = (e) => {   // mỗi giao dịch / lần KMS giải mã: ghi lên radio làm gì + (khi xong) link tx
-    if (e.phase === "retry") { void st.say(t("kms.retry", e.n ?? 0)); return; }
+    if (e.phase === "fail") { void st.say(e.msg ?? "✗ " + e.kind); return; }                                   // lỗi: chữ đỏ + chi tiết thật
+    if (e.phase === "retry") { void st.say(e.msg ? e.msg : t("kms.retry", e.n ?? 0)); return; }               // thử lại: kèm lỗi lần trước
     const k = `${e.kind}.${e.step}.${e.phase}`;
     void st.say((e.phase === "ok" ? "✅ " : e.kind === "kms" ? "🔑 " : "⏳ ") + t(k), e.hash ? { text: shortHash(e.hash), href: txUrl(e.hash) } : undefined);
   };
   let rcpt = "";
-  for (;;) { try { rcpt = await rec; break; } catch { void st.say(o.fail); await st.ask(o.retry); void st.say(o.recording); rec = o.record(); rec.catch(() => {}); } }
+  for (;;) { try { rcpt = await rec; break; } catch (e) { void st.say("✗ " + o.fail + " — " + errMsg(e)); await st.ask(o.retry); void st.say(o.recording); rec = o.record(); rec.catch(() => {}); } }
   if (o.doneRadio !== false) void st.say(o.done(rcpt)); void st.say(t("end.unlocking"));
   let roles: number[];
-  for (;;) { try { roles = await revealAllRoles(entities.length); break; } catch (e) { void st.say(plain(t("end.cantUnlock", errMsg(e)))); await st.ask(t("end.retry")); void st.say(t("end.unlocking")); } }
+  for (;;) { try { roles = await revealAllRoles(entities.length); break; } catch (e) { void st.say("✗ " + plain(t("end.cantUnlock", errMsg(e)))); await st.ask(t("end.retry")); void st.say(t("end.unlocking")); } }
   chainEv.fn = null;
   await st.stamp(roles);
   await st.finish();
@@ -74,7 +76,7 @@ export async function revealPanel() {
     await playRevealCards(roles, NAMES.slice(0, roles.length), G.slot);   // xoẹt xoẹt: thẻ từng người → đóng dấu GIÁN ĐIỆP
     renderRoles(roles);
   } catch (e: any) {
-    box.innerHTML = `${t("end.cantUnlock", String(e?.shortMessage || e?.reason || e?.message || e).slice(0, 80))} <button id="rvRetry" class="g">${t("end.retry")}</button>`;
+    box.innerHTML = `<span style="color:#ff6b7d">✗ ${t("end.cantUnlock", errMsg(e))}</span> <button id="rvRetry" class="g">${t("end.retry")}</button>`;
     $("#rvRetry").onclick = () => void revealPanel();
   }
 }

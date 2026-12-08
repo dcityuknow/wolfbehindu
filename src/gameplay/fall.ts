@@ -1,4 +1,5 @@
 import { t } from "../i18n";
+import { lt } from "../i18n/logs";
 import * as THREE from "three";
 import { W } from "../weaponState";
 import { G } from "../state";
@@ -23,7 +24,7 @@ export function onLanding(vy: number, x: number, z: number) {
   const dmg = Math.min(W.hp - 1, (h - free) * FALL.perBlock * (water ? FALL.waterMul : 1));
   if (dmg < 1) return;
   W.hp -= dmg; flashRed(dmg); sfx.hit();
-  toast(`🦴 Rơi từ độ cao ~${Math.round(h)}m: −${Math.round(dmg)} máu`);
+  toast(lt("🦴 Fell from ~{0}m: −{1} HP", Math.round(h), Math.round(dmg)));
 }
 /** Nhắc nhẹ khi bơi chạm mép vùng bơi ("biển sâu"). */
 export function swimEdgeHint(x: number, z: number, now: number) {
