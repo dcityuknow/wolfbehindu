@@ -36,5 +36,5 @@ export interface OutfitCtx {
 }
 export interface ItemModule {
   meta: ItemMeta; look: Look;
-  build?: ((c: HatCtx) => void) | ((c: OutfitCtx) => void);   // món ngựa (horseSet) không có hình dựng riêng — giáp dựng trong world/horseGear.ts
+  build?: ((c: HatCtx) => void) | ((c: OutfitCtx) => void);   // món ngựa (slot horse) không có hình dựng riêng — giáp dựng trong world/horseGear.ts
 }

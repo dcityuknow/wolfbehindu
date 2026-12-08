@@ -27,7 +27,7 @@ import * as medBarbuta from "./medieval/barbuta-helm";
 import * as medKettle from "./medieval/kettle-hat";
 import * as medVisored from "./medieval/visored-barbute";
 
-// Giáp ngựa (slot horseSet)
+// Ngựa trọn bộ có giáp + hào quang (slot horse)
 import * as horseLava from "./horse/lava";
 import * as horseFrost from "./horse/frost";
 import * as horseRoyal from "./horse/royal";
