@@ -1,4 +1,5 @@
 import { ethers } from "ethers";
+import { lt } from "../i18n/logs";
 import { ctx } from "./context";
 import { toast } from "../ui/dom";
 import { UI } from "../story";
@@ -11,7 +12,7 @@ import { ensureGas } from "./gamewallet";
 
 /** Trước khi tạo game: đảm bảo ví game đủ gas. Trả về address(0) = không cần operator riêng (người chơi tự ký). */
 export async function prepareOperator(): Promise<string> {
-  toast(UI.opSetup);
+  toast(lt(UI.opSetup));
   await ensureGas((m) => toast(m));
   return ethers.ZeroAddress;
 }
@@ -19,11 +20,11 @@ export async function prepareOperator(): Promise<string> {
 /** Sau khi game tạo xong: ví game đã là người chơi, không có gì để kích hoạt thêm. */
 export async function activateOperator() {
   ctx.opGame = ctx.game; ctx.pvpKey = true;
-  toast(UI.opReady);
+  toast(lt(UI.opReady));
 }
 
 /** PvP: không cần đăng ký session key nữa — chỉ cần ví game đủ gas. */
 export async function ensurePvpSession(_roomId?: bigint) {
   try { await ensureGas((m) => toast(m)); ctx.opGame = ctx.game; ctx.pvpKey = true; }
-  catch (e: any) { toast(UI.opFallback + " (" + String(e.shortMessage || e.reason || e.message || "").slice(0, 60) + ")"); }
+  catch (e: any) { toast(lt(UI.opFallback) + " (" + String(e.shortMessage || e.reason || e.message || "").slice(0, 60) + ")"); }
 }

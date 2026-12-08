@@ -6,6 +6,7 @@ import type { Dict } from "../index";
  * file này chứa phần còn lại: intro, luật chơi, màn hình kết thúc, thẻ mở khoá vai trò, HUD…
  */
 export const EN: Dict = {
+  "html.disc": "This project is not audited, endorsed or operated by Zama. Use at your own risk.",
   "gw.cnote": "Staking tokens are cUSDT (confidential): the balance is encrypted and lives in your GAME wallet, which signs everything by itself. Press Decrypt to read it (no popup).", "gw.cout": "↩ Withdraw cUSDT to main wallet",
   "gw.reveal": "🔓 Decrypt cUSDT balance", "gw.getc": "🪙 Get 100 test cUSDT", "gw.minting": "Getting test cUSDT… {0} (confirm in your wallet)",
   "gw.h": "🎮 Your game wallet", "gw.intro": "Log in with your EVM wallet and the game opens YOUR game wallet — the same one on every browser and device. It holds your game assets and signs every in-game action itself, so you get no popups while playing.",
@@ -15,7 +16,7 @@ export const EN: Dict = {
   "gw.drift": "⚠ This wallet signs differently each time (smart-contract wallet?) so the game wallet address changed. Use a normal wallet (MetaMask, Rabby, Ledger).",
   "conn.pvp": "👥 Multiplayer table (PvP) · optional cUSDT stake",
   "w.you": "You", "w.youTag": "(you)", "w.role": "Role", "w.crew": "COMMANDO", "w.spy": "SPY",
-  "html.title": "Lost Island · The Spy Among Us",
+  "html.title": "Z Delta-Wolfbehindu",
   "html.lockhint": "🖱 Click the screen to lock the mouse · Left click: shoot · Right click: aim (scope on the sniper) · R: reload · 1 pistol · 2 long gun · 3 sniper · 4 grenade (hold click = pull pin, release = throw) · G: quick grenade · Shift: roll · V: change view · M: map zoom",
   "html.close": "Close",
   "view.third": "3rd person", "view.first": "1st person",

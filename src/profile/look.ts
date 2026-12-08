@@ -1,4 +1,5 @@
 import { BY_ID, DEF_KEYS } from "./catalog";
+import { lightSet } from "./horseLight";
 import type { GunKind, GunSkin, HorseCoatLook, HorseSetLook, SaddleLook, Slot } from "./types";
 
 /** Kết quả gộp từ bộ đồ đang mặc — dữ liệu thuần (không import three) để dùng chung cho soldier / súng / ngựa / phòng thay đồ và để kiểm thử. */
@@ -33,6 +34,7 @@ export function lookOf(equipped: Partial<Record<Slot, string>>, owns: (id: strin
       case "trail": out.trail = l.color; break;
     }
   }
+  if (out.horse && !out.horseSet) out.horseSet = lightSet(out.horse, out.saddle);   // ngựa đổi màu: giáp thường cùng khung với bộ Hắc Kim (xem horseLight.ts)
   if (out.horseSet) { out.horse ??= { ...out.horseSet.coat }; out.saddle ??= { ...out.horseSet.saddle }; }   // ngựa trọn bộ kèm màu lông + yên
   return out;
 }

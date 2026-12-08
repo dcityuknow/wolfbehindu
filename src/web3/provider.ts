@@ -69,7 +69,7 @@ function pickDialog(list: WalletOpt[]): Promise<WalletOpt | null> {
     const rows: { name: string; opt?: WalletOpt; url?: string }[] = KNOWN.map((k) => ({ name: k.name, url: k.url, opt: list.find((o) => isKnown(o, k)) }));
     for (const o of list) if (!KNOWN.some((k) => isKnown(o, k))) rows.push({ name: o.name, opt: o });   // ví khác đang cài (Rabby, Coinbase…)
     const ov = document.createElement("div");
-    ov.style.cssText = "position:fixed;inset:0;z-index:99999;background:#000a;display:flex;align-items:center;justify-content:center;font-family:inherit";
+    ov.style.cssText = "position:fixed;inset:0;z-index:200000;background:#000a;display:flex;align-items:center;justify-content:center;font-family:inherit";
     const box = document.createElement("div");
     box.style.cssText = "background:#141a3a;border:1px solid #3b4aa0;border-radius:14px;padding:18px;width:min(360px,92vw);color:#e8ecff;box-shadow:0 10px 40px #000a";
     const h = document.createElement("div"); h.textContent = "🔗 " + T.title; h.style.cssText = "font-weight:700;font-size:16px;margin-bottom:4px";

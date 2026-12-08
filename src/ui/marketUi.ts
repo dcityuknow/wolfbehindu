@@ -52,9 +52,13 @@ function pic(tokenId: number, cls = ""): HTMLElement {
 
 let root: HTMLElement | null = null, stop: (() => void) | null = null;
 
+let opening = false;   // đang chờ kết nối ví → bấm thêm không mở 2 lần
 export async function openMarket() {
-  if (root) return;
+  if (root || opening) return;
   if (!hasMarket()) { toast(t("mk.off")); return; }
+  // Kết nối ví TRƯỚC, xong mới vào chợ (huỷ / lỗi → ở lại màn chờ)
+  opening = true;
+  try { await connect(); } catch (e: any) { toast("✗ " + String(e?.shortMessage || e?.message || e).slice(0, 100)); return; } finally { opening = false; }
   let tab: "market" | "mine" | "results" = "market", cat: "all" | Slot = "all", shop: ShopRow[] = [], as: Auction[] = [], inv: Record<number, number> = {}, bal: bigint | null = null, busy = false, working = false, faucet = false, lastAuto = 0, autoTries = 0, shopErr = false, pendingFirst: { tokenId: number; amount: bigint } | null = null;
   let selA = 0, selT = 0, bidText = "", sellText = "";   // phiên / món đang chọn + nội dung ô nhập (giữ khi vẽ lại)
   const raw = new Map<number, bigint>(), note = new Map<string, string>();   // raw: tổng bid của bạn (đã biết, theo id phiên) · note: trạng thái / lỗi hiện ngay dưới nút
@@ -277,6 +281,6 @@ export async function openMarket() {
   document.addEventListener("keydown", onKey, true); x.onclick = close; stop = close;
 
   body.replaceChildren(el("div", "mk-empty", t("mk.working"))); updClock();
-  try { await connect(); faucet = await faucetOn(); await refresh(); } catch (e: any) { toast("✗ " + String(e?.shortMessage || e?.message || e).slice(0, 100)); close(); }
+  try { faucet = await faucetOn(); await refresh(); } catch (e: any) { toast("✗ " + String(e?.shortMessage || e?.message || e).slice(0, 100)); close(); }
 }
 export const closeMarket = () => stop?.();

@@ -3,6 +3,7 @@ import { ctx } from "./context";
 import { toast } from "../ui/dom";
 import { emit } from "./events";
 import { showCrypt } from "../ui/cryptFx";
+import { lt } from "../i18n/logs";
 import { createEncryptedInput, userDecryptHandles, publicDecryptHandles } from "./zama";
 
 /** Nhường trình duyệt vẽ xong khung hình hiện tại (hiệu ứng, toast) TRƯỚC khi bắt đầu mã hoá nặng — phần WASM đồng bộ sẽ chặn luồng chính. */
@@ -42,14 +43,13 @@ export async function relayerRetry<T>(op: string, fn: () => Promise<T>, retries 
       const d = errDetail(e);
       console.warn("[relayer] " + op + " lỗi (lần " + (k + 1) + "/" + (retries + 1) + "):", e);
       if (!isRelayerDown(e)) throw e;   // lỗi khác (chữ ký sai, handle không có quyền…) → báo ngay, không thử lại
-      if (k >= retries) {
-        throw new Error((isRelayerFunds(e) ? "Relayer Zama testnet hết gas nội bộ (lỗi phía server Zama, không phải ví bạn thiếu ETH). " : "Relayer Zama lỗi. ") + "Đã thử " + (retries + 1) + " lần — " + op + ": " + d);
-      }
-      toast("⚠ " + op + " lỗi (lần " + (k + 1) + "/" + (retries + 1) + "): " + d.slice(0, 160) + " — thử lại sau " + (3 * (k + 1)) + "s…");
+      if (k >= retries) throw new Error(lt(isRelayerFunds(e) ? "Zama relayer is out of internal gas (Zama server-side issue — your wallet has enough ETH). Tried {0} times — {1}: {2}" : "Zama relayer error. Tried {0} times — {1}: {2}", retries + 1, op, d));
+      toast(lt("⚠ {0} failed (try {1}/{2}): {3} — retrying in {4}s…", op, k + 1, retries + 1, d.slice(0, 160), 3 * (k + 1)));
       await new Promise((r) => setTimeout(r, 3000 * (k + 1)));
     }
   }
 }
+
 /** Decrypt handles owned by the GAME contract. */
 export const userDecrypt = (handles: string[]) => userDecryptAt(ctx.address, handles);
 
@@ -66,13 +66,19 @@ export async function kms(hs: string[], step: string) {
 }
 async function kmsInner(hs: string[], step: string) {
   const TRIES = 3;   // 1 lần + thử lại 2 lần (ngay sau tx, relayer đôi khi chưa kịp đồng bộ handle)
+  let lastMsg = "";
   for (let k = 0; ; k++) {
-    toast(k ? `🔑 KMS decrypt — retry ${k}/${TRIES - 1}…` : "🔑 KMS decrypting (FHE)…"); emit(k ? { kind: "kms", step, phase: "retry", n: k } : { kind: "kms", step, phase: "go" });
-    try { const r = await publicDecryptHandles([...hs]); toast("✓ KMS decrypted"); emit({ kind: "kms", step, phase: "ok" }); return r; }
+    toast(k ? lt("🔑 KMS decrypt — retry {0}/{1}…", k, TRIES - 1) : lt("🔑 KMS decrypting (FHE)…")); emit(k ? { kind: "kms", step, phase: "retry", n: k, msg: lastMsg } : { kind: "kms", step, phase: "go" });
+    try { const r = await publicDecryptHandles([...hs]); toast(lt("✓ KMS decrypted")); emit({ kind: "kms", step, phase: "ok" }); return r; }
     catch (e) {
       console.warn("[relayer] PUBLIC_DECRYPT lỗi (lần " + (k + 1) + "/" + TRIES + "):", e);
-      if (k >= TRIES - 1) throw new Error((isRelayerFunds(e) ? "Relayer Zama testnet hết gas nội bộ (lỗi phía server Zama). " : "Relayer Zama lỗi. ") + "Đã thử " + TRIES + " lần — PUBLIC_DECRYPT: " + errDetail(e));
-      toast("⚠ KMS decrypt lỗi (lần " + (k + 1) + "/" + TRIES + "): " + errDetail(e).slice(0, 160));
+      lastMsg = lt("⚠ KMS decrypt failed (try {0}/{1}): {2}", k + 1, TRIES, errDetail(e));
+      if (k >= TRIES - 1) {
+        const m = lt(isRelayerFunds(e) ? "Zama relayer is out of internal gas (Zama server-side issue — your wallet has enough ETH). Tried {0} times — {1}: {2}" : "Zama relayer error. Tried {0} times — {1}: {2}", TRIES, "PUBLIC_DECRYPT", errDetail(e));
+        emit({ kind: "kms", step, phase: "fail", msg: "✗ " + m });
+        throw new Error(m);
+      }
+      toast(lastMsg);
       await new Promise((res) => setTimeout(res, 2500));
     }
   }

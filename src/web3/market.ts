@@ -1,4 +1,5 @@
 import { ctx } from "./context";
+import { lt } from "../i18n/logs";
 import { tx } from "./chain";
 import { kms, userDecryptAt } from "./fhe";
 import { ensureOperatorFor, stakingEnabled } from "./pvp";
@@ -156,8 +157,8 @@ export async function closeDue(ids: number[], onStep: (m: string) => void = () =
   for (let i = 0; i < ids.length; i += CLOSE_BATCH) {
     const chunk = ids.slice(i, i + CLOSE_BATCH);
     onStep(`⏱ close ×${chunk.length}`);
-    if (chunk.length === 1) await tx(`Close auction #${chunk[0]}`, () => m.close(chunk[0], { gasLimit: GAS.close }));
-    else await tx(`Close ${chunk.length} auctions`, () => m.closeMany(chunk, { gasLimit: GAS.closeMany }));
+    if (chunk.length === 1) await tx(lt("Close auction #{0}", chunk[0]), () => m.close(chunk[0], { gasLimit: GAS.close }));
+    else await tx(lt("Close {0} auctions", chunk.length), () => m.closeMany(chunk, { gasLimit: GAS.closeMany }));
   }
 }
 /** Settle một phiên đã Closed: KMS giải mã CÔNG KHAI chỉ ví thắng (giá vẫn mã hoá) → nộp lên chợ. */

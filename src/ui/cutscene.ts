@@ -1,4 +1,5 @@
 import { t } from "../i18n";
+import { G } from "../state";
 import { CUTSCENE } from "../story";
 import { cineBegin, cineBeat, cineEnd, cineDeploy, cineRetry, cineBlocked, cineDead, cineRemain } from "../world/cine3d";
 
@@ -20,7 +21,7 @@ export function playCutscene() {
   const stop = () => {
     if (off) return; off = true; clearTimeout(timer); removeEventListener("keydown", key);
     root.classList.add("out"); setTimeout(() => root.remove(), 500);
-    cineEnd(); if (menu) menu.style.display = menuDisp; fin();
+    cineEnd(); if (menu && G.phase === "menu") menu.style.display = menuDisp; fin();   // đã vào ván thì không bật lại menu
   };
   // Hết giờ phân cảnh (tính theo đồng hồ cảnh 3D) thì tự sang cảnh sau — trừ khi đang ở đoạn bấm E / màn chết của cảnh nhảy dù (cineBlocked)
   const arm = () => { clearTimeout(timer); timer = window.setTimeout(tick, 200); };

@@ -1,7 +1,8 @@
 import { ctx } from "./context";
+import { lt } from "../i18n/logs";
 import { Contract } from "ethers";
 import { emit, txUrl, shortHash } from "./events";
-import { encrypt8, encryptMany, userDecrypt, publicDecryptPending, publicDecryptValues } from "./fhe";
+import { encrypt8, encryptMany, userDecrypt, publicDecryptPending, publicDecryptValues, errDetail } from "./fhe";
 import { toast } from "../ui/dom";
 import { NAMES } from "../config";
 import { showCrypt, wantsFx } from "../ui/cryptFx";
@@ -13,10 +14,12 @@ const STEP: Record<string, string> = { "Prove your death (FHE)": "req", "Submit 
 /** Every transaction goes through a sequential queue (avoids nonce clashes) + toast. */
 export function tx(label: string, fn: () => Promise<any>): Promise<any> {
   const p = queue.then(async () => {
-    toast(label + "…"); const step = STEP[label]; if (step) emit({ kind: "tx", step, phase: "go" });
-    const fx = wantsFx(label) ? showCrypt(label) : null;   // cyberpunk "FHE at work" overlay for the heavy steps
-    try { const r = await (await fn()).wait(); toast("✓ " + label, r?.hash ? { text: shortHash(String(r.hash)), href: txUrl(String(r.hash)) } : undefined); if (step) emit({ kind: "tx", step, phase: "ok", hash: String(r?.hash ?? "") }); return r; }
-    catch (e: any) { toast("✗ " + label + ": " + String(e.shortMessage || e.reason || e.message || "").slice(0, 80)); throw e; }
+    const retry = label.endsWith(" (retry)"), base = retry ? label.slice(0, -8) : label;   // nhãn gốc (tiếng Anh) dùng làm khoá; L = nhãn hiển thị theo ngôn ngữ đang chọn
+    const L = retry ? lt("{0} (retry)", lt(base)) : lt(label);
+    toast(L + "…"); const step = STEP[base]; if (step) emit({ kind: "tx", step, phase: "go" });
+    const fx = wantsFx(base) ? showCrypt(L) : null;   // cyberpunk "FHE at work" overlay for the heavy steps
+    try { const r = await (await fn()).wait(); toast("✓ " + L, r?.hash ? { text: shortHash(String(r.hash)), href: txUrl(String(r.hash)) } : undefined); if (step) emit({ kind: "tx", step, phase: "ok", hash: String(r?.hash ?? "") }); return r; }
+    catch (e: any) { const d = errDetail(e) || String(e?.shortMessage || e?.reason || e?.message || e); toast("✗ " + L + ": " + d); emit({ kind: "tx", step: step ?? "", phase: "fail", msg: "✗ " + L + ": " + d }); console.error("[tx] " + label, e); throw e; }
     finally { fx?.(); }
   });
   queue = p.catch(() => {});
@@ -39,7 +42,7 @@ async function withRetry<T>(label: string, fn: () => Promise<any>): Promise<any>
   try { return await tx(label, fn); }
   catch (e: any) {
     if (e?.code !== "CALL_EXCEPTION") throw e;   // user rejected / network error: do not retry
-    toast("↻ " + label + " reverted (likely gas) — retrying once…");
+    toast(lt("↻ {0} reverted (likely gas) — retrying once…", lt(label)));
     return tx(label + " (retry)", fn);
   }
 }
@@ -75,7 +78,7 @@ async function sendBatches(n: number, label: (left: number) => string, send: () 
 export const botsCatchUp = () => serial(async () => {
   for (let k = 0; k < 3; k++) {   // normally one round is enough; the loop re-checks in case a batch was skipped
     const n = Number(await ctx.game.pendingBotTurns(ctx.roomId)); if (!n) return;
-    await sendBatches(n, (left) => `🪖 AI soldiers take their turn on-chain (tasks / hidden moves) — ${left} to move`, () => op().runBotTurns(ctx.roomId));
+    await sendBatches(n, (left) => lt("🪖 AI soldiers take their turn on-chain (tasks / hidden moves) — {0} to move", left), () => op().runBotTurns(ctx.roomId));
   }
 });
 /** Phiếu của Bot theo diễn biến cuộc họp (debate.ts → lockBallots): plan[slot] = ô Bot đó bỏ cho (NO_TARGET = bỏ phiếu trắng). null = để contract tự random như cũ. */
@@ -102,7 +105,7 @@ async function botsVoteAsDebated(plan: number[]) {
   const me = ctx.opGame ? String(ctx.opGame.runner.address) : ctx.account;   // the input proof is bound to the address that SENDS the tx
   const e = await encryptMany(bots.map((b) => plan[b] ?? NO_TARGET), me);
   const w = ctx.opGame!.runner, base = await w.provider!.getTransactionCount(me, "pending");
-  await tx(`🪖 AI soldiers vote the way they argued — ${total} ballots`, async () => {
+  await tx(lt("🪖 AI soldiers vote the way they argued — {0} ballots", total), async () => {
     // all 10 are simulated + signed + broadcast IN PARALLEL with fixed consecutive nonces (sequential awaits cost ~2-3 s of FHE gas estimation each)
     const sent = await Promise.all(bots.map((b, k) => op().castBotVote(ctx.roomId, b, e.handles[k], e.inputProof, { nonce: base + k })));
     return { wait: async () => { const rs = await Promise.all(sent.map((t: any) => t.wait())); return rs[rs.length - 1]; } };
@@ -110,7 +113,7 @@ async function botsVoteAsDebated(plan: number[]) {
 }
 export const botsVote = () => serial(async () => {
   if (botPlan && ctx.opGame && (await canBiasedVotes())) {   // only with the session wallet: otherwise it would be 10 wallet popups
-    try { await botsVoteAsDebated(botPlan); } catch (e: any) { toast("↻ Bot ballots: falling back to random (" + String(e.shortMessage || e.reason || e.message || "").slice(0, 60) + ")"); }
+    try { await botsVoteAsDebated(botPlan); } catch (e: any) { toast(lt("↻ Bot ballots: falling back to random ({0})", String(e.shortMessage || e.reason || e.message || "").slice(0, 60))); }
   }
   for (let k = 0; k < 3; k++) {   // anything still unvoted (no plan / old contract / a failed batch) is filled by the contract's encrypted randomness, as before
     const n = Number(await ctx.game.pendingBotVotes(ctx.roomId)); if (!n) return;
@@ -148,8 +151,8 @@ export const reportExecution = () => tx("Record your death on-chain", () => op()
 export async function reportFriendlyKill(victim: number) {
   // Anyone who dies is written to the chain AT ONCE, signed by the session wallet (no wallet popup); the radio shows the tx link.
   const who = NAMES[victim] ?? "#" + victim;
-  toast(`☠ ${who} died — writing it on-chain (auto-signed)…`);
-  return tx(`☠ ${who}: death recorded on-chain`, () => op().reportFriendlyKill(ctx.roomId, victim));
+  toast(lt("☠ {0} died — writing it on-chain (auto-signed)…", who));
+  return tx(lt("☠ {0}: death recorded on-chain", who), () => op().reportFriendlyKill(ctx.roomId, victim));
 }
 
 /** Game over -> UNLOCK every role (bots included): contract makes them publicly decryptable, then the KMS decrypts them. Returns role per slot (1 = spy, 0 = commando).

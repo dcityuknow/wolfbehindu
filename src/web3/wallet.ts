@@ -1,4 +1,5 @@
 import { t } from "../i18n";
+import { lt } from "../i18n/logs";
 import { setActiveAddress } from "../profile/store";
 import { ethers } from "ethers";
 import deployment from "../config/deployment.json";
@@ -11,13 +12,13 @@ let hooked = false;
 let ethProv: any = null;   // provider của ví đang dùng (MetaMask / OKX / …)
 /** Đăng nhập ví (nhẹ, không khởi tạo FHE): lấy signer + contract. Dùng ở menu để hiện ví game; gọi lại nhiều lần được. */
 export async function loginWallet() {
-  if (!deployment.address) throw new Error("Contract not deployed: run npm run deploy");
+  if (!deployment.address) throw new Error(lt("Contract not deployed: run npm run deploy"));
   const eth = await chooseEthProvider();   // quét ví đã bật; ≥2 ví thì hiện hộp chọn
   ethProv = eth;
   await eth.request({ method: "eth_requestAccounts" });
   try { await eth.request({ method: "wallet_switchEthereumChain", params: [{ chainId: "0xaa36a7" }] }); } catch { /* user tự đổi mạng */ }
   const provider = new ethers.BrowserProvider(eth);
-  if ((await provider.getNetwork()).chainId !== 11155111n) throw new Error("Please switch your wallet to the Sepolia network and try again");
+  if ((await provider.getNetwork()).chainId !== 11155111n) throw new Error(lt("Please switch your wallet to the Sepolia network and try again"));
   ctx.mainSigner = await provider.getSigner();
   ctx.mainAccount = await ctx.mainSigner.getAddress();
   setActiveAddress(ctx.mainAccount);   // hồ sơ ngoại hình theo ví (profile/store.ts)

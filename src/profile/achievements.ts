@@ -1,4 +1,5 @@
 import { on, type GameEvent } from "../events";
+import { lt } from "../i18n/logs";
 import { BY_ID, itemName } from "./catalog";
 import { bump, grant, markUnlocked, profile, setStat } from "./store";
 import { locale } from "../i18n";
@@ -39,7 +40,7 @@ export function unlock(id: string) {
   const isNew = grant(a.reward);
   fresh.push({ ach: a, item: a.reward });
   const L = lang(), nm = itemName(BY_ID[a.reward], L);
-  try { toast(`🏆 ${a.name[L]} — ${isNew ? (L === "vi" ? "Nhận vật phẩm mới: " : "New item: ") : ""}${nm}`); } catch { /* chưa có DOM (kiểm thử) */ }
+  try { toast(`🏆 ${a.name[L]} — ${isNew ? lt("New item: ") : ""}${nm}`); } catch { /* chưa có DOM (kiểm thử) */ }
 }
 const done = (id: string) => profile().unlocked.includes(id);
 const count = (stat: string, goal: number, id: string, by = 1) => { if (!done(id) && bump(stat, by) >= goal) unlock(id); };

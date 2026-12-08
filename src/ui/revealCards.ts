@@ -1,4 +1,5 @@
 import { t } from "../i18n";
+import { logKind } from "./dom";
 import { SNAPS } from "./snapshot";
 
 const STAMP_TEXT = t("rv.stamp");   // chữ trên con dấu (theo ngôn ngữ)
@@ -45,7 +46,7 @@ function css() {
 #rvc .rvlog{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden;font:clamp(12px,1.55vw,20px)/1.4 ui-monospace,Consolas,monospace;color:#fff}
 #rvc .rvlog a{color:#7cf;text-decoration:underline;cursor:pointer;font-weight:700}#rvc .rvlog a:hover{color:#bff}
 #rvc .rvlog .rl{border-left:3px solid #6f6;padding-left:9px;opacity:.55;white-space:pre-wrap;word-break:break-word}
-#rvc .rvlog .rl:before{content:"📻 ";opacity:.85}#rvc .rvlog .rl:last-child{opacity:1}
+#rvc .rvlog .rl:before{content:"📻 ";opacity:.85}#rvc .rvlog .rl .lg-time{color:#9fb0ff;margin-right:8px;font-variant-numeric:tabular-nums}#rvc .rvlog .rl.err{color:#ff6b7d;border-left-color:#ff5a6e;opacity:.9}#rvc .rvlog .rl.ok{color:#6dff9c;border-left-color:#4cf08a}#rvc .rvlog .rl:last-child.err,#rvc .rvlog .rl:last-child.ok{opacity:1}#rvc .rvlog .rl:last-child{opacity:1}
 #rvc .rvlog .rl:last-child.typing:after{content:"▌";animation:rvBlink .6s steps(1) infinite}
 #rvc button{align-self:center;flex:none;padding:clamp(8px,1.4vh,14px) clamp(18px,2.8vw,40px);font-size:clamp(14px,1.7vw,22px);border-radius:10px;border:0;font-weight:800;cursor:pointer;display:none}
 #rvc button.on{display:block}
@@ -88,10 +89,12 @@ export function openRevealStage(names: string[], you: number): RevealStage {
   const intro = (async () => { await sleep(500); for (const c of cards.slice(0, n)) { c.classList.add("in", "shown"); whoosh(); await sleep(430); } await sleep(700); })();   // xoẹt, xoẹt, xoẹt…
   let q: Promise<void> = Promise.resolve();
   const say = (msg: string, link?: { text: string; href: string }) => (q = q.then(async () => {
-    const d = document.createElement("div"); d.className = "rl typing"; log.appendChild(d); while (log.children.length > 6) log.firstElementChild!.remove();
+    const kind = logKind(msg), d = document.createElement("div"); d.className = "rl typing" + (kind ? " " + kind : "");   // lỗi = đỏ, thành công = xanh lá
+    const ts = document.createElement("span"); ts.className = "lg-time"; ts.textContent = new Date().toLocaleTimeString("en-GB"); const tx = document.createElement("span"); d.append(ts, tx);
+    log.appendChild(d); while (log.children.length > 6) log.firstElementChild!.remove();
     blip(); const step = Math.max(1, Math.ceil(msg.length / 140));
-    for (let k = 0; k < msg.length; k += step) { d.textContent = msg.slice(0, k + step); await sleep(18); }
-    d.textContent = msg; d.classList.remove("typing");
+    for (let k = 0; k < msg.length; k += step) { tx.textContent = msg.slice(0, k + step); await sleep(18); }
+    tx.textContent = msg; d.classList.remove("typing");
     if (link) { const a = document.createElement("a"); a.textContent = link.text; a.href = link.href; a.target = "_blank"; a.rel = "noopener noreferrer"; d.append(" ", a); }   // bấm → mở tab mới
     await sleep(250);
   }));

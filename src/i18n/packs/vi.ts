@@ -4,7 +4,7 @@ import type { Dict } from "../index";
 export const VI: Dict = {
   "conn.pvp": "👥 Bàn nhiều người (PvP) · cược cUSDT tuỳ chọn",
   "w.you": "Bạn", "w.youTag": "(bạn)", "w.role": "Vai trò", "w.crew": "BIỆT KÍCH", "w.spy": "GIÁN ĐIỆP",
-  "html.title": "Đảo Lạc · Gián Điệp Giữa Chúng Ta",
+  "html.title": "Z Delta-Wolfbehindu",
   "html.lockhint": "🖱 Nhấn vào màn hình để khoá chuột · Chuột trái: bắn · Chuột phải: ngắm (súng ngắm có ống kính) · R: nạp đạn · 1 súng ngắn · 2 súng dài · 3 súng ngắm · 4 lựu đạn (giữ chuột = giật chốt, thả = ném) · G: ném nhanh · Shift: lăn · V: đổi góc nhìn · M: phóng to/thu nhỏ bản đồ",
   "html.close": "Đóng",
   "view.third": "Góc thứ ba", "view.first": "Góc thứ nhất",

@@ -30,17 +30,25 @@ export interface EyeLook {
 }
 
 /** NGỰA TRỌN BỘ (slot horse, kiểu horseSet): một con ngựa có tên riêng, đi kèm một bộ — giáp đầu / ngực / lưng / chân, yên, sừng-mão-gạc, lửa bờm + đuôi và hào quang. Chỉ ngoại hình. */
-export type HorseHead = "horned" | "crest" | "crown" | "antler" | "spike";
+export type HorseHead = "horned" | "crest" | "crown" | "antler" | "spike" | "none";
 export type HorseAura = "ember" | "snow" | "star" | "leaf" | "bolt" | "void";
 export interface HorseSetLook {
   coat: HorseCoatLook; saddle: SaddleLook;
-  metal: number;    // giáp đầu · ngực · chân
-  metal2: number;   // giáp lưng / hông + phụ kiện yên
-  trim: number;     // sừng · mão · viền yên
-  glow: number;     // màu đường nối giáp phát sáng + mắt
+  metal: number;    // giáp đầu · cổ · ngực · lưng (tấm giáp chính — mẫu Hắc Kim: đen)
+  metal2: number;   // giáp chân + phụ kiện yên (tối hơn một chút)
+  trim: number;     // đai chân · vòng sừng · huy hiệu · viền yên (mẫu: vàng)
+  glow: number;     // màu mắt + ngọc phát sáng (và màu gốc để suy ra dung nham / lửa nếu không khai báo riêng)
   head: HorseHead;
-  plume: number | null;   // màu lửa / ánh sáng ở bờm + đuôi (null = không có)
-  aura: { kind: HorseAura; color: number; color2: number };   // hào quang: viền sáng + hạt lấp lánh + vòng sáng dưới đất
+  plume: number | null;   // màu lửa bờm + đuôi + lông vũ cổ chân (null = không có lửa)
+  aura: { kind: HorseAura; color: number; color2: number };   // hạt lấp lánh nhẹ quanh chân / đuôi (KHÔNG còn quầng sáng toàn thân hay vòng sáng dưới đất)
+  /* ── các trường dưới đây tuỳ chọn: bỏ qua thì tự suy ra từ màu ở trên (xem horseGear.ts → palette) ── */
+  cloth?: number;   // vải phủ bụng + hông (mặc định = màu lông)
+  horn?: number;    // sừng / gạc (mặc định trắng ngà)
+  steel?: number;   // khớp cổ chân
+  gem?: number;     // ngọc huy hiệu + túi yên
+  lava?: [number, number, number];    // dòng dung nham chảy trên đường viền giáp: tối · giữa · sáng nhất
+  flame?: [number, number, number];   // lửa: lõi · giữa · chóp
+  fx?: boolean;     // false = bản "giáp thường": không dung nham / lửa / phát sáng / hạt — chỉ giáp + đai + yên túi (dùng cho ngựa đổi màu lông)
 }
 
 /** Kiểu hiệu ứng của vật phẩm — mỗi kiểu chỉ mang màu / kiểu mũ, không mang số liệu chiến đấu. */

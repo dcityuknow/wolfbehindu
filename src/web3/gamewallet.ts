@@ -1,4 +1,5 @@
 import { ethers } from "ethers";
+import { lt } from "../i18n/logs";
 import { ctx } from "./context";
 
 /**
@@ -82,12 +83,12 @@ export function leanGas(w: ethers.Wallet, fees: FeeSrc = liveFees, fund: (to: st
       const need = lim > 0n && mf > 0n ? lim * mf + BigInt((tx.value as ethers.BigNumberish) ?? 0) : bal + ethers.parseEther(FUND);
       const miss = need > bal ? need - bal : 0n, top = miss + AUTOFUND_EXTRA;
       console.warn("[gas] ví " + w.address + " thiếu ETH: có " + eth3(bal) + ", cần " + eth3(need) + " (gasLimit " + lim + ", maxFee " + mf + " wei)");
-      if (top > MAX_AUTOFUND) throw new Error("Ví game " + short(w.address) + " thiếu ETH: có " + eth3(bal) + ", cần " + eth3(need) + ". Nạp thêm vào ví game hoặc thử lại sau.");
+      if (top > MAX_AUTOFUND) throw new Error(lt("Game wallet {0} is low on ETH: has {1}, needs {2}. Top up the game wallet or try again later.", short(w.address), eth3(bal), eth3(need)));
       funding ??= fund(w.address, top).finally(() => { funding = null; });
       await funding;
       for (let i = 0; i < 20 && (await provider.getBalance(w.address)) < need; i++) await new Promise((r) => setTimeout(r, 1000));
       try { return await send(tx); }
-      catch (e2) { if (!isFunds(e2)) throw e2; throw new Error("Ví game " + short(w.address) + " thiếu ETH: có " + eth3(await provider.getBalance(w.address)) + ", cần " + eth3(need) + ". Nạp thêm vào ví game rồi thử lại."); }
+      catch (e2) { if (!isFunds(e2)) throw e2; throw new Error(lt("Game wallet {0} is low on ETH: has {1}, needs {2}. Top up the game wallet or try again later.", short(w.address), eth3(await provider.getBalance(w.address)), eth3(need))); }
     }
   };
   return w;
@@ -109,7 +110,7 @@ function adopt(account: string, key: string) {
 
 /** Mở khoá ví game của ví chính đang đăng nhập (ctx.account). Lần đầu trong tab: 1 chữ ký MetaMask; sau đó dùng lại. */
 export async function unlockGameWallet(): Promise<ethers.Wallet> {
-  const account = ctx.mainAccount; if (!account) throw new Error("Connect your wallet first");
+  const account = ctx.mainAccount; if (!account) throw new Error(lt("Connect your wallet first"));
   if (wallet && owner === account.toLowerCase()) return wallet;
   const cached = ss.get(kKey(account)); if (cached) return adopt(account, cached);
   const sig: string = await ctx.mainSigner.signMessage(gwMessage(account));
@@ -149,8 +150,8 @@ export async function withdrawAll(): Promise<string[]> {
 export async function ensureGas(onNote: (m: string) => void = () => {}) {
   const w = await unlockGameWallet();
   if ((await provider.getBalance(w.address)) >= MIN) return;
-  onNote("⛽ Funding game wallet…");
+  onNote(lt("⛽ Funding game wallet…"));
   await (await ctx.mainSigner.sendTransaction({ to: w.address, value: ethers.parseEther(FUND) })).wait();
   for (let i = 0; i < 40 && (await provider.getBalance(w.address)) < MIN; i++) await new Promise((r) => setTimeout(r, 1000));   // RPC công cộng có thể trễ
-  if ((await provider.getBalance(w.address)) < MIN) throw new Error("Game wallet has no gas yet");
+  if ((await provider.getBalance(w.address)) < MIN) throw new Error(lt("Game wallet has no gas yet"));
 }

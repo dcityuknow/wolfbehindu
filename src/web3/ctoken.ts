@@ -1,4 +1,5 @@
 import { Contract } from "ethers";
+import { lt } from "../i18n/logs";
 import { ctx } from "./context";
 import { connect } from "./wallet";
 import { stakingEnabled, tokenAddress, myTokenBalance } from "./pvp";
@@ -33,10 +34,10 @@ export async function getTestCusdt(units = 100n, step: (m: string) => void = () 
   let under = UNDERLYING_FALLBACK, viaFallback = false; try { under = await w.underlying(); } catch { viaFallback = true; }
   const u = new Contract(under, ERC20_ABI, ctx.signer);
   const run = async <T>(name: string, fn: () => Promise<T>): Promise<T> => {
-    step(name);
+    step(lt(name));
     try { return await fn(); } catch (e: any) {
       let info = ""; try { info = ` · token ${sh(under)}${viaFallback ? "*" : ""} · bal ${await u.balanceOf(me)} · allow ${await u.allowance(me, wrapperAddr)}`; } catch { info = ` · token ${sh(under)}`; }
-      throw new Error(`[${name}] ${errText(e)}${info}`);
+      throw new Error(`[${lt(name)}] ${errText(e)}${info}`);
     }
   };
   if ((await u.balanceOf(me)) < amount) await run("1/3 mint", () => send(u, "mint", [me, amount], 200_000n));
@@ -53,7 +54,7 @@ export async function withdrawCusdt(amount?: bigint): Promise<bigint> {
   await connect();
   const bal = (await myTokenBalance()) ?? 0n, v = amount ?? bal;
   if (v <= 0n) return 0n;
-  if (v > bal) throw new Error("Not enough cUSDT");
+  if (v > bal) throw new Error(lt("Not enough cUSDT"));
   const addr = tokenAddress(), b = ctx.inst.createEncryptedInput(addr, ctx.account);
   b.add64(v);
   const e = await b.encrypt();
