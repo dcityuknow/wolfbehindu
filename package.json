@@ -15,7 +15,7 @@
     "keeper": "node scripts/keeper.mjs"
   },
   "dependencies": {
-    "@zama-fhe/relayer-sdk": "^0.4.1",
+    "@zama-fhe/sdk": "^3.9.2",
     "ethers": "^6.17.0",
     "three": "^0.170.0"
   },

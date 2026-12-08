@@ -1,3 +1,35 @@
+## v5.2 — chuyển sang Zama SDK mới (`@zama-fhe/sdk`)
+- `@zama-fhe/relayer-sdk` (bản 0.4.5 trở xuống) đã deprecated, hết bảo trì từ 6/11/2026 → thay bằng `@zama-fhe/sdk`. Không còn nạp SDK từ CDN (`window.relayerSDK`); WASM/worker nằm trong bundle Vite.
+- Mọi khác biệt API gói trong `src/web3/zama.ts` (mã hoá, user-decrypt, public-decrypt); các file còn lại gần như giữ nguyên. Permit EIP-712 do SDK tự ký bằng ví game và cache (bỏ code permit/localStorage tự viết).
+- `fhe.ts`: `relayerRetry` — tự thử lại khi relayer Zama lỗi 5xx / hết gas nội bộ (địa chỉ lạ trong log là ví của relayer, không phải ví người chơi) + thông báo rõ ràng thay vì "insufficient funds".
+- `scripts/keeper.mjs` dùng `@zama-fhe/sdk` (Node >= 22). `hh/` (Hardhat test) vẫn dùng plugin pin `@zama-fhe/relayer-sdk` — không ảnh hưởng game.
+
+## Sửa lỗi "insufficient funds for gas * price + value" khi đặt giá / giao dịch FHE
+
+- **Nguyên nhân:** giao dịch FHE đặt cứng gasLimit 6–15 triệu (`market.ts`, `pvp.ts`, `chain.ts`…), mà RPC giữ trước ETH = gasLimit × giá gas rồi mới chạy → ví game còn ~0.1 ETH vẫn bị từ chối khi giá gas Sepolia nhích lên (gas dùng thật chỉ vài triệu). Không liên quan phần ngựa / mắt.
+- **Sửa một chỗ duy nhất:** `leanGas()` trong `web3/gamewallet.ts` bọc `sendTransaction` của ví game, 3 lớp: (1) gasLimit = ước lượng thật ×1.5 + 150k (chỉ giảm, ước lượng lỗi thì giữ mức cũ); (2) `maxFeePerGas` = baseFee × 1.25 + tip thay vì × 2 của ethers; (3) vẫn thiếu ETH → tự xin ví chính nạp đúng số thiếu (+0.01, 1 popup MetaMask) rồi gửi lại 1 lần; thiếu > 0.3 ETH thì báo lỗi kèm "có X, cần Y" thay vì nạp bừa. Console in `[gas] …` mỗi lần can thiệp.
+- Log thực tế cho thấy giá gas Sepolia rất thấp (~0.001–0.002 gwei) và ví báo lỗi chỉ còn ~0.0000036 ETH (cần ~0.0000217) → vấn đề là VÍ ĐÓ GẦN HẾT ETH chứ không phải gas cao. `leanGas` vì vậy chặn tip ≤ baseFee (tránh mức giữ trước bị đội lên 1 gwei mặc định của ethers) và thông báo lỗi nay kèm địa chỉ ví + số ETH có / cần.
+- Test: `tests/gas.test.ts` (chạy `npx tsx tests/gas.test.ts`).
+
+## Mục MẮT mới — 24 loại mắt anime (lấp lánh · long lanh · phát sáng)
+
+- **Slot mới `eyes` (tab "Mắt" trong chợ + phòng thay đồ), tokenId 95–118.** Mắt vẽ kiểu anime: tròng chuyển màu (tối ở trên, sáng ở dưới), điểm sáng, viền mi đậm có đuôi cánh + lông mi, phấn mắt, má hồng. Mắt **ôm theo mặt đầu**, chớp / trợn / nheo / liếc theo biểu cảm của game như mắt thường, hiện trên mọi nước (lính Mỹ có kính râm tích hợp sẽ tự gỡ khi đeo mắt).
+- **24 loại:** thường (Mặc Ngọc · Hổ Phách · Thanh Lam · Bích Ngọc · Ngân Nguyệt · Tử Ngọc · Anh Đào · Kim Đồng · Hàn Băng) · mắt xoáy Toàn Phong · long lanh Lộ Châu · Huyết Nhãn (đồng tử dọc) · **lấp lánh** Lam / Phấn / Kim Tinh Nhãn (sao nhấp nháy) và Tâm Ý Nhãn (tim) · **phát sáng** Lôi Quang · Thanh Hỏa · Bích Hỏa · Tinh Hà · Quỷ Hỏa · U Minh (tròng đen) · Bạch Quang · Thất Thải (tròng cầu vồng).
+- Xem thử trong chợ / tủ đồ: camera **zoom cận mặt**, nhân vật đứng yên lắc nhẹ để thấy mắt ôm mặt và hiệu ứng lấp lánh. Ảnh minh hoạ món là cận cảnh khuôn mặt.
+- **Nạp kho chợ: chạy `npm run shop:new`** (24 món mới, contract KHÔNG đổi, không cần deploy lại). `MAX_TOKEN_ID` = 1000 nên còn dư chỗ.
+- Mã: `world/eyeTex.ts` (vẽ ảnh mắt bằng canvas, cache) · `world/eyeRig.ts` (mảnh lưới ôm mặt, chớp / liếc / sao / hào quang) · `world/robloxHead.ts` (nối vào bộ mặt, chế độ `only: "eyes"`) · `profile/types.ts` (`EyeLook`, slot `eyes`) · `catalog.ts` · `look.ts` · `soldier.ts` (`OV_KEYS`) · `itemThumb.ts` · `avatarView.ts` (camera cận mặt) · i18n `wd.s.eyes`.
+
+## Ngựa gộp thành MỘT mục — tên kiếm hiệp
+
+- **Chợ + phòng thay đồ chỉ còn một mục "Ngựa".** Bỏ hẳn mục "Yên" và "Giáp ngựa": mỗi món giờ là **nguyên một con ngựa** có tên riêng (slot `horse`). Mua / mặc / xem thử đều theo cả con; trong ván hiện trên con ngựa bạn thu phục.
+- **16 con ngựa, tên kiếm hiệp** (giữ nguyên độ hiếm → giá khởi điểm không đổi):
+  - Ngựa màu lông cũ: Ô Vân Đạp Tuyết · Chiếu Dạ Ngọc Sư Tử · Xích Thố Hãn Huyết · Hoàng Phiêu Kim Câu.
+  - 4 món "yên" cũ → ngựa nguyên con, có màu lông riêng hợp với yên: Lam Điện Truy Phong · Bích Ảnh Phi Yến · Mặc Ảnh Truy Hồn · Kim Lân Thiên Lý Mã.
+  - 8 bộ "giáp ngựa" cũ (vẫn mang giáp + hào quang): Liệt Hỏa Xích Diễm Câu · Hàn Sương Băng Phách Mã · Cửu Tiêu Hoàng Long Mã · Bích Lân Độc Mãng Mã · U Minh Hư Không Mã · Huyền Thiết Kim Cang Mã · Tuyết Lộc Ngự Phong Mã · Lôi Đình Phích Lịch Mã.
+- **Không mất đồ, không cần redeploy:** `id` cũ (`horse.*`, `saddle.*`, `horseSet.*`) và **tokenId 37–44, 87–94 giữ nguyên**; contract không đổi nên `npm start` không phải deploy lại. Hồ sơ cũ đang mặc giáp / yên / màu ngựa riêng được tự chuyển sang mục `horse` (ưu tiên giáp → màu lông → yên).
+- Mã: `profile/types.ts` (`SLOTS` bỏ `horseCoat` / `saddle` / `horseSet`, thêm `horse`; `Look` kiểu `horse` có thêm `saddle?`, bỏ kiểu `saddle`) · `catalog.ts` · `look.ts` · `store.ts` (migrate) · `marketUi.ts` · `wardrobe.ts` · `itemThumb.ts` · `avatarView.ts` · `items/horse/*.ts` (đổi tên + slot) · i18n `vi` / `en` (`wd.s.horse`, bỏ `wd.s.horseCoat` / `wd.s.saddle` / `wd.s.horseSet`).
+- `tests/profile.test.ts`: bỏ qua món ngựa khi kiểm tra "mỗi món có hàm dựng hình" (ngựa dựng trong `world/horseGear.ts`, chưa bao giờ có `build()`).
+
 ## v5.1.0 — Chợ: mỗi phiên một vòng đời riêng + keeper chạy nền
 
 - **Bỏ epoch / snapshot.** `ItemAuction` giờ có `close(id)` và `closeMany(ids)` (tối đa 20): hết giờ phiên nào thì ai cũng đóng đúng phiên đó, rồi `settle(id)`. Đã xoá `snapshot`, `epochInfo`, `currentEpoch`, `EPOCH`, sự kiện `Snapshot` / `Renewed`.
