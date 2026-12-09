@@ -6,6 +6,8 @@ import { $, show, hide } from "../ui/dom";
 import { chainEv, txUrl, shortHash } from "../web3/events";
 import { NAMES } from "../config";
 import { ENDING, ROLE } from "../story";
+import { clearCombat } from "./combat";
+import { hideSplash } from "../ui/hud";
 import { proveDeath, revealAllRoles, getRoom } from "../web3/chain";
 import { errDetail } from "../web3/fhe";
 import { playRevealCards, openRevealStage } from "../ui/revealCards";
@@ -56,6 +58,24 @@ export function endBecauseKilled() {
     record: async () => { try { await proveDeath(); } catch { if (Number((await getRoom()).phase) !== 4) throw new Error("not finished"); } return ""; },
     recording: t("end.proving"), done: () => t("end.proved"), fail: plain(t("end.cantProve")), retry: t("end.retry"),
   });
+}
+
+/** CHÍNH NGƯỜI CHƠI bị cả đội bỏ phiếu loại và bị xử bắn: GAME OVER ngay, không bao giờ thành "hồn ma" đi lại tiếp.
+ *  Khác endBecauseKilled: người bị loại bằng phiếu không thể gọi proveDeath (hợp đồng báo "Already dead"), nên cảnh này chỉ xử lý ở máy;
+ *  nếu phiếu này cũng kết thúc ván on-chain (trúng gián điệp = Biệt kích thắng) thì còn mở khoá + hiện vai trò cả đội. */
+export function endBecauseVotedOut(spy: boolean, winner: number | null) {
+  if (G.phase === "end") return;
+  G.phase = "end"; G.ghost = true; G.dead.add(G.slot); G.call = null; G.voted = true; clearTimeout(G.scheduleTimer); document.exitPointerLock?.();
+  clearCombat(); hide("#meet"); hide("#mini"); G.mini = false; hideSplash();
+  const w = document.getElementById("wanted"); if (w) w.style.display = "none";
+  const me = entities[G.slot]; if (me) { me.out = true; me.g.visible = false; }
+  emit({ type: "round:end", winner: winner ?? 3, role: G.role, alive: false, hunted: false, rounds: G.round });
+  const E = ENDING.voted;
+  $("#et").textContent = E.title;
+  $("#ed").innerHTML = (G.role === 1 || spy ? E.spy : E.crew) + `<br><br><b>${E.over}</b><div id="reveal"></div>`;
+  show("#end");
+  if (winner !== null) void revealPanel();   // ván đã Finished on-chain: mở khoá vai trò để đối chiếu
+  else $("#reveal").innerHTML = "";
 }
 
 /** Danh sách vai trò 11 slot trong bảng kết quả cuối. */

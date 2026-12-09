@@ -2,89 +2,125 @@
   "silence": [
     {
       "en": "SHUT THE FUCKING UPPPP!",
-      "vi": "IM ĐI!!! IM CÁI MỒM LẠI!!!"
+      "vi": "IM ĐI!!! IM CÁI MỒM LẠI!!!",
+      "fr": "FERMEZ-LA, BORDEL !",
+      "ar": "اسكتوا يا زلمي!!!"
     },
     {
       "en": "Shut the fuck up! All of you!",
-      "vi": "IM HẾT ĐI! TẤT CẢ!"
+      "vi": "IM HẾT ĐI! TẤT CẢ!",
+      "fr": "Fermez-la ! Tous autant que vous êtes !",
+      "ar": "اسكتوا! كلكن!"
     },
     {
       "en": "Shut. The. FUCK. UPPPP!",
-      "vi": "IM. NGAY. ĐI!!!"
+      "vi": "IM. NGAY. ĐI!!!",
+      "fr": "Fer. Mez. La. BORDEL !",
+      "ar": "اسكتوا. هلّق. اسكتوا!!!"
     }
   ],
   "opinion": [
     {
       "en": "Listen to me. I've watched every one of you since we landed, and one of you is not who you say you are.",
-      "vi": "Nghe tôi nói. Tôi quan sát từng người từ lúc đáp xuống, và có kẻ không phải là người như hắn nói."
+      "vi": "Nghe tôi nói. Tôi quan sát từng người từ lúc đáp xuống, và có kẻ không phải là người như hắn nói.",
+      "fr": "Écoutez-moi. Je vous observe tous depuis qu’on a atterri, et l’un de vous n’est pas celui qu’il prétend être.",
+      "ar": "اسمعوني. عم راقبكن كلكن من وقت ما نزلنا، وواحد منكن مش مين بيقول إنو."
     },
     {
       "en": "Here is what I think. The spy is sitting right at this fire, pretending to be scared like the rest of us.",
-      "vi": "Tôi nghĩ thế này. Gián điệp đang ngồi ngay quanh đống lửa này, giả vờ sợ hãi như tất cả chúng ta."
+      "vi": "Tôi nghĩ thế này. Gián điệp đang ngồi ngay quanh đống lửa này, giả vờ sợ hãi như tất cả chúng ta.",
+      "fr": "Voilà ce que je pense. L’espion est assis juste ici, autour de ce feu, à faire semblant d’avoir peur comme nous tous.",
+      "ar": "هيدا رأيي. الجاسوس قاعد هون حدّ هالنار، عم يمثّل إنو خايف متلنا كلنا."
     },
     {
       "en": "I'm tired of the noise. Somebody here lied to my face today, and I remember who.",
-      "vi": "Tôi chán tiếng ồn rồi. Hôm nay có kẻ nói dối vào mặt tôi, và tôi nhớ là ai."
+      "vi": "Tôi chán tiếng ồn rồi. Hôm nay có kẻ nói dối vào mặt tôi, và tôi nhớ là ai.",
+      "fr": "J’en ai marre du bruit. Quelqu’un ici m’a menti en face aujourd’hui, et je sais qui.",
+      "ar": "زهقت من الصخب. في حدا هون كذب عليّي بوجهي اليوم، وأنا عارف مين."
     },
     {
       "en": "Think about it. The spy only needs us to keep screaming. So I'm going to tell you exactly who I trust.",
-      "vi": "Nghĩ đi. Gián điệp chỉ cần chúng ta cứ gào lên thôi. Nên tôi sẽ nói rõ tôi tin ai."
+      "vi": "Nghĩ đi. Gián điệp chỉ cần chúng ta cứ gào lên thôi. Nên tôi sẽ nói rõ tôi tin ai.",
+      "fr": "Réfléchissez. L’espion a juste besoin qu’on continue à crier. Alors je vais vous dire exactement en qui j’ai confiance.",
+      "ar": "فكّروا. الجاسوس بدّو بس نضل نصرخ. فرح قلّكن بالضبط بمين بثق."
     },
     {
       "en": "I don't care who likes it. I'm saying what I saw, and I'm saying it to your faces.",
-      "vi": "Tôi không quan tâm ai thích hay không. Tôi nói những gì tôi thấy, và nói thẳng vào mặt các người."
+      "vi": "Tôi không quan tâm ai thích hay không. Tôi nói những gì tôi thấy, và nói thẳng vào mặt các người.",
+      "fr": "Peu m’importe si ça plaît ou non. Je dis ce que j’ai vu, et je vous le dis en face.",
+      "ar": "ما بيهمّني مين بيعجبو. عم قول اللي شفتو، وعم قولو بوجهكن."
     }
   ],
   "pointSus": [
     {
       "en": "{n}! Look me in the eye. I don't trust you.",
-      "vi": "{n}! Nhìn vào mắt tôi đi. Tôi không tin cậu."
+      "vi": "{n}! Nhìn vào mắt tôi đi. Tôi không tin cậu.",
+      "fr": "{n} ! Regarde-moi dans les yeux. Je ne te fais pas confiance.",
+      "ar": "{n}! طلّ بعيوني. ما بثق فيك."
     }
   ],
   "pointClear": [
     {
       "en": "{n}, I don't suspect you. I think you're clean.",
-      "vi": "{n}, tôi không nghi cậu. Tôi nghĩ cậu sạch."
+      "vi": "{n}, tôi không nghi cậu. Tôi nghĩ cậu sạch.",
+      "fr": "{n}, je ne te soupçonne pas. Je pense que tu es clean.",
+      "ar": "{n}، ما عم شك فيك. بفكّر إنك نضيف."
     }
   ],
   "backSus": [
     {
       "en": "Yeah, I don't trust them either.",
-      "vi": "Ừ, tôi cũng không tin hắn."
+      "vi": "Ừ, tôi cũng không tin hắn.",
+      "fr": "Ouais, moi non plus je ne leur fais pas confiance.",
+      "ar": "إي، أنا كمان ما بثق فيه."
     },
     {
       "en": "Same here. I've been watching them too.",
-      "vi": "Tôi cũng vậy. Tôi cũng để mắt tới hắn nãy giờ."
+      "vi": "Tôi cũng vậy. Tôi cũng để mắt tới hắn nãy giờ.",
+      "fr": "Pareil. Je les surveille aussi.",
+      "ar": "نفس الشي. أنا كمان عم راقبو."
     }
   ],
   "backClear": [
     {
       "en": "Yeah, they're clean. Leave them alone.",
-      "vi": "Ừ, hắn sạch. Đừng động tới hắn."
+      "vi": "Ừ, hắn sạch. Đừng động tới hắn.",
+      "fr": "Ouais, ils sont clean. Laissez-les tranquilles.",
+      "ar": "إي، نضيف. خلّوه بحالو."
     },
     {
       "en": "I agree. They're not the one.",
-      "vi": "Tôi đồng ý. Không phải hắn đâu."
+      "vi": "Tôi đồng ý. Không phải hắn đâu.",
+      "fr": "Je suis d’accord. C’est pas eux.",
+      "ar": "معك. مش هو."
     }
   ],
   "againstSus": [
     {
       "en": "No, you're wrong. They're not the spy.",
-      "vi": "Không, cậu sai rồi. Hắn không phải gián điệp."
+      "vi": "Không, cậu sai rồi. Hắn không phải gián điệp.",
+      "fr": "Non, tu te trompes. Ce n’est pas l’espion.",
+      "ar": "لا، إنت غلطان. هو مش الجاسوس."
     },
     {
       "en": "That's ridiculous. Why them?",
-      "vi": "Vớ vẩn. Sao lại là hắn?"
+      "vi": "Vớ vẩn. Sao lại là hắn?",
+      "fr": "C’est ridicule. Pourquoi eux ?",
+      "ar": "هيدا مضحك. ليش هو؟"
     }
   ],
   "againstClear": [
     {
       "en": "Are you kidding? They're the spy, and you know it!",
-      "vi": "Đùa à? Hắn là gián điệp, và cậu biết rõ!"
+      "vi": "Đùa à? Hắn là gián điệp, và cậu biết rõ!",
+      "fr": "Tu rigoles ? C’est l’espion, et tu le sais !",
+      "ar": "عم تمزح؟ هو الجاسوس، وإنت بتعرف!"
     },
     {
       "en": "No way. They're lying, I'm sure of it!",
-      "vi": "Không đời nào. Hắn đang nói dối, tôi chắc chắn!"
+      "vi": "Không đời nào. Hắn đang nói dối, tôi chắc chắn!",
+      "fr": "Impossible. Ils mentent, j’en suis sûr !",
+      "ar": "مستحيل. عم يكذب، متأكد!"
     }
   ]
 }

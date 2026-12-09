@@ -2,169 +2,241 @@
   "accuse": [
     {
       "en": "It was you! I saw you near the cabin!",
-      "vi": "Là cậu! Tôi thấy cậu lảng vảng gần cái chòi!"
+      "vi": "Là cậu! Tôi thấy cậu lảng vảng gần cái chòi!",
+      "fr": "C’était toi ! Je t’ai vu près de la cabane !",
+      "ar": "كنت إنت! شفتك حدّ الكوخ!"
     },
     {
       "en": "Stop lying! You're the spy!",
-      "vi": "Đừng nói dối nữa! Cậu chính là gián điệp!"
+      "vi": "Đừng nói dối nữa! Cậu chính là gián điệp!",
+      "fr": "Arrête de mentir ! C’est toi, l’espion !",
+      "ar": "بطّل كذب! إنت الجاسوس!"
     },
     {
       "en": "You've been acting strange all day!",
-      "vi": "Cả ngày nay cậu cư xử rất lạ!"
+      "vi": "Cả ngày nay cậu cư xử rất lạ!",
+      "fr": "Tu agis bizarrement depuis ce matin !",
+      "ar": "من الصبح عم تتصرّف غريب!"
     },
     {
       "en": "Admit it! You did it!",
-      "vi": "Thừa nhận đi! Chính cậu làm!"
+      "vi": "Thừa nhận đi! Chính cậu làm!",
+      "fr": "Avoue ! C’est toi qui l’as fait !",
+      "ar": "اعترف! إنت اللي عملتها!"
     }
   ],
   "suspect": [
     {
       "en": "Hmm... something doesn't add up.",
-      "vi": "Hừm... có gì đó không khớp."
+      "vi": "Hừm... có gì đó không khớp.",
+      "fr": "Hmm… il y a un truc qui ne colle pas.",
+      "ar": "همم… في شي مش ماشي."
     },
     {
       "en": "Where exactly were you when it happened?",
-      "vi": "Lúc chuyện xảy ra, chính xác cậu ở đâu?"
+      "vi": "Lúc chuyện xảy ra, chính xác cậu ở đâu?",
+      "fr": "Où étais-tu exactement quand c’est arrivé ?",
+      "ar": "وين كنت بالضبط لمّا صار الشي؟"
     },
     {
       "en": "You're awfully quiet. Why is that?",
-      "vi": "Cậu im lặng bất thường. Tại sao vậy?"
+      "vi": "Cậu im lặng bất thường. Tại sao vậy?",
+      "fr": "Tu es drôlement silencieux. Pourquoi ?",
+      "ar": "إنت ساكت كتير. ليش؟"
     }
   ],
   "defend": [
     {
       "en": "No! It wasn't me, I swear!",
-      "vi": "Không! Không phải tôi, tôi thề!"
+      "vi": "Không! Không phải tôi, tôi thề!",
+      "fr": "Non ! C’était pas moi, je le jure !",
+      "ar": "لا! ما كنت أنا، بحلف!"
     },
     {
       "en": "I was fixing the radio the whole time!",
-      "vi": "Tôi sửa radio suốt từ nãy đến giờ!"
+      "vi": "Tôi sửa radio suốt từ nãy đến giờ!",
+      "fr": "Je réparais la radio tout le temps !",
+      "ar": "كنت عم صلّح الراديو طول الوقت!"
     },
     {
       "en": "Why is everyone looking at me?",
-      "vi": "Sao ai cũng nhìn tôi vậy?"
+      "vi": "Sao ai cũng nhìn tôi vậy?",
+      "fr": "Pourquoi tout le monde me regarde ?",
+      "ar": "ليش كلكن عم تطلّوا فيّي؟"
     },
     {
       "en": "That's a lie, and you know it!",
-      "vi": "Đó là nói dối và cậu biết rõ điều đó!"
+      "vi": "Đó là nói dối và cậu biết rõ điều đó!",
+      "fr": "C’est un mensonge, et tu le sais !",
+      "ar": "هيدا كذب، وإنت بتعرف!"
     }
   ],
   "deflect": [
     {
       "en": "Ask him. He's the one who disappeared.",
-      "vi": "Hỏi hắn đi. Hắn mới là người biến mất."
+      "vi": "Hỏi hắn đi. Hắn mới là người biến mất.",
+      "fr": "Demandez-lui. C’est lui qui a disparu.",
+      "ar": "اسألوه. هو اللي اختفى."
     },
     {
       "en": "Funny how the loudest one is always guilty.",
-      "vi": "Buồn cười thật, kẻ la to nhất lúc nào cũng có tật."
+      "vi": "Buồn cười thật, kẻ la to nhất lúc nào cũng có tật.",
+      "fr": "Marrant comme le plus bruyant est toujours coupable.",
+      "ar": "غريب كيف الأعلى صوت دايماً بيكون المذنب."
     },
     {
       "en": "Look at who's rushing the vote.",
-      "vi": "Nhìn xem ai đang hối thúc bỏ phiếu kìa."
+      "vi": "Nhìn xem ai đang hối thúc bỏ phiếu kìa.",
+      "fr": "Regardez qui presse le vote.",
+      "ar": "طلّوا مين عم يستعجل التصويت."
     }
   ],
   "shout": [
     {
       "en": "Shut up and let me talk!",
-      "vi": "Im đi và để tôi nói!"
+      "vi": "Im đi và để tôi nói!",
+      "fr": "Tais-toi et laisse-moi parler !",
+      "ar": "اسكت وخلّيني احكي!"
     },
     {
       "en": "Liar! Liar!",
-      "vi": "Đồ nói dối! Nói dối!"
+      "vi": "Đồ nói dối! Nói dối!",
+      "fr": "Menteur ! Menteur !",
+      "ar": "كذّاب! كذّاب!"
     },
     {
       "en": "Enough! That's nonsense!",
-      "vi": "Đủ rồi! Toàn vớ vẩn!"
+      "vi": "Đủ rồi! Toàn vớ vẩn!",
+      "fr": "Ça suffit ! C’est n’importe quoi !",
+      "ar": "بكفّي! هيدا حكي فاضي!"
     },
     {
       "en": "You don't get to accuse me!",
-      "vi": "Cậu không có tư cách tố cáo tôi!"
+      "vi": "Cậu không có tư cách tố cáo tôi!",
+      "fr": "Tu n’as pas le droit de m’accuser !",
+      "ar": "ما إلك حق تتّهمني!"
     }
   ],
   "agree": [
     {
       "en": "I agree. He's hiding something.",
-      "vi": "Tôi đồng ý. Hắn đang giấu điều gì đó."
+      "vi": "Tôi đồng ý. Hắn đang giấu điều gì đó.",
+      "fr": "Je suis d’accord. Il cache quelque chose.",
+      "ar": "معك حق. عم يخبّي شي."
     },
     {
       "en": "Yeah, I saw that too!",
-      "vi": "Đúng, tôi cũng thấy vậy!"
+      "vi": "Đúng, tôi cũng thấy vậy!",
+      "fr": "Ouais, je l’ai vu aussi !",
+      "ar": "إي، أنا كمان شفت هيك!"
     },
     {
       "en": "Think about it. It adds up.",
-      "vi": "Nghĩ mà xem. Khớp hết còn gì."
+      "vi": "Nghĩ mà xem. Khớp hết còn gì.",
+      "fr": "Réfléchis. Ça colle.",
+      "ar": "فكّر فيها. الأمور ماشية."
     }
   ],
   "panic": [
     {
       "en": "We're running out of time!",
-      "vi": "Sắp hết giờ rồi!"
+      "vi": "Sắp hết giờ rồi!",
+      "fr": "On manque de temps !",
+      "ar": "عم يخلص الوقت!"
     },
     {
       "en": "I don't want to lose another one!",
-      "vi": "Tôi không muốn mất thêm ai nữa!"
+      "vi": "Tôi không muốn mất thêm ai nữa!",
+      "fr": "Je ne veux pas en perdre un autre !",
+      "ar": "ما بدّي نخسر حدا كمان!"
     }
   ],
   "mock": [
     {
       "en": "Ha! Nice try.",
-      "vi": "Ha! Cố lắm đấy."
+      "vi": "Ha! Cố lắm đấy.",
+      "fr": "Ha ! Bien essayé.",
+      "ar": "ها! حاولت منيح."
     },
     {
       "en": "Oh, that's rich. Really.",
-      "vi": "Ôi, nghe hay đấy. Thật luôn."
+      "vi": "Ôi, nghe hay đấy. Thật luôn.",
+      "fr": "Oh, elle est bonne, celle-là. Vraiment.",
+      "ar": "يا سلام، هيدي حلوة. بجدّ."
     },
     {
       "en": "Sure. And I'm the Queen of England.",
-      "vi": "Ừ. Và tôi là Nữ hoàng Anh đấy."
+      "vi": "Ừ. Và tôi là Nữ hoàng Anh đấy.",
+      "fr": "Bien sûr. Et moi, je suis la reine d’Angleterre.",
+      "ar": "أكيد. وأنا ملكة إنكلترا."
     }
   ],
   "laugh": [
     {
       "en": "Ha ha ha ha ha!",
-      "vi": "(cười) Ha ha ha ha ha!"
+      "vi": "(cười) Ha ha ha ha ha!",
+      "fr": "Ha ha ha ha ha !",
+      "ar": "هاهاهاهاها!"
     },
     {
       "en": "Hah hah hah hah!",
-      "vi": "(cười lớn) Hà hà hà hà!"
+      "vi": "(cười lớn) Hà hà hà hà!",
+      "fr": "Hah hah hah hah !",
+      "ar": "هاه هاه هاه هاه!"
     },
     {
       "en": "Heh heh heh. Hah hah!",
-      "vi": "(cười khẩy) Hê hê hê... Ha ha!"
+      "vi": "(cười khẩy) Hê hê hê... Ha ha!",
+      "fr": "Hé hé hé. Hah hah !",
+      "ar": "هيه هيه هيه. هاه هاه!"
     }
   ],
   "scream": [
     {
       "en": "Aaaaaaaah!",
-      "vi": "AAAAAAAAH!"
+      "vi": "AAAAAAAAH!",
+      "fr": "Aaaaaaaah !",
+      "ar": "آآآآآآه!"
     },
     {
       "en": "Noooo! Aaaargh!",
-      "vi": "KHÔNGGG! AAAARGH!"
+      "vi": "KHÔNGGG! AAAARGH!",
+      "fr": "Nooon ! Aaaargh !",
+      "ar": "لااا! آآآرغ!"
     }
   ],
   "gasp": [
     {
       "en": "Huh?!",
-      "vi": "(hít vào) Hả?!"
+      "vi": "(hít vào) Hả?!",
+      "fr": "Hein ?!",
+      "ar": "هاه؟!"
     },
     {
       "en": "What?!",
-      "vi": "(giật mình) Cái gì?!"
+      "vi": "(giật mình) Cái gì?!",
+      "fr": "Quoi ?!",
+      "ar": "شو؟!"
     }
   ],
   "grunt": [
     {
       "en": "Hmph.",
-      "vi": "Hừ."
+      "vi": "Hừ.",
+      "fr": "Pff.",
+      "ar": "تشش."
     },
     {
       "en": "Ugh.",
-      "vi": "Ức..."
+      "vi": "Ức...",
+      "fr": "Pfff.",
+      "ar": "أوف."
     },
     {
       "en": "Oh, please.",
-      "vi": "Thôi đi."
+      "vi": "Thôi đi.",
+      "fr": "Oh, je t’en prie.",
+      "ar": "أوه، عالله."
     }
   ]
 }

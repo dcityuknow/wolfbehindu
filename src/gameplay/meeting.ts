@@ -15,6 +15,7 @@ import { clearCombat } from "./combat";
 import { ctx } from "../web3/context";
 import { callMeeting, castVote, fetchStatuses, getRoom, parseEvents, tallyAndFinalize, reportFriendlyKill, setBotPlan, botsCatchUp } from "../web3/chain";
 import { ensureActed, finish, nextRound, checkpoint, scheduleDummyAct } from "./round";
+import { endBecauseVotedOut } from "./gameover";
 import { splash, hideSplash } from "../ui/hud";
 import { UI } from "../story";
 import { sfx, cineSfx } from "../audio";
@@ -22,6 +23,7 @@ import { sfx, cineSfx } from "../audio";
 const SEALED: Record<string, string> = {
   en: "🔒 Ballot sealed — waiting for the clock…", vi: "🔒 Phiếu đã niêm — chờ hết giờ họp…", zh: "🔒 选票已加密封存——等待倒计时结束…", ru: "🔒 Бюллетень запечатан — ждём конца таймера…", uk: "🔒 Бюлетень запечатано — чекаємо кінця таймера…",
   ko: "🔒 투표가 봉인되었습니다 — 타이머 종료 대기 중…", id: "🔒 Suara tersegel — menunggu waktu habis…", fil: "🔒 Selyado na ang boto — hinihintay ang oras…", hi: "🔒 वोट सील हो गया — टाइमर ख़त्म होने का इंतज़ार…", bn: "🔒 ব্যালট সিল করা হয়েছে — টাইমার শেষ হওয়ার অপেক্ষা…",
+  fr: "🔒 Bulletin scellé — on attend la fin du chrono…", ar: "🔒 تم ختم ورقة التصويت — منستنى لينتهي الوقت…",
 };
 let beat = -1;   // last second at which the countdown heartbeat played
 export const ejecting = { cur: null as null | { e: (typeof entities)[number]; t: number; dx: number; dz: number; done: () => void } };
@@ -178,7 +180,8 @@ async function vote(t: number | null) {
     const slot = ej ? Number(ej.args.slotId) : null;
     if (ej && ej.args.wasImpostor) emit({ type: "vote:spyEjected" });
     await trib.resolve(slot, !!(ej && ej.args.wasImpostor)); trib = null;   // công bố + xử bắn (hoặc "hòa")
-    if (slot !== null) { const e = entities[slot]; if (slot === G.slot) G.ghost = true; G.dead.add(slot); e.out = true; e.g.visible = false; }
+    if (slot === G.slot) { endBecauseVotedOut(!!(ej && ej.args.wasImpostor), end ? Number(end.args.winner) : null); return; }   // chính bạn bị xử bắn → GAME OVER, về màn chờ (không chơi tiếp dạng hồn ma)
+    if (slot !== null) { const e = entities[slot]; G.dead.add(slot); e.out = true; e.g.visible = false; }
     if (end) finish(Number(end.args.winner)); else nextRound();
   } catch (e: any) {
     // Never loop: stop auto-voting and offer a manual retry button. Giao dịch lỗi -> dừng phiên tòa, mở lại màn họp.

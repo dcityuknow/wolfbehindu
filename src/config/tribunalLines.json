@@ -12,7 +12,9 @@
       "id": "Ini dia... semua surat suara. Coba kulihat.",
       "fil": "Ito na... bawat balota. Tingnan natin.",
       "hi": "लो... हर एक मतपत्र। देखता हूँ।",
-      "bn": "এই যে... প্রতিটি ব্যালট। দেখি তো।"
+      "bn": "এই যে... প্রতিটি ব্যালট। দেখি তো।",
+      "fr": "Voilà… chaque bulletin. Voyons voir.",
+      "ar": "ها نحنا… كل ورقة تصويت. خلّيني شوف."
     },
     {
       "emo": "read",
@@ -25,7 +27,9 @@
       "id": "Satu... dua... tiga... hmm.",
       "fil": "Isa... dalawa... tatlo... hmm.",
       "hi": "एक... दो... तीन... हम्म।",
-      "bn": "এক... দুই... তিন... হুম।"
+      "bn": "এক... দুই... তিন... হুম।",
+      "fr": "Un… deux… trois… hmm.",
+      "ar": "واحد… تنين… تلاتة… همم."
     },
     {
       "emo": "shock",
@@ -38,7 +42,9 @@
       "id": "Tunggu... apa ini? Tidak mungkin...",
       "fil": "Teka... ano ito? Hindi puwede...",
       "hi": "रुको... ये क्या है? ऐसा नहीं हो सकता...",
-      "bn": "দাঁড়াও... এটা কী? এটা হতে পারে না..."
+      "bn": "দাঁড়াও... এটা কী? এটা হতে পারে না...",
+      "fr": "Attendez… c’est quoi, ça ? Ce n’est pas possible…",
+      "ar": "استنّوا… شو هيدا؟ مش معقول…"
     },
     {
       "emo": "shock",
@@ -51,7 +57,9 @@
       "id": "Semuanya... aku tidak percaya mataku.",
       "fil": "Lahat kayo... hindi ako makapaniwala.",
       "hi": "सब लोग... मुझे अपनी आँखों पर यक़ीन नहीं हो रहा।",
-      "bn": "সবাই... আমি নিজের চোখকে বিশ্বাস করতে পারছি না।"
+      "bn": "সবাই... আমি নিজের চোখকে বিশ্বাস করতে পারছি না।",
+      "fr": "Tout le monde… je n’en crois pas mes yeux.",
+      "ar": "يا جماعة… ما عم صدّق عيوني."
     },
     {
       "emo": "anger",
@@ -64,7 +72,9 @@
       "id": "Sudah kuduga! Aku sudah tahu dari awal!",
       "fil": "Alam ko na! Alam ko na simula pa lang!",
       "hi": "मुझे पता था! मुझे शुरू से पता था!",
-      "bn": "আমি জানতাম! আমি শুরু থেকেই জানতাম!"
+      "bn": "আমি জানতাম! আমি শুরু থেকেই জানতাম!",
+      "fr": "Je le savais ! Je l’ai toujours su !",
+      "ar": "كنت عارف! كنت عارف من الأول!"
     },
     {
       "emo": "rage",
@@ -77,7 +87,9 @@
       "id": "Ada yang membohongi kita selama ini!",
       "fil": "May nagsisinungaling sa atin buong oras na ito!",
       "hi": "कोई इस पूरे वक़्त हमसे झूठ बोल रहा था!",
-      "bn": "কেউ এতক্ষণ আমাদের সঙ্গে মিথ্যা বলছিল!"
+      "bn": "কেউ এতক্ষণ আমাদের সঙ্গে মিথ্যা বলছিল!",
+      "fr": "Quelqu’un nous a menti depuis le début !",
+      "ar": "في حدا عم يكذب علينا من الأول!"
     },
     {
       "emo": "tense",
@@ -90,7 +102,9 @@
       "id": "Diam! Tunggu transaksi terkonfirmasi... baru aku bacakan namanya.",
       "fil": "Tahimik! Hintayin muna na makumpirma ang transaksyon... saka ko babasahin ang pangalan.",
       "hi": "चुप! ट्रांज़ैक्शन कन्फ़र्म होने तक रुको... फिर मैं नाम पढ़ूँगा।",
-      "bn": "চুপ! লেনদেন নিশ্চিত হওয়া পর্যন্ত অপেক্ষা করো... তারপর নাম পড়ব।"
+      "bn": "চুপ! লেনদেন নিশ্চিত হওয়া পর্যন্ত অপেক্ষা করো... তারপর নাম পড়ব।",
+      "fr": "Silence ! Attendez que la transaction soit confirmée… ensuite je lirai le nom.",
+      "ar": "سكوت! استنّوا لتتأكّد المعاملة… وبعدها بقرا الاسم."
     }
   ],
   "wait": [
@@ -105,7 +119,9 @@
       "id": "Surat suara masih didekripsi di on-chain...",
       "fil": "Dinedecrypt pa rin ang mga balota sa on-chain...",
       "hi": "मतपत्र अभी भी ऑन-चेन डिक्रिप्ट हो रहे हैं...",
-      "bn": "ব্যালটগুলো এখনও অন-চেইনে ডিক্রিপ্ট হচ্ছে..."
+      "bn": "ব্যালটগুলো এখনও অন-চেইনে ডিক্রিপ্ট হচ্ছে...",
+      "fr": "Les bulletins sont encore en cours de déchiffrement sur la chaîne…",
+      "ar": "ورقات التصويت لسّا عم تنفك تشفيرها عالسلسلة…"
     },
     {
       "emo": "tense",
@@ -118,7 +134,9 @@
       "id": "Jangan ada yang bergerak. Hasilnya hampir keluar.",
       "fil": "Walang gagalaw. Malapit na ang resulta.",
       "hi": "कोई हिलना मत। नतीजा बस आने ही वाला है।",
-      "bn": "কেউ নড়বে না। ফল প্রায় এসে গেছে।"
+      "bn": "কেউ নড়বে না। ফল প্রায় এসে গেছে।",
+      "fr": "Que personne ne bouge. Le résultat arrive presque.",
+      "ar": "ما حدا يتحرّك. النتيجة قربت."
     },
     {
       "emo": "read",
@@ -131,7 +149,9 @@
       "id": "Aku perlu memeriksa setiap lembar sekali lagi.",
       "fil": "Kailangan kong suriin ulit ang bawat papel.",
       "hi": "मुझे हर पर्ची एक बार फिर जाँचनी होगी।",
-      "bn": "আমাকে প্রতিটি স্লিপ আরেকবার যাচাই করতে হবে।"
+      "bn": "আমাকে প্রতিটি স্লিপ আরেকবার যাচাই করতে হবে।",
+      "fr": "Je dois revérifier chaque bulletin une fois de plus.",
+      "ar": "لازم راجع كل ورقة مرة تانية."
     },
     {
       "emo": "tense",
@@ -144,7 +164,9 @@
       "id": "Sebentar lagi...",
       "fil": "Sandali na lang...",
       "hi": "बस थोड़ी देर और...",
-      "bn": "আর একটু..."
+      "bn": "আর একটু...",
+      "fr": "Encore un instant…",
+      "ar": "لحظة كمان…"
     },
     {
       "emo": "anger",
@@ -157,7 +179,9 @@
       "id": "Ayo... blok berikutnya, cepatlah.",
       "fil": "Dali na... susunod na block, bilis.",
       "hi": "चलो... अगला ब्लॉक कहाँ है, जल्दी करो।",
-      "bn": "চলো... পরের ব্লক কোথায়, তাড়াতাড়ি।"
+      "bn": "চলো... পরের ব্লক কোথায়, তাড়াতাড়ি।",
+      "fr": "Allez… le prochain bloc, dépêche-toi.",
+      "ar": "يلا… البلوك الجاي، عجّل."
     },
     {
       "emo": "shock",
@@ -170,7 +194,9 @@
       "id": "Tunggu... tanda tangannya masuk.",
       "fil": "Sandali... paparating na ang pirma.",
       "hi": "रुको... सिग्नेचर आ रहा है।",
-      "bn": "দাঁড়াও... সিগনেচার আসছে।"
+      "bn": "দাঁড়াও... সিগনেচার আসছে।",
+      "fr": "Attendez… la signature arrive.",
+      "ar": "استنّوا… التوقيع عم يوصل."
     }
   ],
   "announce": {
@@ -184,7 +210,9 @@
       "id": "Hasilnya sudah keluar.",
       "fil": "Nandito na ang resulta.",
       "hi": "नतीजा आ गया है।",
-      "bn": "ফল এসে গেছে।"
+      "bn": "ফল এসে গেছে।",
+      "fr": "Le résultat est tombé.",
+      "ar": "النتيجة طلعت."
     },
     "before": {
       "en": "The one cast out of this squad... is...",
@@ -196,7 +224,9 @@
       "id": "Orang yang dikeluarkan dari regu ini... adalah...",
       "fil": "Ang itinatakwil sa skwad na ito... ay si...",
       "hi": "इस दस्ते से निकाला जाने वाला शख़्स... है...",
-      "bn": "এই দল থেকে যাকে বাদ দেওয়া হচ্ছে... সে হলো..."
+      "bn": "এই দল থেকে যাকে বাদ দেওয়া হচ্ছে... সে হলো...",
+      "fr": "Celui qui est expulsé de cette escouade… c’est…",
+      "ar": "اللي رح ينطرد من هالفرقة… هو…"
     },
     "name": {
       "en": "{0}!",
@@ -208,7 +238,9 @@
       "id": "{0}!",
       "fil": "{0}!",
       "hi": "{0}!",
-      "bn": "{0}!"
+      "bn": "{0}!",
+      "fr": "{0} !",
+      "ar": "{0}!"
     },
     "self": {
       "en": "The name on the slip... no... it's... ME?!",
@@ -220,7 +252,9 @@
       "id": "Nama di kertas ini... bukan... ini... AKU?!",
       "fil": "Ang pangalan sa papel... hindi... ako... ako?!",
       "hi": "पर्ची पर नाम... नहीं... ये तो... मैं?!",
-      "bn": "স্লিপে নামটা... না... এটা... আমি?!"
+      "bn": "স্লিপে নামটা... না... এটা... আমি?!",
+      "fr": "Le nom sur le bulletin… non… c’est… MOI ?!",
+      "ar": "الاسم عالورقة… لا… هو… أنا؟!"
     },
     "tie": {
       "en": "The votes are split. Nobody is cast out today.",
@@ -232,7 +266,9 @@
       "id": "Suara seri. Hari ini tidak ada yang dikeluarkan.",
       "fil": "Pantay ang boto. Walang itatakwil ngayon.",
       "hi": "वोट बराबर बँटे हैं। आज किसी को नहीं निकाला जाएगा।",
-      "bn": "ভোট সমান সমান। আজ কেউ বাদ যাচ্ছে না।"
+      "bn": "ভোট সমান সমান। আজ কেউ বাদ যাচ্ছে না।",
+      "fr": "Les voix sont partagées. Personne n’est expulsé aujourd’hui.",
+      "ar": "الأصوات انقسمت. ما حدا بينطرد اليوم."
     }
   },
   "plea": [
@@ -246,7 +282,9 @@
       "id": "Tidak! Bukan aku! Aku tidak bersalah, aku bersumpah!",
       "fil": "Hindi! Hindi ako! Inosente ako, sumpa!",
       "hi": "नहीं! मैं नहीं! मैं बेक़सूर हूँ, क़सम से!",
-      "bn": "না! আমি না! আমি নির্দোষ, শপথ করে বলছি!"
+      "bn": "না! আমি না! আমি নির্দোষ, শপথ করে বলছি!",
+      "fr": "Non ! Pas moi ! Je suis innocent, je le jure !",
+      "ar": "لا! مش أنا! أنا بريء، بحلف!"
     },
     {
       "en": "You're making a mistake! Please!",
@@ -258,7 +296,9 @@
       "id": "Kalian salah! Kumohon!",
       "fil": "Nagkakamali kayo! Pakiusap!",
       "hi": "तुम लोग ग़लती कर रहे हो! प्लीज़!",
-      "bn": "তোমরা ভুল করছ! দয়া করো!"
+      "bn": "তোমরা ভুল করছ! দয়া করো!",
+      "fr": "Vous faites une erreur ! Je vous en prie !",
+      "ar": "عم تغلطوا! الله يخليكن!"
     }
   ],
   "strip": [
@@ -272,7 +312,9 @@
       "id": "Tangkap dia! Lucuti bajunya. Ambil senjatanya.",
       "fil": "Hulihin siya! Hubaran. Kunin ang armas niya.",
       "hi": "पकड़ो उसे! कपड़े उतारो। उसका हथियार ले लो।",
-      "bn": "ধরো ওকে! জামা খুলে নাও। অস্ত্র কেড়ে নাও।"
+      "bn": "ধরো ওকে! জামা খুলে নাও। অস্ত্র কেড়ে নাও।",
+      "fr": "Attrapez-le ! Déshabillez-le. Prenez son arme.",
+      "ar": "مسكوه! جرّدوه. خدوا سلاحو."
     }
   ],
   "tie": [
@@ -286,7 +328,9 @@
       "id": "Ikat dia ke pohon itu!",
       "fil": "Itali siya sa punong iyon!",
       "hi": "उसे उस पेड़ से बाँध दो!",
-      "bn": "ওকে ওই গাছে বেঁধে ফেলো!"
+      "bn": "ওকে ওই গাছে বেঁধে ফেলো!",
+      "fr": "Attachez-le à cet arbre !",
+      "ar": "ربطوه بهالشجرة!"
     }
   ],
   "begging": [
@@ -300,7 +344,9 @@
       "id": "Kumohon... aku mohon... kita ini satu tim...",
       "fil": "Pakiusap... nagmamakaawa ako... magkakampi tayo...",
       "hi": "प्लीज़... मैं हाथ जोड़ता हूँ... हम एक टीम हैं...",
-      "bn": "দয়া করো... আমি মিনতি করছি... আমরা তো একই দল..."
+      "bn": "দয়া করো... আমি মিনতি করছি... আমরা তো একই দল...",
+      "fr": "S’il vous plaît… je vous en supplie… on est une équipe…",
+      "ar": "الله يخليكن… عم ترجّاكن… نحنا فريق…"
     }
   ],
   "squad": [
@@ -315,7 +361,9 @@
       "id": "Regu tembak, ambil posisi!",
       "fil": "Firing squad, pumuwesto!",
       "hi": "फ़ायरिंग स्क्वाड, पोज़ीशन लो!",
-      "bn": "ফায়ারিং স্কোয়াড, পজিশন নাও!"
+      "bn": "ফায়ারিং স্কোয়াড, পজিশন নাও!",
+      "fr": "Peloton d’exécution, en position !",
+      "ar": "فرقة الإعدام، خدوا مواقعكن!"
     },
     {
       "key": "load",
@@ -328,7 +376,9 @@
       "id": "Isi peluru!",
       "fil": "Kargahan!",
       "hi": "लोड करो!",
-      "bn": "লোড করো!"
+      "bn": "লোড করো!",
+      "fr": "Chargez !",
+      "ar": "عبّوا!"
     },
     {
       "key": "aim",
@@ -341,7 +391,9 @@
       "id": "Bidik!",
       "fil": "Itutok!",
       "hi": "निशाना साधो!",
-      "bn": "নিশানা করো!"
+      "bn": "নিশানা করো!",
+      "fr": "En joue !",
+      "ar": "صوّبوا!"
     },
     {
       "key": "fire",
@@ -354,7 +406,9 @@
       "id": "TEMBAK!",
       "fil": "PUTOK!",
       "hi": "फ़ायर!",
-      "bn": "ফায়ার!"
+      "bn": "ফায়ার!",
+      "fr": "FEU !",
+      "ar": "نار!"
     }
   ],
   "after": [
@@ -368,7 +422,9 @@
       "id": "Sudah selesai. Semoga kita memilih dengan benar.",
       "fil": "Tapos na. Sana tama ang napili natin.",
       "hi": "हो गया। उम्मीद है हमने सही चुना।",
-      "bn": "শেষ হলো। আশা করি আমরা ঠিক সিদ্ধান্ত নিয়েছি।"
+      "bn": "শেষ হলো। আশা করি আমরা ঠিক সিদ্ধান্ত নিয়েছি।",
+      "fr": "C’est fait. J’espère qu’on a fait le bon choix.",
+      "ar": "خلص. بتمنّى نكون اخترنا صح."
     }
   ],
   "tag": {
@@ -381,6 +437,8 @@
     "id": "● MENGHITUNG SUARA DI ON-CHAIN…",
     "fil": "● BINIBILANG ANG MGA BOTO SA ON-CHAIN…",
     "hi": "● ऑन-चेन वोटों की गिनती हो रही है…",
-    "bn": "● অন-চেইনে ভোট গণনা চলছে…"
+    "bn": "● অন-চেইনে ভোট গণনা চলছে…",
+    "fr": "● DÉPOUILLEMENT DES BULLETINS SUR LA CHAÎNE…",
+    "ar": "● عم نعدّ الأصوات عالسلسلة…"
   }
 }

@@ -51,7 +51,9 @@ export function initPvp() {
   });
   root.addEventListener("input", (e) => {   // keep the "Entry X cUSDT" label on the staked Quick Match tile in sync
     const t = e.target as HTMLInputElement;
-    if (t.id === "pvStake") document.querySelectorAll("[data-stakelbl]").forEach((el) => (el.textContent = t.value || "0"));
+    if (t.id !== "pvStake") return;
+    document.querySelectorAll("[data-stakelbl]").forEach((el) => (el.textContent = t.value || "0"));
+    document.querySelectorAll<HTMLElement>(".pl-chip").forEach((el) => el.classList.toggle("on", el.dataset.act === `stake:${t.value}`));
   });
   const m = /[?&]room=(\d+)/.exec(location.search);
   if (m) { void open(); setTimeout(() => { const i = document.getElementById("pvJoinId") as HTMLInputElement | null; if (i) i.value = m[1]; }, 50); }
@@ -70,42 +72,12 @@ const MAXP = 7;
 async function home() {
   S.inRoom = false; clearInterval(S.timer);
   const staking = P.stakingEnabled();
-  const stakeCard = staking
-    ? `<section class="pv-card">${U.cardHead(U.ico("coins", "#ffd24d"), `${U.stepBadge(1)} Entry stake`, "cUSDT each player pays · 0 = free room")}
-        <div class="pv-stakein"><input id="pvStake" type="number" min="0" step="any" value="1" aria-label="Entry stake in cUSDT"><span>cUSDT</span></div>
-        <div class="pv-presets">${[0, 1, 5, 10, 50].map((n) => `<button class="g" data-act="stake:${n}">${n === 0 ? "Free" : n}</button>`).join("")}</div>
-        <div class="pv-note gold">${U.iconSvg("lock")}<span>Stakes move as <b>ERC-7984 encrypted transfers</b> into a vault: nobody sees balances or the pot. The winning side shares it.</span></div>
-        <div class="pv-bal"><button class="g" data-act="bal">🔓 Show my balance</button><span id="pvBal" class="dim"></span></div></section>`
-    : `<section class="pv-card pv-off">${U.cardHead(U.ico("coins", "#7c89d6"), `${U.stepBadge(1)} Entry stake`, "Not available on this deployment")}
-        <div class="pv-note">${U.iconSvg("lock")}<span>Staking is off (no cUSDT / vault configured): free rooms only.</span></div></section>`;
-  const quickCard = `<section class="pv-card">${U.cardHead(U.ico("bolt", "#ffd24d"), `${U.stepBadge(2)} Quick Match`, "Jump into the fullest public lobby with the same entry fee, or open a new one. Start it at 3+ players (the host, or anyone after 2 minutes).")}
-      <div class="pv-modes">
-        <button class="pv-mode" data-act="quick0"><span class="m1">${U.iconSvg("bolt")} Quick Match — free</span><span class="m2">No stake · just play</span></button>
-        ${staking ? `<button class="pv-mode stk" data-act="quick1"><span class="m1">${U.iconSvg("coins")} Quick Match — staked</span><span class="m2">Entry <b data-stakelbl>1</b> cUSDT · winners share the pot</span></button>` : ""}
-      </div>
-      <div class="pv-open"><h4>Open lobbies</h4><div id="pvOpen" class="pv-rooms"><div class="pv-empty">Looking for open lobbies…</div></div></div></section>`;
-  body().innerHTML = `
-  <div class="pv-top"><button class="g" data-act="close">← Back to menu</button><span class="sp"></span><button class="g" data-act="board">🏆 Leaderboard</button></div>
-  <section class="pv-hero"><div><h2>Encrypted <em>table</em> · PvP</h2>
-    <p class="lead">3 to 7 real players. One of you is a secret <b>spy</b> — dealt by the Zama coprocessor, readable only by its owner. Tasks, kills and votes happen on-chain as ciphertext.</p>
-    <div class="pv-chips">${U.chip(`${U.iconSvg("lock")} Roles hidden by FHE`)}${U.chip(`${U.iconSvg("ballot")} Secret votes`)}${U.chip(`${U.iconSvg("coins")} Private stakes`, "gold")}</div></div>${U.heroArt()}</section>
-  <div class="pv-grid pv-g-12">${stakeCard}${quickCard}</div>
-  <div class="pv-grid pv-g-2">
-   <section class="pv-card">${U.cardHead(U.ico("key", "#9fb0ff"), "Create a private room", "Invite friends with a room ID or link.")}
-     <label class="pv-switch"><input id="pvPublic" type="checkbox"><i></i><span>Also list it in Quick Match</span></label>
-     <div class="pv-btnrow col"><button class="big" data-act="create0">Create free room</button>${staking ? `<button class="big go" data-act="create1">Create staked room</button>` : ""}</div>
-     <p class="dim" style="margin-top:10px">Share the room link or its ID with your friends.</p></section>
-   <section class="pv-card">${U.cardHead(U.ico("ticket", "#6be39a"), "Join a room", "Got an invite? Type the room ID.")}
-     <input id="pvJoinId" type="number" min="1" placeholder="Room ID, e.g. 5" aria-label="Room ID">
-     <div class="pv-btnrow col"><button class="big" data-act="join">Join room</button></div>
-     <p class="dim" style="margin-top:10px">Staked rooms ask you to approve the vault as cUSDT operator first.</p></section>
-  </div>
-  ${U.howItWorks()}${logBox()}`;
+  body().innerHTML = U.lobbyHtml(staking) + logBox();
   void P.openRooms().then((rs) => {
     const el = document.getElementById("pvOpen"); if (!el) return;
     el.innerHTML = rs.length
       ? rs.slice(0, 6).map((r) => `<div class="pv-room"><span class="rid">#${r.id}</span><span>${U.dots(r.players, MAXP)} <small class="dim pv-cnt">${r.players}/${MAXP}</small></span><span class="fee${r.stake > 0n ? " paid" : ""}">${r.stake > 0n ? fmt(r.stake) + " cUSDT" : "Free"}</span><button data-act="joinopen:${r.id}:${r.stake}">Join</button></div>`).join("")
-      : `<div class="pv-empty">No open lobby right now — Quick Match will open one.</div>`;
+      : `<div class="pv-empty pl-radar">No lobby yet. Be the first!</div>`;
   }).catch(() => { const el = document.getElementById("pvOpen"); if (el) el.innerHTML = `<div class="pv-empty">Couldn't load lobbies. Quick Match still works.</div>`; });
 }
 

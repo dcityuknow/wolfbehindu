@@ -14,12 +14,12 @@ import { startSay, endSay, react, look, tileEl, setWarn, heat, isTalking, fireGu
 type Intent = keyof typeof LINES;
 interface Line { en: string; vi: string }
 const L = LINES as Record<Intent, Line[]>;
-const BCP: Record<string, string> = { vi: "vi-VN", en: "en-US", ru: "ru-RU", ng: "en-NG", bn: "bn-BD", id: "id-ID", hi: "hi-IN", zh: "zh-CN", fil: "fil-PH", uk: "uk-UA", ko: "ko-KR" };
+const BCP: Record<string, string> = { vi: "vi-VN", en: "en-US", ru: "ru-RU", ng: "en-NG", bn: "bn-BD", id: "id-ID", hi: "hi-IN", zh: "zh-CN", fil: "fil-PH", uk: "uk-UA", ko: "ko-KR", fr: "fr-FR", ar: "ar-LB" };
 const GAIN: Record<Intent, number> = { accuse: 1.25, suspect: 0.85, defend: 1.05, deflect: 0.95, shout: 1.4, agree: 0.95, panic: 1.15, mock: 1, laugh: 1.05, scream: 1.5, gasp: 0.95, grunt: 0.8 };
 /** ý -> biểu cảm khuôn mặt/cử chỉ của ô; các "tiếng không lời" không nhắm vào ai */
 const EMO_OF: Record<Intent, Emo> = { accuse: "accuse", suspect: "suspect", defend: "defend", deflect: "deflect", shout: "shout", agree: "agree", panic: "panic", mock: "mock", laugh: "mock", scream: "shout", gasp: "shock", grunt: "deflect" };
 const NO_TARGET_INTENT = new Set<Intent>(["panic", "laugh", "scream", "gasp", "grunt"]);
-const sub = (k: Intent, n: number) => (has(`meet.${k}.${n}`) ? t(`meet.${k}.${n}`) : locale.lang === "vi" ? L[k][n].vi : L[k][n].en);
+const sub = (k: Intent, n: number) => (has(`meet.${k}.${n}`) ? t(`meet.${k}.${n}`) : (L[k][n] as unknown as Record<string, string>)[locale.lang] ?? L[k][n].en);   // dòng phụ đề: lấy theo ngôn ngữ nếu JSON có (vi, fr, ar…), không thì tiếng Anh
 
 interface Ctx { me: number; alive: () => number[]; left: () => number; log: (who: number, text: string) => void }
 let ctx: Ctx | null = null, timer = 0, t0 = 0, nextAt = 0, acc = 0;
@@ -112,7 +112,7 @@ const add = (m: Map<number, Set<number>>, k: number, v: number) => { let q = m.g
 const shuffle = <T,>(a: T[]) => a.map((x) => [Math.random(), x] as const).sort((p, q) => p[0] - q[0]).map((p) => p[1]);
 type TKey = keyof typeof TRIAL;
 const TL = TRIAL as Record<TKey, Line[]>;
-const tsub = (k: TKey, n: number, tg?: number) => { const raw = has(`trial.${k}.${n}`) ? t(`trial.${k}.${n}`) : locale.lang === "vi" ? TL[k][n].vi : TL[k][n].en; return tg === undefined ? raw : raw.replace("{n}", NAMES[tg]); };
+const tsub = (k: TKey, n: number, tg?: number) => { const raw = has(`trial.${k}.${n}`) ? t(`trial.${k}.${n}`) : (TL[k][n] as unknown as Record<string, string>)[locale.lang] ?? TL[k][n].en; return tg === undefined ? raw : raw.replace("{n}", NAMES[tg]); };
 
 /** Nói một câu và đợi nó nói xong (hoặc bị cắt). Không tính vào "độ nóng", không bị chặn bởi hold. */
 function sayClip(i: number, o: { file: string; text: string; en: string; emo: Emo; target?: number; gain?: number; onStart?: (clip: Clip) => void }): Promise<void> {
