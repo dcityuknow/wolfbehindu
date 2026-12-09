@@ -93,6 +93,12 @@ export const ENDING = {
     spy: "Your careless gunfire blew your cover. The squad gunned you down on suspicion alone — no vote, no proof, no victory for anyone.",
     over: "GAME OVER — the mission ended before the spy was found.",
   },
+  voted: {
+    title: "☠ VOTED OUT — EXECUTED BY FIRING SQUAD",
+    spy: "The squad voted you out as the spy and carried out the sentence at the old tree.",
+    crew: "The squad voted you out as the spy — and they were wrong. You were executed at the old tree for a crime you never committed.",
+    over: "GAME OVER — you were voted out and executed.",
+  },
   absent: {
     title: "🕵 BRANDED THE SPY — HUNTED DOWN",
     crew: "A meeting was called and you did not reach the campfire within 30 seconds. The squad decided only a spy would stay away — and hunted you down.",

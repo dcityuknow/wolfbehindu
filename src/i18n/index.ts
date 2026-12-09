@@ -2,12 +2,13 @@
  * Đa ngôn ngữ + tự nhận quốc gia theo IP (lấy cách làm của game tham khảo "Block Arena").
  *  - Lần đầu vào: đoán quốc gia từ IP (api.country.is → ipapi.co), không được thì theo ngôn ngữ trình duyệt.
  *  - Người chơi bấm chọn ngôn ngữ ở menu → lưu lại (localStorage) và tải lại trang: lúc đó ngôn ngữ + lính đại diện đổi theo.
- *  - Lính đại diện của bạn (SQUAD[0] trong config.ts) = lính của quốc gia đó (11 quân phục có sẵn trong world/soldier.ts).
+ *  - Lính đại diện của bạn (SQUAD[0] trong config.ts) = lính của quốc gia đó (13 quân phục có sẵn trong world/soldier.ts; mỗi ván bốc 11 trong 13).
  * File này KHÔNG import file nào khác của game (boot.ts gọi resolveLocale() TRƯỚC khi nạp phần còn lại).
  */
 export const LANGS = [
   ["vi", "Tiếng Việt", "🇻🇳"], ["en", "English", "🇺🇸"], ["ru", "Русский", "🇷🇺"], ["ng", "Nigerian (Pidgin)", "🇳🇬"], ["bn", "বাংলা", "🇧🇩"], ["id", "Bahasa Indonesia", "🇮🇩"],
   ["hi", "हिन्दी", "🇮🇳"], ["zh", "中文", "🇨🇳"], ["fil", "Filipino", "🇵🇭"], ["uk", "Українська", "🇺🇦"], ["ko", "한국어", "🇰🇷"],
+  ["fr", "Français", "🇫🇷"], ["ar", "العربية (لبنان)", "🇱🇧"],
 ] as const;
 export type Lang = (typeof LANGS)[number][0];
 const isLang = (x: unknown): x is Lang => LANGS.some((l) => l[0] === x);
@@ -16,11 +17,13 @@ const isLang = (x: unknown): x is Lang => LANGS.some((l) => l[0] === x);
 const CC_LANG: Record<string, Lang> = {
   US: "en", GB: "en", AU: "en", CA: "en", IE: "en", NZ: "en", ZA: "en", VN: "vi", RU: "ru", BY: "ru", KZ: "ru", NG: "ng", BD: "bn", ID: "id",
   IN: "hi", CN: "zh", TW: "zh", HK: "zh", SG: "zh", PH: "fil", UA: "uk", KR: "ko",
+  FR: "fr", BE: "fr", CH: "fr", LU: "fr", MC: "fr", SN: "fr", CI: "fr", CM: "fr", CD: "fr", MG: "fr", ML: "fr", BF: "fr", NE: "fr", TG: "fr", BJ: "fr", GA: "fr", HT: "fr",
+  LB: "ar", SA: "ar", AE: "ar", EG: "ar", JO: "ar", SY: "ar", IQ: "ar", KW: "ar", QA: "ar", BH: "ar", OM: "ar", YE: "ar", PS: "ar", LY: "ar", TN: "ar", DZ: "ar", MA: "ar", SD: "ar",
 };
 /** Quốc gia có sẵn quân phục → mã lính (soldier.ts). */
-const CC_NATION: Record<string, string> = { VN: "vn", US: "us", RU: "ru", NG: "ng", BD: "bd", ID: "id", IN: "in", CN: "cn", PH: "ph", UA: "ua", KR: "kr" };
+const CC_NATION: Record<string, string> = { VN: "vn", US: "us", RU: "ru", NG: "ng", BD: "bd", ID: "id", IN: "in", CN: "cn", PH: "ph", UA: "ua", KR: "kr", FR: "fr", LB: "lb" };
 /** Ngôn ngữ → lính đại diện (dùng khi chọn tay, hoặc nước không có quân phục riêng như UK/AU → lính theo ngôn ngữ). */
-export const NATION_OF_LANG: Record<Lang, string> = { vi: "vn", en: "us", ru: "ru", ng: "ng", bn: "bd", id: "id", hi: "in", zh: "cn", fil: "ph", uk: "ua", ko: "kr" };
+export const NATION_OF_LANG: Record<Lang, string> = { vi: "vn", en: "us", ru: "ru", ng: "ng", bn: "bd", id: "id", hi: "in", zh: "cn", fil: "ph", uk: "ua", ko: "kr", fr: "fr", ar: "lb" };
 
 export const locale = { lang: "en" as Lang, nation: "us", cc: "", manual: false };
 
@@ -32,7 +35,7 @@ const ls = {
 function navLang(): Lang {
   const n = (navigator.language || "en").toLowerCase();
   if (n === "en-ng") return "ng";
-  const m: Record<string, Lang> = { en: "en", vi: "vi", ru: "ru", bn: "bn", id: "id", hi: "hi", zh: "zh", fil: "fil", tl: "fil", uk: "uk", ko: "ko" };
+  const m: Record<string, Lang> = { en: "en", vi: "vi", ru: "ru", bn: "bn", id: "id", hi: "hi", zh: "zh", fil: "fil", tl: "fil", uk: "uk", ko: "ko", fr: "fr", ar: "ar" };
   return m[n.split("-")[0]] ?? "en";
 }
 
@@ -59,7 +62,7 @@ export async function resolveLocale() {
     locale.lang = CC_LANG[cc] ?? navLang();
     locale.nation = CC_NATION[cc] ?? NATION_OF_LANG[locale.lang];
   }
-  document.documentElement.lang = locale.lang === "ng" ? "en" : locale.lang;
+  document.documentElement.lang = locale.lang === "ng" ? "en" : locale.lang === "ar" ? "ar-LB" : locale.lang;
 }
 
 /** Người chơi chọn ngôn ngữ ở menu: lưu → tải lại để cả chữ lẫn lính đại diện đổi theo. */

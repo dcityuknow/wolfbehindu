@@ -1,9 +1,10 @@
 import { $ } from "./dom";
-import { getEthProvider } from "../web3/provider";
+import { getEthProvider, hasWallet } from "../web3/provider";
 import { openWardrobe } from "./wardrobe";
 import { openMarket } from "./marketUi";
 import { clipHtml, mountClips } from "./ruleStage";
-import { walletDiagram } from "./walletDiagram";
+import { mountTech, TK_BTN } from "./techKnowledge";
+import { loadThumbs, peekThumbs } from "./modeThumbs";
 import { walletPanelHtml, mountWalletPanel } from "./walletPanel";
 import { t, LANGS, locale, chooseLang, type Lang } from "../i18n";
 import "../i18n/packs";
@@ -36,29 +37,33 @@ const MODE: Record<Lang, [string, string]> = {
   ng: ["Play alone", "Play with friends (PvP)"], bn: ["একা খেলুন", "বন্ধুদের সাথে খেলুন (PvP)"], id: ["Main sendiri", "Main bareng teman (PvP)"],
   hi: ["अकेले खेलें", "दोस्तों के साथ खेलें (PvP)"], zh: ["单人游戏", "好友对战 (PvP)"], fil: ["Maglaro mag-isa", "Maglaro kasama ang kaibigan (PvP)"],
   uk: ["Грати самому", "Грати з друзями (PvP)"], ko: ["혼자 플레이", "친구와 플레이 (PvP)"],
+  fr: ["Jouer en solo", "Jouer entre amis (PvP)"], ar: ["العب لوحدك", "العب مع رفقاتك (PvP)"],
 };
-/* Ảnh nền vẽ bằng SVG khối vuông (không cần tải file): đảo + lính. Solo = 1 lính lúc hoàng hôn; PvP = 2 phe đối mặt trong đêm. */
-const soldier = (x: number, c: string, s = 1) => `<g transform="translate(${x} 118) scale(${s} ${Math.abs(s)})"><path fill="#e0ac82" d="M-8-48h16v14h-16z"/><path fill="${c}" d="M-10-54h20v8h-20zM-12-34h24v24h-24zM-11-10h9v18h-9zM2-10h9v18h-9z"/><path fill="#14161f" d="M2-27h30v6h-30zM8-21h6v9h-6z"/></g>`;
-const thumbSvg = (mode: "solo" | "pvp") => {
-  const solo = mode === "solo";
-  return `<svg viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path fill="${solo ? "#e8895a" : "#2b2358"}" d="M0 0h320v180H0z"/><path fill="${solo ? "#ffe08a" : "#e8ecff"}" d="M244 22h30v30h-30z"/><path fill="${solo ? "#7a4a6a" : "#443a7a"}" d="M30 126V98h28V74h26V52h30v22h28v24h30v28z"/><path fill="#3f7d4a" d="M0 122h320v22H0z"/><path fill="#245a78" d="M0 144h320v36H0z"/>${solo ? soldier(160, "#4d6b35", 1.25) : soldier(80, "#3d6fb0", 1.1) + soldier(120, "#4d6b35") + soldier(240, "#a8433f", -1.1) + soldier(200, "#8a5a2c", -1)}</svg>`;
-};
-const modeCard = (id: string, mode: "solo" | "pvp", title: string, sub: string) => `<button id="${id}" class="mode ${mode}">${thumbSvg(mode)}<span><b>${title}</b><small>${sub}</small></span></button>`;
+/* Ảnh bìa = ảnh THẬT từ engine game (modeThumbs.ts). Trong lúc chờ chỉ hiện nền gradient điện ảnh (không còn hình vẽ phỏng). */
+const CACHED = peekThumbs();
+const modeCard = (id: string, mode: "solo" | "pvp", title: string, sub: string) =>
+  `<button id="${id}" class="hm ${mode}${CACHED ? " hasimg instant" : ""}"><div class="ph"></div><img alt="" decoding="async"${CACHED?.[mode] ? ` class="on" src="${CACHED[mode]}"` : ""}><span class="sheen"></span><span class="tag">${t(mode === "solo" ? "play.tagSolo" : "play.tagPvp")}</span><span class="live">${t("play.live")}</span>` +
+  `<span class="cap"><span><b>${title}</b><small>${sub}</small></span><span class="go">${t("play.go")} <i>▶</i></span></span></button>`;
 
+const PLAY_T: Record<Lang, string> = {
+  vi: "Chọn nhiệm vụ của bạn", en: "Choose your mission", ru: "Выбери миссию", ng: "Choose your mission", bn: "আপনার মিশন বেছে নিন", id: "Pilih misimu",
+  hi: "अपना मिशन चुनें", zh: "选择你的任务", fil: "Piliin ang misyon mo", uk: "Обери місію", ko: "임무를 선택하세요", fr: "Choisis ta mission", ar: "اختار مهمتك",
+};
 const connectHtml = () => `
-<div class="rg wal">
- ${walletDiagram()}
- <div class="card"><h3>${t("conn.chk.h")}</h3>
-  <p id="chk1">…</p><p id="chk2">…</p>
-  <p class="dim">${t("conn.tip")}</p>
-  <div class="modes">${modeCard("bPlay", "solo", MODE[locale.lang][0], t("conn.play"))}${modeCard("bPvp", "pvp", MODE[locale.lang][1], t("conn.pvp"))}</div>
-  <div id="mlog"></div></div>
+<div class="hero">
+ <div class="hero-head"><div class="hero-eyebrow">Z DELTA · SEPOLIA TESTNET</div><h2 class="hero-title">${PLAY_T[locale.lang]}</h2><p class="hero-sub">${t("play.sub")}</p></div>
+ <div class="hero-modes">${modeCard("bPlay", "solo", MODE[locale.lang][0], t("conn.play"))}${modeCard("bPvp", "pvp", MODE[locale.lang][1], t("conn.pvp"))}</div>
+ <div class="hero-foot"><span class="chip" id="chk1">…</span><span class="chip" id="chk2">…</span><p class="hero-tip">${t("conn.tip")}</p></div>
+ <div id="mlog"></div>
 </div>`;
 
 
 async function checkEnv() {
   const eth = await getEthProvider(), c1 = $("#chk1"), c2 = $("#chk2");
-  if (!eth) { c1.innerHTML = t("chk.none"); c2.textContent = ""; return; }
+  if (!eth) {   // chưa chọn ví trong tab này: chỉ báo có/không có ví, KHÔNG gửi request nào tới ví (tránh Keplr/ví chưa nhập tự bật tab)
+    if (await hasWallet()) { c1.textContent = t("chk.ok"); c2.textContent = t("chk.later"); } else { c1.innerHTML = t("chk.none"); c2.textContent = ""; }
+    return;
+  }
   c1.textContent = t("chk.ok");
   try {
     const id = await eth.request({ method: "eth_chainId" });
@@ -68,7 +73,7 @@ async function checkEnv() {
 
 /* ───────────── Thanh chọn ngôn ngữ (bấm → lưu → tải lại; lính đại diện đổi theo quốc gia) ───────────── */
 
-const PICK: Record<Lang, string> = { vi: "Chọn ngôn ngữ của bạn", en: "Choose your language", ru: "Выберите язык", ng: "Choose your language", bn: "আপনার ভাষা বেছে নিন", id: "Pilih bahasamu", hi: "अपनी भाषा चुनें", zh: "选择你的语言", fil: "Piliin ang wika mo", uk: "Оберіть мову", ko: "언어를 선택하세요" };
+const PICK: Record<Lang, string> = { vi: "Chọn ngôn ngữ của bạn", en: "Choose your language", ru: "Выберите язык", ng: "Choose your language", bn: "আপনার ভাষা বেছে নিন", id: "Pilih bahasamu", hi: "अपनी भाषा चुनें", zh: "选择你的语言", fil: "Piliin ang wika mo", uk: "Оберіть мову", ko: "언어를 선택하세요", fr: "Choisis ta langue", ar: "اختر لغتك" };
 /* Cờ vẽ bằng SVG: Windows không hiển thị emoji cờ (chỉ ra 2 chữ cái "VN", "CN"). */
 const R = (c: string, x = 0, y = 0, w = 30, h = 20) => `<path fill="${c}" d="M${x} ${y}h${w}v${h}h${-w}z"/>`;
 const C = (c: string, x: number, y: number, r: number) => `<circle fill="${c}" cx="${x}" cy="${y}" r="${r}"/>`;
@@ -85,6 +90,8 @@ const FLAG: Record<Lang, string> = {
   zh: R("#de2910") + star("#ffde00", 6, 6, 4) + [[12, 2], [14, 5], [14, 8.5], [12, 11]].map(([x, y]) => star("#ffde00", x, y, 1.4)).join(""),
   fil: R("#0038a8", 0, 0, 30, 10) + R("#ce1126", 0, 10, 30, 10) + P("#fff", "M0 0L17 10L0 20z") + C("#fcd116", 5.5, 10, 2.4) + star("#fcd116", 1.8, 3, 1.4) + star("#fcd116", 1.8, 17, 1.4) + star("#fcd116", 13.5, 10, 1.4),
   uk: R("#0057b7") + R("#ffd700", 0, 10, 30, 10),
+  fr: R("#fff") + R("#0055a4", 0, 0, 10, 20) + R("#ef4135", 20, 0, 10, 20),
+  ar: R("#fff") + R("#ed1c24", 0, 0, 30, 5) + R("#ed1c24", 0, 15, 30, 5) + P("#00a651", "M15 4.6L19 9.2h-2l3 3.6H10L13 9.2h-2z") + R("#6b4a2a", 14.4, 12.6, 1.2, 2),
   ko: R("#fff") + P("#cd2e3a", "M10 10a5 5 0 0 1 10 0z") + P("#0047a0", "M10 10a5 5 0 0 0 10 0z") + P("#000", "M3 5l4-3 1 1-4 3zM22 3l1-1 4 3-1 1zM3 15l1-1 4 3-1 1zM22 17l4-3 1 1-4 3z"),
 };
 const flagSvg = (l: Lang) => `<svg class="flag" viewBox="0 0 30 20" aria-hidden="true">${FLAG[l]}</svg>`;
@@ -97,11 +104,11 @@ const stripNum = (s: string) => s.replace(/^\s*\d+\s*[·.\-:]\s*/, "");
 export function initIntro(onPlay: () => void, onPvp?: () => void) {
   const ob = $("#ob");
   ob.innerHTML = `
-  <div id="obTop"><div class="brand"><span class="logo">🪂 Z Delta</span>${langBar()}</div>
+  <div id="obTop"><div class="brand"><span class="logo">🪂 Z Delta</span>${langBar()}<button id="tkBtn" aria-expanded="false">🧬 ${TK_BTN[locale.lang]}</button></div>
    <div class="obR"><nav id="obSteps"><b data-s="0">1 · ${stripNum(t("intro.step0"))} &amp; ${stripNum(t("intro.step1"))}</b><b data-s="1">2 · ${stripNum(t("intro.step2"))}</b></nav><button id="obWardrobe" class="wbtn">👕 ${t("wd.btn")}</button><button id="obMarket" class="wbtn">🏪 ${t("mk.btn")}</button><button id="obWallet" class="wbtn" aria-expanded="false">👛 ${t("gw.tab")} ▾</button></div></div>
   <div id="gwDrop" style="display:none">${walletPanelHtml()}</div>
   <section data-s="0"><h2>${t("intro.rulesH")}</h2>${rulesHtml()}</section>
-  <section data-s="1"><h2>${t("intro.playH")}</h2>${connectHtml()}</section>
+  <section data-s="1">${connectHtml()}</section>
   <div id="obNav"><button id="obBack" class="g">${t("intro.back")}</button><button id="obNext">${t("intro.next1")}</button></div>`;
 
   ob.querySelector("#lg")!.addEventListener("click", (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>(".lb"); if (b) chooseLang(b.dataset.l as Lang); });
@@ -112,6 +119,16 @@ export function initIntro(onPlay: () => void, onPvp?: () => void) {
   document.addEventListener("click", (e) => { if (!(e.target as HTMLElement).closest("#lg")) lgOpen(false); }, true);
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") lgOpen(false); });
 
+  let thumbsDone = false;
+  const paintThumbs = async () => {   // dựng ảnh bìa ngay khi game khởi động (lúc rảnh), không đợi tới màn Play
+    if (thumbsDone) return; thumbsDone = true;
+    const th = await loadThumbs();
+    for (const [id, src] of [["bPlay", th.solo], ["bPvp", th.pvp]] as const) {
+      const btn = ob.querySelector<HTMLElement>("#" + id), img = btn?.querySelector("img"); if (!btn || !img || !src || img.getAttribute("src") === src) continue;
+      img.onload = () => { img.classList.add("on"); btn.classList.add("hasimg"); }; img.src = src;
+    }
+  };
+  setTimeout(() => void paintThumbs(), CACHED ? 1500 : 150);   // có cache: chỉ kiểm tra ảnh shots/ ở nền; chưa có: dựng ngay sau khung hình đầu
   let step = 0;
   const set = (n: number) => {
     step = Math.max(0, Math.min(1, n));
@@ -127,7 +144,7 @@ export function initIntro(onPlay: () => void, onPvp?: () => void) {
   $("#obBack").onclick = () => set(step - 1); $("#obNext").onclick = () => set(step + 1);
   $("#bPlay").onclick = onPlay;
   $("#bPvp").onclick = () => onPvp?.();
-  mountClips(ob); mountWalletPanel();
+  mountClips(ob); mountWalletPanel(); mountTech($("#tkBtn"));
   // Ví: bấm nút ở góc trên phải → bảng ví xổ xuống đè lên trang (không phải một bước riêng); bấm ra ngoài / Esc để đóng
   const drop = $("#gwDrop"), wbtn = $("#obWallet");
   const place = () => { const r = wbtn.getBoundingClientRect(); drop.style.top = r.bottom + 6 + "px"; drop.style.maxHeight = `calc(100vh - ${r.bottom + 18}px)`; };

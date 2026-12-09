@@ -1,4 +1,5 @@
 import "../pvp.css";
+import "../pvpLobby.css";
 import { avatarOf } from "./avatars";
 import { COLORS } from "../config";
 
@@ -60,21 +61,38 @@ const card = (x: number, y: number, r: number, gold = false) =>
   <rect x="${x + 9}" y="${y + 17}" width="10" height="9" rx="2" fill="${gold ? "#ffd24d" : "#9fb0ff"}"/><path d="M${x + 11} ${y + 17}v-3a3 3 0 016 0v3" fill="none" stroke="${gold ? "#ffd24d" : "#9fb0ff"}" stroke-width="2"/></g>`;
 const sold = (x: number, y: number, s: number, c: string) => `<svg x="${x}" y="${y}" width="${s}" height="${Math.round((s * 56) / 48)}" viewBox="0 0 48 56">${soldierSvg(c).replace(/^<svg[^>]*>|<\/svg>$/g, "")}</svg>`;
 
-/** Hero banner: soldiers around a table of face-down (encrypted) role cards, a spy hiding among them. */
-export const heroArt = (): string => `<svg class="pv-heroart" viewBox="0 0 440 250" role="img" aria-label="Soldiers around a table of encrypted role cards">
- <defs><radialGradient id="pvhg" cx="50%" cy="58%" r="58%"><stop offset="0" stop-color="#5666f0" stop-opacity=".5"/><stop offset="1" stop-color="#5666f0" stop-opacity="0"/></radialGradient>
- <linearGradient id="pvtb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#34429f"/><stop offset="1" stop-color="#161e5c"/></linearGradient></defs>
- <ellipse cx="220" cy="140" rx="214" ry="112" fill="url(#pvhg)"/>
- ${sold(30, 72, 62, "#ffd24d")}${sold(98, 38, 66, "#ff4d4d")}${sold(187, 22, 66, "#4da6ff")}${sold(276, 38, 66, "#4dff88")}${sold(348, 72, 62, "#c77dff")}
- <path d="M60 150a160 56 0 00320 0v22a160 56 0 01-320 0z" fill="#10175a"/>
- <ellipse cx="220" cy="150" rx="160" ry="52" fill="url(#pvtb)" stroke="#6a7cff" stroke-width="2.5"/>
- <ellipse cx="220" cy="150" rx="132" ry="40" fill="none" stroke="#6a7cff" stroke-opacity=".35" stroke-dasharray="5 7"/>
- ${card(124, 128, -14)}${card(176, 138, -4)}${card(232, 138, 5)}${card(284, 128, 15)}
- <g class="pv-float"><g transform="translate(206 70)">${card(0, 0, 0, true)}</g></g>
- <g class="pv-float2"><rect x="344" y="14" width="78" height="24" rx="12" fill="#0b1038" stroke="#3ef0ff" stroke-opacity=".6"/><text x="383" y="30" text-anchor="middle" font-family="ui-monospace,Consolas,monospace" font-size="11" fill="#3ef0ff">0x9f3a…c1</text></g>
- <g class="pv-float2" style="animation-delay:-1.4s"><rect x="18" y="26" width="72" height="24" rx="12" fill="#0b1038" stroke="#c77dff" stroke-opacity=".6"/><text x="54" y="42" text-anchor="middle" font-family="ui-monospace,Consolas,monospace" font-size="11" fill="#d9a8ff">euint8 ▒▒</text></g>
- <g transform="translate(150 6)"><circle cx="16" cy="16" r="15" fill="#c0392b"/><text x="16" y="23" text-anchor="middle" font-size="20" font-weight="800" fill="#fff" font-family="system-ui">?</text></g>
-</svg>`;
+/** Hero: real voxel soldiers around an encrypted table. The red "?" hops between seats: anyone could be the spy. */
+export const heroArt = (): string => `<div class="pl-stage" aria-hidden="true"><i class="pl-table"></i><i class="pl-core">${iconSvg("lock")}</i>
+  ${[0, 1, 2, 3, 4].map((i) => `<div class="pl-seat s${i}">${avatar(i, false, "pl-av")}<i class="pl-card">${iconSvg("lock")}</i></div>`).join("")}<b class="pl-spy">?</b></div>`;
+const cipher = () => Array.from({ length: 16 }, (_, i) => `<i style="left:${(i * 37) % 100}%;animation-delay:-${(i * 1.3) % 9}s">${["0x9f", "▒▒", "🔒", "a7c1"][i % 4]}</i>`).join("");
+
+/** Whole PvP lobby screen. IDs and data-act values are what gameplay/pvp.ts listens for. */
+export function lobbyHtml(staking: boolean): string {
+  const head = (n: IconName, tone: string, t: string) => cardHead(ico(n, tone), t);
+  const stake = staking
+    ? `<section class="pv-card pl-stake">${head("coins", "#ffd24d", "Stake")}
+      <div class="pv-stakein"><input id="pvStake" type="number" min="0" step="any" value="1" aria-label="Entry stake in cUSDT"><span>cUSDT</span></div>
+      <div class="pl-chips">${[0, 1, 5, 10, 50].map((n) => `<button class="pl-chip c${n}${n === 1 ? " on" : ""}" data-act="stake:${n}">${n || "Free"}</button>`).join("")}</div>
+      <div class="pl-vault" title="ERC-7984 encrypted transfers: nobody sees balances or the pot">${iconSvg("lock")}<b>Hidden pot</b><span>••••••</span></div>
+      <div class="pv-bal"><button class="g" data-act="bal">👁 My balance</button><span id="pvBal" class="dim"></span></div></section>`
+    : `<section class="pv-card pv-off">${head("coins", "#7c89d6", "Stake")}<div class="pv-note">${iconSvg("lock")}<span>Free rooms only</span></div></section>`;
+  return `<div class="pv-top"><button class="g" data-act="close">← Menu</button><span class="sp"></span><button class="g" data-act="board">🏆 Leaderboard</button></div>
+  <section class="pv-hero pl-hero"><div class="pl-fx" aria-hidden="true">${cipher()}</div>
+    <div class="pl-pitch"><h2>Who is the spy?</h2><div class="pv-chips">${chip(`${iconSvg("users")} 3–7`)}${chip(`${iconSvg("lock")} Hidden roles`)}${chip(`${iconSvg("ballot")} Secret votes`)}</div>
+    <button class="pl-play" data-act="quick0">▶ Play free</button></div>${heroArt()}</section>
+  <div class="pv-grid pv-g-12">${stake}<section class="pv-card">${head("bolt", "#ffd24d", "Quick Match")}
+    <div class="pv-modes"><button class="pv-mode" data-act="quick0">${iconSvg("bolt")}<b>Free</b></button>
+    ${staking ? `<button class="pv-mode stk" data-act="quick1">${iconSvg("coins")}<b><span data-stakelbl>1</span> cUSDT</b></button>` : ""}</div>
+    <div class="pv-open"><h4>Open lobbies</h4><div id="pvOpen" class="pv-rooms"><div class="pv-empty pl-radar">Scanning…</div></div></div></section></div>
+  <div class="pv-grid pv-g-2"><section class="pv-card">${head("key", "#9fb0ff", "Private room")}
+      <label class="pv-switch"><input id="pvPublic" type="checkbox"><i></i><span>Public</span></label>
+      <div class="pv-btnrow"><button class="big" data-act="create0">＋ Free</button>${staking ? `<button class="big go" data-act="create1">＋ Staked</button>` : ""}</div></section>
+    <section class="pv-card">${head("ticket", "#6be39a", "Join friends")}
+      <input id="pvJoinId" type="number" min="1" placeholder="Room ID" aria-label="Room ID">
+      <div class="pv-btnrow col"><button class="big" data-act="join">Join ▶</button></div>
+      ${staking ? `<p class="dim pl-hint">🔐 Staked rooms need a wallet approval</p>` : ""}</section></div>
+  ${howItWorks()}`;
+}
 
 /** Face-down / revealed role card. */
 export const roleCard = (role: 0 | 1 | null): string => {
@@ -124,4 +142,4 @@ export const HOW: { n: 1 | 2 | 3 | 4; t: string; d: string }[] = [
   { n: 4, t: "Vote & payout", d: "Votes are counted under FHE. The winning side shares the encrypted pot." },
 ];
 export const howItWorks = (): string =>
-  `<section class="pv-card pv-how"><h3 class="pv-sec">How a table works</h3><div class="pv-howg">${HOW.map((h) => `<div class="pv-hs">${stepArt(h.n)}<b><i>${h.n}</i>${h.t}</b><p>${h.d}</p></div>`).join("")}</div></section>`;
+  `<section class="pv-card pv-how"><h3 class="pv-sec">How to play</h3><div class="pv-howg">${HOW.map((h) => `<div class="pv-hs" title="${h.d}">${h.n === 1 ? `<span class="pl-trio">${[5, 6, 7].map((i) => avatar(i, false, "pl-av")).join("")}</span>` : stepArt(h.n)}<b><i>${h.n}</i>${h.t}</b></div>`).join("")}</div></section>`;

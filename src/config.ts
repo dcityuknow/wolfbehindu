@@ -13,11 +13,14 @@ export const MEET_SECONDS = 100;   // cuộc họp ở đống lửa: đếm ng�
 export const CAMP_REACH = 4.5;
 export const seatPos = (k: number) => { const a = (k / PLAYERS) * Math.PI * 2 + 0.3; return { x: Math.cos(a) * 2.5, z: Math.sin(a) * 2.5 }; };
 export const COLORS = [0xff4d4d, 0x4da6ff, 0x4dff88, 0xffd24d, 0xff9f43, 0xc77dff, 0x2ee6d6, 0xff7aa8, 0xb8e04d, 0xa0a8ff, 0xe8e8e8];
-/** Đội hình 11 người = 11 quốc gia = 11 ngôn ngữ (mã quân phục trong soldier.ts: vn us ru ng bd id in cn ph ua kr).
- *  [0] = bạn = lính của quốc gia bạn đang truy cập (i18n/index.ts: theo IP hoặc ngôn ngữ đã chọn). 10 Bot còn lại = đúng 10 nước còn lại,
- *  nên MỖI ván đều có đủ cả 11 kiểu lính, mỗi nước đúng một người. (Hợp đồng: MAX_SLOTS = 11, SOLO_BOTS = 10.) */
-const ALL_NATIONS = ["vn", "us", "ru", "ng", "bd", "id", "in", "cn", "ph", "ua", "kr"];
-const others = ALL_NATIONS.filter((c) => c !== locale.nation);
+/** 13 quốc gia = 13 kiểu lính = 13 ngôn ngữ (mã quân phục trong soldier.ts: vn us ru ng bd id in cn ph ua kr fr lb).
+ *  Mỗi ván chỉ có 11 người (Hợp đồng: MAX_SLOTS = 11, SOLO_BOTS = 10) nên đội hình = [bạn] + 10 nước BỐC NGẪU NHIÊN trong 12 nước còn lại.
+ *  [0] = bạn = lính của quốc gia bạn đang truy cập (i18n/index.ts: theo IP hoặc ngôn ngữ đã chọn) — luôn có mặt.
+ *  Bốc 1 lần lúc nạp trang (config.ts được nạp 1 lần) → mỗi ván mới ("Chơi lại" tải lại trang) ra một đội hình khác, và trong cùng ván
+ *  mọi cảnh (cutscene, họp, phiên tòa…) dùng đúng cùng 11 lính (ảnh đại diện / ô họp được cache theo chỉ số ghế nên SQUAD không được đổi giữa chừng). */
+export const ALL_NATIONS = ["vn", "us", "ru", "ng", "bd", "id", "in", "cn", "ph", "ua", "kr", "fr", "lb"];
+const shuffled = <T,>(a: T[]) => { const r = a.slice(); for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [r[i], r[j]] = [r[j], r[i]]; } return r; };
+const others = shuffled(ALL_NATIONS.filter((c) => c !== locale.nation)).slice(0, PLAYERS - 1);
 export const SQUAD = [locale.nation, ...others];
 export { CALLSIGNS as NAMES, CHAT_LINES } from "./story";
 // Ánh sáng ngoài trời (three >= r155, đơn vị vật lý). Tối/sáng quá thì chỉnh ở đây.

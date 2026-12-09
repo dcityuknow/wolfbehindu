@@ -372,3 +372,7 @@ a{color:#8fb0ff}
 #ob #lgList .lb{flex:none;margin:0;text-align:left}
 #ob #lgList .lb{display:flex;align-items:center;justify-content:space-between;gap:14px}
 #lgList .flag{width:27px;height:18px;flex:none;border-radius:3px;box-shadow:0 0 0 1px #0006}
+
+/* Tiếng Ả Rập (Li-băng): font có chữ Ả Rập; mỗi khối chữ tự chọn hướng theo ký tự đầu (giao diện game vẫn giữ bố cục trái→phải) */
+html[lang="ar-LB"] body { font-family: "Segoe UI", Tahoma, "Noto Sans Arabic", "Noto Naskh Arabic", Arial, sans-serif; }
+html[lang="ar-LB"] .rg .txt, html[lang="ar-LB"] #ed, html[lang="ar-LB"] #chat div, html[lang="ar-LB"] .card p { unicode-bidi: plaintext; text-align: start; }

@@ -113,10 +113,14 @@ export async function chooseEthProvider(): Promise<any> {
   return pick.provider;
 }
 
-/** Không hiện hộp thoại: ví đã chọn trong tab này (hoặc ví duy nhất / đầu tiên); null nếu chưa có ví. Dùng cho kiểm tra nền. */
+/** Có ví nào đang cài không (chỉ ĐẾM, không gửi bất kỳ request nào tới ví → không làm ví bật tab/popup). */
+export async function hasWallet(): Promise<boolean> { return (await listWallets()).length > 0; }
+
+/** Không hiện hộp thoại: CHỈ trả về ví người chơi đã chọn trong tab này; chưa chọn thì trả null.
+ *  Trước đây hàm này lấy ví đầu tiên tìm được (vd. Keplr chưa nhập ví) rồi gọi eth_accounts / eth_chainId → ví đó tự mở tab "Create / Import wallet".
+ *  Kiểm tra nền không bao giờ được đụng vào một ví mà người chơi chưa chọn. */
 export async function getEthProvider(): Promise<any | null> {
+  const saved = ss.get(); if (!saved) return null;
   const list = await listWallets();
-  if (!list.length) return null;
-  const saved = ss.get();
-  return (saved && list.find((o) => o.id === saved)?.provider) || list[0].provider;
+  return list.find((o) => o.id === saved)?.provider ?? null;
 }

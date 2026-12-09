@@ -1,0 +1,126 @@
+import type { Dict } from "../index";
+
+/**
+ * Nội dung màn "Technology knowledge" (ui/techKnowledge.ts) + màn chọn chế độ chơi.
+ * Tiếng Anh là bản gốc / dự phòng; các ngôn ngữ khác tự rơi về tiếng Anh cho phần giải thích dài (tiêu đề nút + tên chế độ đã dịch đủ 11 thứ tiếng trong code).
+ * Muốn dịch thêm: copy khoá "tk.*" sang packs/full/<lang>.ts.
+ */
+export const TECH_EN: Dict = {
+  "play.sub": "Pick how you want to drop in. Everything that matters is encrypted on-chain.",
+  "play.tagSolo": "SOLO", "play.tagPvp": "PvP",
+  "play.go": "Deploy", "play.live": "Live from the game engine",
+  "tk.close": "Close", "tk.scroll": "Scroll", "tk.back": "Back to the game",
+  "tk.ch.0": "Intro", "tk.ch.1": "Wallets", "tk.ch.2": "Roles", "tk.ch.3": "Voting", "tk.ch.4": "Market", "tk.ch.5": "Summary",
+
+  "tk.h.eyebrow": "ZAMA FHE · FULLY HOMOMORPHIC ENCRYPTION",
+  "tk.h.title": "A game that computes on secrets",
+  "tk.h.sub": "Roles, kill targets, votes and bids stay encrypted — even while the blockchain is calculating with them. No one can peek: not players, not validators, not us.",
+  "tk.p.1": "You", "tk.p.1s": "plain data", "tk.p.2": "Encrypt", "tk.p.2s": "in your browser", "tk.p.3": "Ciphertext", "tk.p.3s": "what the chain sees",
+  "tk.p.4": "Compute", "tk.p.4s": "contract works on ciphertext", "tk.p.5": "Decrypt", "tk.p.5s": "only who is allowed",
+
+  "tk.w.eyebrow": "CHAPTER 1 · WALLETS",
+  "tk.w.title": "Two wallets, zero popups",
+  "tk.w.sub": "MetaMask is touched once. After that your game wallet — derived from your own signature — does everything.",
+  "tk.w.l1": "① sign once", "tk.w.l2": "② send test-ETH", "tk.w.l3": "③ signs everything automatically",
+  "tk.w.you": "You", "tk.w.you2": "your browser",
+  "tk.w.mm": "MetaMask", "tk.w.mm2": "your main wallet",
+  "tk.w.gw": "Game wallet", "tk.w.gw2": "same one on every device",
+  "tk.w.ch": "Sepolia", "tk.w.ch2": "TEST network · rules + FHE",
+  "tk.w.t1": "No real money", "tk.w.t1b": "Only free Sepolia test-ETH and test cUSDT.",
+  "tk.w.t2": "No seed phrase. Ever.", "tk.w.t2b": "The game never asks for your private key — only a signature to derive the game wallet.",
+  "tk.w.t3": "Gas paid by the game wallet", "tk.w.t3b": "Top up from MetaMask, withdraw whatever is left at any time.",
+
+  "tk.r.eyebrow": "CHAPTER 2 · ROLES",
+  "tk.r.title": "A secret not even the contract can read",
+  "tk.r.sub": "Who is the spy is drawn and stored as ciphertext. Only the wallet that owns a role can decrypt it.",
+  "tk.r.s1": "Encrypted dice", "tk.r.s1b": "The contract draws the spy with FHE random numbers. The result is born encrypted — nobody ever sees the dice.",
+  "tk.r.s2": "Sealed per player", "tk.r.s2b": "Each slot gets role = select(spy == me, SPY, COMMANDO). Still ciphertext.",
+  "tk.r.s3": "One key per owner", "tk.r.s3b": "The access list (ACL) allows only YOUR game wallet to decrypt YOUR role.",
+  "tk.r.s4": "Silent reveal", "tk.r.s4b": "Your game wallet asks the Zama relayer to decrypt — one signature, no popup, only you see it.",
+  "tk.r.obs": "What an observer sees", "tk.r.me": "What YOU see", "tk.r.spy": "SPY",
+
+  "tk.v.eyebrow": "CHAPTER 3 · VOTING",
+  "tk.v.title": "Sealed ballots, honest count",
+  "tk.v.sub": "Every vote is an encrypted number. The contract adds them up and finds the winner without ever opening a single ballot.",
+  "tk.v.s1": "Encrypt", "tk.v.s1b": "Your browser encrypts the vote and attaches a proof that it is valid.",
+  "tk.v.s2": "Tally blind", "tk.v.s2b": "count[i] = count[i] + (vote == i). Counters are ciphertexts too.",
+  "tk.v.s3": "Find the max", "tk.v.s3b": "An encrypted arg-max (gt + select) picks the top candidate. A tie ejects nobody.",
+  "tk.v.s4": "Reveal only the verdict", "tk.v.s4b": "Only the ejected seat and its role come out. Who voted for whom — and the vote counts — stay sealed forever.",
+  "tk.v.box": "ENCRYPTED BALLOT BOX", "tk.v.pub": "Public result", "tk.v.pubb": "Bot 4 ejected · role: COMMANDO", "tk.v.hid": "Stays hidden", "tk.v.hidb": "who voted · how many votes",
+
+  "tk.m.eyebrow": "CHAPTER 4 · AUCTION MARKET",
+  "tk.m.title": "Sealed-bid auctions on-chain",
+  "tk.m.sub": "No sniping, no bid-watching, no bluffing games. Bids are encrypted amounts of cUSDT — the contract keeps the highest one blind.",
+  "tk.m.s1": "Bid in ciphertext", "tk.m.s1b": "Your bid is encrypted in the browser. The chain only learns THAT you bid, never how much.",
+  "tk.m.s2": "Pay without leaking", "tk.m.s2b": "cUSDT is a confidential token. If your balance is too low the transfer silently becomes 0 — your balance stays private.",
+  "tk.m.s3": "Blind leaderboard", "tk.m.s3b": "beats = total > highest; highest = select(beats, total, highest); leader = select(beats, you, leader).",
+  "tk.m.s4": "Close and settle", "tk.m.s4b": "Only the winner's address becomes public. The final price is readable by the seller and the winner only; losers are refunded.",
+  "tk.m.item": "Item", "tk.m.top": "Highest bid", "tk.m.win": "WINNER", "tk.m.lose": "refund",
+
+  "tk.s.eyebrow": "CHAPTER 5 · SUMMARY",
+  "tk.s.title": "What the chain shows — and what it never will",
+  "tk.s.vis": "👁 Public on Sepolia", "tk.s.enc": "🔐 Encrypted (Zama FHE)",
+  "tk.s.v1": "Wallet addresses and transactions", "tk.s.v2": "THAT a vote / bid / kill happened", "tk.s.v3": "Ciphertext handles (random-looking 0x…)", "tk.s.v4": "Ejected role, deaths, auction winner — only when the rules reveal them",
+  "tk.s.e1": "Every player's role", "tk.s.e2": "Kill targets and task progress", "tk.s.e3": "Ballots and vote counts", "tk.s.e4": "Bid amounts, final price (seller + winner only), cUSDT balances, market fees",
+  "tk.s.note": "Test project on the Sepolia test network. Not audited, endorsed or operated by Zama — use at your own risk.",
+};
+
+export const TECH_VI: Dict = {
+  "play.sub": "Chọn cách bạn nhảy dù xuống đảo. Mọi thứ quan trọng đều được mã hoá trên chuỗi.",
+  "play.tagSolo": "CHƠI ĐƠN", "play.tagPvp": "PvP",
+  "play.go": "Xuất kích", "play.live": "Cảnh quay trực tiếp từ engine game",
+  "tk.close": "Đóng", "tk.scroll": "Cuộn xuống", "tk.back": "Quay lại game",
+  "tk.ch.0": "Giới thiệu", "tk.ch.1": "Ví", "tk.ch.2": "Vai trò", "tk.ch.3": "Bỏ phiếu", "tk.ch.4": "Chợ", "tk.ch.5": "Tổng kết",
+
+  "tk.h.eyebrow": "ZAMA FHE · MÃ HOÁ ĐỒNG HÌNH TOÀN PHẦN",
+  "tk.h.title": "Game biết tính toán trên những bí mật",
+  "tk.h.sub": "Vai trò, mục tiêu ám sát, phiếu bầu và giá thầu luôn ở dạng mã hoá — kể cả khi blockchain đang tính toán với chúng. Không ai nhìn trộm được: không người chơi, không validator, không cả chúng tôi.",
+  "tk.p.1": "Bạn", "tk.p.1s": "dữ liệu gốc", "tk.p.2": "Mã hoá", "tk.p.2s": "ngay trong trình duyệt", "tk.p.3": "Bản mã", "tk.p.3s": "thứ chuỗi nhìn thấy",
+  "tk.p.4": "Tính toán", "tk.p.4s": "contract xử lý trên bản mã", "tk.p.5": "Giải mã", "tk.p.5s": "chỉ người được phép",
+
+  "tk.w.eyebrow": "CHƯƠNG 1 · VÍ",
+  "tk.w.title": "Hai ví, không popup",
+  "tk.w.sub": "Chỉ chạm MetaMask một lần. Sau đó ví game — sinh ra từ chính chữ ký của bạn — làm tất cả.",
+  "tk.w.l1": "① ký một lần", "tk.w.l2": "② gửi test-ETH", "tk.w.l3": "③ tự ký mọi hành động",
+  "tk.w.you": "Bạn", "tk.w.you2": "trình duyệt của bạn",
+  "tk.w.mm": "MetaMask", "tk.w.mm2": "ví chính của bạn",
+  "tk.w.gw": "Ví game", "tk.w.gw2": "giống nhau trên mọi thiết bị",
+  "tk.w.ch": "Sepolia", "tk.w.ch2": "mạng THỬ NGHIỆM · luật + FHE",
+  "tk.w.t1": "Không tiền thật", "tk.w.t1b": "Chỉ dùng test-ETH Sepolia và cUSDT thử nghiệm miễn phí.",
+  "tk.w.t2": "Không bao giờ hỏi seed phrase", "tk.w.t2b": "Game không đòi khoá riêng — chỉ cần một chữ ký để sinh ví game.",
+  "tk.w.t3": "Ví game trả phí gas", "tk.w.t3b": "Nạp từ MetaMask, rút phần dư về bất cứ lúc nào.",
+
+  "tk.r.eyebrow": "CHƯƠNG 2 · VAI TRÒ",
+  "tk.r.title": "Bí mật mà chính contract cũng không đọc được",
+  "tk.r.sub": "Ai là gián điệp được bốc thăm và lưu dưới dạng bản mã. Chỉ ví sở hữu vai trò mới giải mã được.",
+  "tk.r.s1": "Xúc xắc mã hoá", "tk.r.s1b": "Contract bốc gián điệp bằng số ngẫu nhiên FHE. Kết quả sinh ra đã được mã hoá — không ai từng thấy con xúc xắc.",
+  "tk.r.s2": "Niêm phong từng người", "tk.r.s2b": "Mỗi ghế nhận role = select(gián điệp == tôi, SPY, COMMANDO). Vẫn là bản mã.",
+  "tk.r.s3": "Mỗi chìa một chủ", "tk.r.s3b": "Danh sách quyền (ACL) chỉ cho ví game CỦA BẠN giải mã vai trò CỦA BẠN.",
+  "tk.r.s4": "Lật bài âm thầm", "tk.r.s4b": "Ví game nhờ relayer của Zama giải mã — một chữ ký, không popup, chỉ mình bạn thấy.",
+  "tk.r.obs": "Người quan sát thấy", "tk.r.me": "BẠN thấy", "tk.r.spy": "GIÁN ĐIỆP",
+
+  "tk.v.eyebrow": "CHƯƠNG 3 · BỎ PHIẾU",
+  "tk.v.title": "Phiếu kín, kiểm đếm trung thực",
+  "tk.v.sub": "Mỗi phiếu là một con số được mã hoá. Contract cộng dồn và tìm người thắng mà không hề mở một lá phiếu nào.",
+  "tk.v.s1": "Mã hoá", "tk.v.s1b": "Trình duyệt mã hoá phiếu và đính kèm bằng chứng rằng phiếu hợp lệ.",
+  "tk.v.s2": "Đếm mù", "tk.v.s2b": "count[i] = count[i] + (phiếu == i). Bộ đếm cũng là bản mã.",
+  "tk.v.s3": "Tìm số lớn nhất", "tk.v.s3b": "arg-max mã hoá (gt + select) chọn ứng viên cao nhất. Hoà phiếu thì không ai bị loại.",
+  "tk.v.s4": "Chỉ lộ phán quyết", "tk.v.s4b": "Chỉ ghế bị loại và vai trò của nó được công bố. Ai bầu cho ai — và số phiếu — mãi mãi được giữ kín.",
+  "tk.v.box": "HÒM PHIẾU MÃ HOÁ", "tk.v.pub": "Kết quả công khai", "tk.v.pubb": "Bot 4 bị loại · vai trò: BIỆT KÍCH", "tk.v.hid": "Vẫn được giấu", "tk.v.hidb": "ai bầu cho ai · bao nhiêu phiếu",
+
+  "tk.m.eyebrow": "CHƯƠNG 4 · CHỢ ĐẤU GIÁ",
+  "tk.m.title": "Đấu giá kín trên blockchain",
+  "tk.m.sub": "Không rình phút chót, không dòm giá người khác, không trò đoán mò. Giá thầu là số cUSDT được mã hoá — contract giữ giá cao nhất một cách \"mù\".",
+  "tk.m.s1": "Đặt giá bằng bản mã", "tk.m.s1b": "Giá thầu được mã hoá ngay trong trình duyệt. Chuỗi chỉ biết BẠN đã đặt giá, không biết bao nhiêu.",
+  "tk.m.s2": "Trả tiền không lộ số dư", "tk.m.s2b": "cUSDT là token bảo mật. Nếu số dư không đủ, khoản chuyển lặng lẽ thành 0 — số dư của bạn vẫn riêng tư.",
+  "tk.m.s3": "Bảng xếp hạng mù", "tk.m.s3b": "beats = tổng > cao nhất; cao nhất = select(beats, tổng, cao nhất); dẫn đầu = select(beats, bạn, dẫn đầu).",
+  "tk.m.s4": "Chốt phiên và thanh toán", "tk.m.s4b": "Chỉ địa chỉ người thắng được công khai. Giá cuối chỉ người bán và người thắng đọc được; người thua được hoàn tiền.",
+  "tk.m.item": "Vật phẩm", "tk.m.top": "Giá cao nhất", "tk.m.win": "NGƯỜI THẮNG", "tk.m.lose": "hoàn tiền",
+
+  "tk.s.eyebrow": "CHƯƠNG 5 · TỔNG KẾT",
+  "tk.s.title": "Chuỗi thấy gì — và không bao giờ thấy gì",
+  "tk.s.vis": "👁 Công khai trên Sepolia", "tk.s.enc": "🔐 Được mã hoá (Zama FHE)",
+  "tk.s.v1": "Địa chỉ ví và giao dịch", "tk.s.v2": "VIỆC đã có phiếu / giá thầu / ám sát", "tk.s.v3": "Mã định danh bản mã (chuỗi 0x… ngẫu nhiên)", "tk.s.v4": "Vai trò người bị loại, cái chết, người thắng đấu giá — chỉ khi luật cho phép lộ",
+  "tk.s.e1": "Vai trò của mọi người chơi", "tk.s.e2": "Mục tiêu ám sát và tiến độ nhiệm vụ", "tk.s.e3": "Phiếu bầu và số phiếu", "tk.s.e4": "Giá thầu, giá cuối (chỉ người bán + người thắng), số dư cUSDT, phí chợ",
+  "tk.s.note": "Dự án thử nghiệm trên mạng Sepolia. Không được Zama kiểm toán, chứng thực hay vận hành — tự chịu rủi ro khi sử dụng.",
+};
