@@ -1,3 +1,9 @@
+## v5.6 — thêm tiếng Pháp + tiếng Ả Rập (Li-băng), lính Pháp + lính Li-băng (13 lính, mỗi ván 11)
+- `i18n/index.ts`: thêm ngôn ngữ `fr` (🇫🇷) và `ar` (🇱🇧, Ả Rập phương ngữ Li-băng); tự nhận theo IP (FR/BE/CH/LU… → fr; LB và các nước Ả Rập → ar); lính đại diện: fr → `fr`, ar → `lb`.
+- `i18n/packs/full/fr.ts`, `ar.ts`: bản dịch ĐẦY ĐỦ (giao diện, luật, ví, tủ đồ, chợ, kết thúc, phụ đề cảnh mở đầu). `config/meetLines|trialLines|tribunalLines.json`: thêm trường `fr`, `ar`. `i18n/logs.ts`: thêm cột fr/ar (bảng `EXTRA2`). `debate.ts`/`meeting.ts`/`intro.ts`: bảng TTS, SEALED, cờ, nhãn chế độ.
+- `world/soldier.ts`: thêm lính `fr` (mũ nồi xanh navy, giáp + ba lô, cờ ba sọc trên tay áo) và `lb` (mũ sắt, huy hiệu đỏ, cờ có cây tuyết tùng).
+- `config.ts`: `ALL_NATIONS` = 13. `SQUAD` = [bạn] + 10 nước BỐC NGẪU NHIÊN trong 12 nước còn lại → mỗi ván đúng 11 lính (khớp contract MAX_SLOTS = 11 / SOLO_BOTS = 10, không đổi contract). Bốc 1 lần lúc nạp trang; "Chơi lại" tải lại trang nên ván sau ra đội hình khác.
+
 ## v5.5 — hố nổ nông + vết cháy mới
 - `island.ts`: `diggableShallow` + `SHALLOW_RING` (0.7). Vành ngoài của mặt bằng công trình (trại, trạm, nhà…) giờ đào được HỐ NÔNG (sâu 1 khối, bán kính ≤ 2,3 m); trong 0,7×bán kính nền vẫn không đào để đồ đạc/đuốc/lửa trại không bị lơ lửng.
 - `terrain.ts`: `digCrater` có chế độ nông; hố đầy đủ (đất tự nhiên) giữ nguyên.
