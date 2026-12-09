@@ -71,7 +71,7 @@ function rain(cv: HTMLCanvasElement, alive: () => boolean) {
 }
 
 export function mountTech(openBtn: HTMLElement) {
-  const el = document.createElement("div"); el.id = "tk"; el.hidden = true; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true");
+  const el = document.createElement("div"); el.id = "tkv"; el.hidden = true; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true");
   const chs = [0, 1, 2, 3, 4, 5];
   el.innerHTML = `<canvas class="tk-rain"></canvas><div class="tk-glow"></div>
    <div class="tk-top"><div class="tk-title">🧬 ${TK_BTN[locale.lang]}</div><nav class="tk-dots">${chs.map((i) => `<button data-go="${i}" title="${t(`tk.ch.${i}`)}"><i></i><span>${t(`tk.ch.${i}`)}</span></button>`).join("")}</nav><button class="tk-x" data-close aria-label="${t("tk.close")}">✕</button></div>
