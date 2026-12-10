@@ -376,3 +376,56 @@ a{color:#8fb0ff}
 /* Tiếng Ả Rập (Li-băng): font có chữ Ả Rập; mỗi khối chữ tự chọn hướng theo ký tự đầu (giao diện game vẫn giữ bố cục trái→phải) */
 html[lang="ar-LB"] body { font-family: "Segoe UI", Tahoma, "Noto Sans Arabic", "Noto Naskh Arabic", Arial, sans-serif; }
 html[lang="ar-LB"] .rg .txt, html[lang="ar-LB"] #ed, html[lang="ar-LB"] #chat div, html[lang="ar-LB"] .card p { unicode-bidi: plaintext; text-align: start; }
+
+/* ── Hiệu ứng "phồng lên + vệt sáng lóe quét" cho ô đồ ở KHO ĐỒ (#wd) và CHỢ NFT (#mk).
+   Càng hiếm càng chói: common < uncommon < rare < epic < legendary (vệt rộng hơn, sáng hơn, có thêm tia chớp + quầng sáng).
+   Epic/Legendary còn tự lóe định kỳ khi không rê chuột. Chỉ dùng transform/opacity nên nhẹ. ── */
+#wd .wd-tile,#mk .mk-card{
+  --sh-w:26%;--sh-a:.16;--sh-t:.7s;--sh-c:255,255,255;--sh-fl:0;--sh-glow:0 0 0 rgba(0,0,0,0);--sh-pop:1.035;
+  position:relative;overflow:hidden;isolation:isolate;
+  transition:transform .28s cubic-bezier(.2,.9,.25,1.3),box-shadow .3s,filter .3s;will-change:transform}
+#wd .wd-tile.r-uncommon,#mk .mk-card.r-uncommon{--sh-w:32%;--sh-a:.3;--sh-t:.75s;--sh-c:190,255,210;--sh-glow:0 0 12px rgba(74,200,110,.35);--sh-pop:1.045}
+#wd .wd-tile.r-rare,#mk .mk-card.r-rare{--sh-w:38%;--sh-a:.5;--sh-t:.8s;--sh-c:185,215,255;--sh-fl:.12;--sh-glow:0 0 16px rgba(80,140,255,.5);--sh-pop:1.055}
+#wd .wd-tile.r-epic,#mk .mk-card.r-epic{--sh-w:48%;--sh-a:.75;--sh-t:.9s;--sh-c:236,200,255;--sh-fl:.28;--sh-glow:0 0 22px rgba(176,100,255,.7);--sh-pop:1.07}
+#wd .wd-tile.r-legendary,#mk .mk-card.r-legendary{--sh-w:62%;--sh-a:1;--sh-t:1.05s;--sh-c:255,238,170;--sh-fl:.5;--sh-glow:0 0 30px rgba(255,190,50,.9),0 0 60px rgba(255,150,20,.45);--sh-pop:1.09}
+
+/* vệt sáng chéo */
+#wd .wd-tile:after,#mk .mk-card:after{content:"";position:absolute;z-index:5;top:-15%;bottom:-15%;left:0;width:var(--sh-w);pointer-events:none;opacity:0;
+  background:linear-gradient(100deg,transparent 0%,rgba(var(--sh-c),calc(var(--sh-a)*.35)) 30%,rgba(var(--sh-c),var(--sh-a)) 50%,rgba(var(--sh-c),calc(var(--sh-a)*.35)) 70%,transparent 100%);
+  mix-blend-mode:screen;transform:translateX(-160%) skewX(-18deg)}
+/* tia chớp toàn ô (chỉ rare trở lên) */
+#wd .wd-tile:before,#mk .mk-card:before{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;opacity:0;border-radius:inherit;
+  background:radial-gradient(ellipse at 50% 45%,rgba(var(--sh-c),1),rgba(var(--sh-c),0) 70%);mix-blend-mode:screen}
+
+#wd .wd-tile:hover,#wd .wd-tile:focus-visible,#mk .mk-card:hover,#mk .mk-card:focus-visible{
+  transform:translateY(-2px) scale(var(--sh-pop));z-index:3;box-shadow:var(--sh-glow);filter:brightness(1.1)}
+#mk .mk-card:hover{filter:brightness(1.1)}
+#wd .wd-tile:hover:after,#wd .wd-tile:focus-visible:after,#mk .mk-card:hover:after,#mk .mk-card:focus-visible:after{animation:shSweep var(--sh-t) cubic-bezier(.35,.1,.2,1) 1 both}
+#wd .wd-tile:hover:before,#wd .wd-tile:focus-visible:before,#mk .mk-card:hover:before,#mk .mk-card:focus-visible:before{animation:shFlash var(--sh-t) ease-out 1 both}
+
+/* Epic / Legendary: tự lóe định kỳ (lệch pha nhau cho tự nhiên) */
+#wd .wd-tile.r-epic:after,#mk .mk-card.r-epic:after{animation:shIdle 5s linear infinite}
+#wd .wd-tile.r-legendary:after,#mk .mk-card.r-legendary:after{animation:shIdle 3.4s linear infinite}
+#wd .wd-tile.r-epic:nth-child(3n+2):after,#mk .mk-card.r-epic:nth-child(3n+2):after{animation-delay:-1.7s}
+#wd .wd-tile.r-epic:nth-child(3n):after,#mk .mk-card.r-epic:nth-child(3n):after{animation-delay:-3.3s}
+#wd .wd-tile.r-legendary:nth-child(3n+2):after,#mk .mk-card.r-legendary:nth-child(3n+2):after{animation-delay:-1.1s}
+#wd .wd-tile.r-legendary:nth-child(3n):after,#mk .mk-card.r-legendary:nth-child(3n):after{animation-delay:-2.2s}
+#wd .wd-tile.r-epic:hover:after,#mk .mk-card.r-epic:hover:after,#wd .wd-tile.r-legendary:hover:after,#mk .mk-card.r-legendary:hover:after{animation:shSweep var(--sh-t) cubic-bezier(.35,.1,.2,1) 1 both}
+/* Legendary: quét hai lần khi rê chuột cho thật chói */
+#wd .wd-tile.r-legendary:hover:after,#mk .mk-card.r-legendary:hover:after{animation:shSweep var(--sh-t) cubic-bezier(.35,.1,.2,1) 1 both,shSweep2 var(--sh-t) cubic-bezier(.35,.1,.2,1) .38s 1 both}
+
+@keyframes shSweep{0%{opacity:0;transform:translateX(-160%) skewX(-18deg)}12%{opacity:1}80%{opacity:1}100%{opacity:0;transform:translateX(330%) skewX(-18deg)}}
+@keyframes shSweep2{0%{opacity:0;transform:translateX(-160%) skewX(-18deg)}12%{opacity:.8}80%{opacity:.8}100%{opacity:0;transform:translateX(330%) skewX(-18deg)}}
+@keyframes shFlash{0%{opacity:0}22%{opacity:var(--sh-fl)}100%{opacity:0}}
+@keyframes shIdle{0%{opacity:0;transform:translateX(-160%) skewX(-18deg)}2%{opacity:.85}22%{opacity:.85}26%,100%{opacity:0;transform:translateX(330%) skewX(-18deg)}}
+
+@media(prefers-reduced-motion:reduce){
+  #wd .wd-tile,#mk .mk-card{transition:none}
+  #wd .wd-tile:after,#mk .mk-card:after,#wd .wd-tile:before,#mk .mk-card:before{animation:none!important}
+  #wd .wd-tile:hover,#mk .mk-card:hover{transform:none}}
+#mk .mk-detail:empty{display:none}
+/* chợ: ô nhập bid / giá niêm yết nằm ngay trên thẻ món */
+#mk .mk-card .mk-inline{margin-top:6px;flex-wrap:nowrap;gap:4px}
+#mk .mk-card .mk-inline input{flex:1 1 0;min-width:0;padding:5px 6px;font-size:12px}
+#mk .mk-card .mk-inline button{margin:0;flex:none;white-space:nowrap}
+#mk .mk-left .mk-view{flex:1 1 auto;max-height:none}

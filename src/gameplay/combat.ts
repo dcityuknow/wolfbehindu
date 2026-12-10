@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { G } from "../state";
 import { GUNS, GRENADE, COMBAT, SWAP, type GunId } from "../config";
 import { W, M, MV, refillAmmo, resetNade } from "../weaponState";
-import { entities, me, suitMat, layEntity, reviveEntity } from "../world/characters";
+import { entities, me, suitMat, layEntity, reviveEntity, markDead } from "../world/characters";
 import { rig, muzzleWorld, magWorld, nadeWorld, firstNow, viewGuns } from "../world/camera";
 import { camera, scene, canvasEl } from "../world/scene";
 import { wallMeshes, WALLS, intersectWalls } from "../world/map";
@@ -14,7 +14,7 @@ import { bulletRay, type TreeRec, type TreeBox } from "../world/shootable";
 import { shootTree, chips, woodHitSfx, blastTrees } from "../world/debris";
 import { walkable, groundAt, terrainRay, rayWater, surfaceAt } from "../world/island";
 import { equipGun, setFlash, type GunRig } from "../world/guns";
-import { tracer, impact, explosion, dropMag, flyPin, hole, splash, waterBlast, hideScorchNear } from "../world/fx";
+import { trailActive, burst, tracer, impact, explosion, dropMag, flyPin, hole, splash, waterBlast, hideScorchNear } from "../world/fx";
 import { digCrater } from "../world/terrain";
 import { igniteBlast } from "../world/fire";
 import { buildGrenade } from "../world/guns";
@@ -23,6 +23,8 @@ import { toast } from "../ui/dom";
 import { hitMark } from "../ui/weaponHud";
 import { keys } from "../input";
 import { onFriendlyHit, hostileReset, hurtPlayer, onPlayerShot } from "./hostile";
+import { NET, netDriven, isHuman, aiHere } from "../net/state";
+import { netFire, netSend } from "../net/net";
 import { classifyHit, classifyBlast, reactHit, type HitInfo } from "../world/hitreact";
 import { horseRay, hitHorse, blastHorses } from "../world/horses";
 import type { Entity } from "../types";
@@ -37,7 +39,7 @@ export const hooks = { lethal: (_e: Entity) => {}, friendlyKill: (_e: Entity) =>
 const O = new THREE.Vector3(), D = new THREE.Vector3(), MZ = new THREE.Vector3(), P = new THREE.Vector3(), T = new THREE.Vector3(), U = new THREE.Vector3();
 const rc = new THREE.Raycaster();
 let relPrev = 0, wasBusy = false;
-const playing = () => G.phase === "play" && !G.mini && !G.ghost;
+const playing = () => G.phase === "play" && !G.mini && !G.ghost && me().stun <= 0;
 const canAim = () => rig.locked;
 /** Hai tay bận: đang lăn hoặc đang bơi (di chuyển) thì không bắn / nạp / ném lựu đạn. Đứng yên trên nước vẫn bắn được. */
 const busy = () => MV.roll > 0 || MV.swimming;
@@ -85,8 +87,38 @@ function trace(range: number): Hit {
 }
 
 /* ───────────── Sát thương ───────────── */
+/** PvP: hạ gục tạm thời (choáng) — chỉ gián điệp mới giết thật (on-chain). `remoteShooter`: sát thương do người khác bắn tới (máy chủ bot áp dụng) nên không bao giờ là ám sát. */
+function pvpDamage(e: Entity, dmg: number, head: boolean, hit: HitInfo | null) {
+  e.flash = 0.18; sfx.hit();
+  if (netDriven(e.i)) {   // soldier simulated elsewhere: tell its owner (human victim, or the bot master)
+    hitMark(head ? 2 : 1);
+    e.g.userData.face?.(1); e.g.userData.painT = 0.8; if (hit) reactHit(e, hit);   // PvP: I see the soldier flinch right away (the owner machine runs the real reaction)
+    if (G.role === 1 && !G.killUsed && !G.ghost && G.phase === "play" && e.hp - dmg <= 0) { hooks.lethal(e); return; }
+    const m = me(); netSend({ t: "h", v: e.i, d: Math.round(dmg), hd: head ? 1 : 0, fx: Math.round(m.x * 10) / 10, fz: Math.round(m.z * 10) / 10 });
+    return;
+  }
+  applyHit(e, dmg, head, hit, true);
+}
+/** bot do máy này điều khiển bị trúng (từ chính mình hoặc từ tin nhắn của máy khác) */
+export function applyHit(e: Entity, dmg: number, head: boolean, hit: HitInfo | null, mine: boolean, shooter: Entity = me()) {
+  if (e.stun > 0 || e.dead || e.out) return;
+  e.hp -= dmg; e.flash = 0.18; e.g.userData.painT = 0.8; if (hit) e.g.userData.lastHit = { info: hit, at: performance.now() };
+  if (e.hp > 0) { e.g.userData.face?.(1); if (hit) reactHit(e, hit); if (aiHere(e.i)) onFriendlyHit(e, shooter); return; }   // PvP: same reaction as solo — flinch, "WHY YOU SHOT ME??", aim back / hunt the shooter
+  hitMark(3);
+  if (mine && G.role === 1 && !G.killUsed && !G.ghost && G.phase === "play") { hooks.lethal(e); return; }
+  e.hp = 0;
+  if (NET.on && COMBAT.pvpLethal) { markDead(e.i, toast); netSend({ t: "kill", v: e.i }); return; }   // PvP: a soldier run by the AI dies for real too; every machine hears "kill" and lays the body down
+  e.stun = COMBAT.stunTime; layEntity(e);
+}
+export function netHurtBot(i: number, d: number, head: boolean, from = -1, fx = NaN, fz = NaN) {
+  const e = entities[i]; if (!e || netDriven(i)) return;
+  const sh = from >= 0 && entities[from] ? entities[from] : me();
+  const hit = Number.isFinite(fx) && Number.isFinite(fz) ? classifyHit(e, { x: e.x, y: e.y + (head ? 1.6 : 1.1), z: e.z }, { x: e.x - fx, z: e.z - fz }, head, d) : null;   // bullet flew from the shooter to the victim
+  applyHit(e, d, head, hit, false, sh);
+}
 function damageEntity(e: Entity, dmg: number, head: boolean, hit: HitInfo | null = null) {
   if (e.stun > 0 || e.dead || e.out) return;
+  if (NET.on) return pvpDamage(e, dmg, head, hit);
   e.hp -= dmg; e.flash = 0.18; sfx.hit();
   if (hit) e.g.userData.lastHit = { info: hit, at: performance.now() };   // markDead đọc để chọn kiểu gục ngã theo vùng trúng / hướng đạn
   if (e.hp > 0) { hitMark(head ? 2 : 1); e.g.userData.face?.(1); e.g.userData.painT = 0.8; if (hit) reactHit(e, hit); onFriendlyHit(e); return; }   // trúng đạn: nhăn mặt + phản ứng theo vùng (tay / vai / chân / đầu…)   // trúng đạn: nhăn mặt nhắm mắt                  // trúng đạn: đồng đội hét lên, chất vấn, chĩa súng lại
@@ -107,7 +139,8 @@ function fire() {
   for (let k = 0; k < g.pellets; k++) {
     aimRay(spread);
     const r = trace(g.range); P.copy(O).addScaledVector(D, r.t);
-    tracer(MZ, P);
+    tracer(MZ, P); if (trailActive() && k === 0) burst(MZ, "zap", 7, 3.2, 0.035, 0.28, 0.6);   // tia lửa tóe ra ở nòng, cùng màu vệt đạn
+    if (NET.on) netFire(W.cur, MZ, P, r.e || r.horse ? "b" : r.kind === "water" ? "w" : r.kind === "ground" ? "d" : r.kind === "wall" ? "s" : "", r.tree && r.tbox ? { t: r.tree, tb: r.tbox, dir: D, n: HN, power: Math.max(0.5, g.dmg / 30) } : undefined);
     onPlayerShot(O, D, r.t);   // bot bị trúng / thấy đường đạn thì nhìn quanh tìm người bắn
     if (r.e) {
       const fall = r.t < g.range * 0.4 ? 1 : 1 - 0.45 * ((r.t - g.range * 0.4) / (g.range * 0.6));   // xa thì yếu đi
@@ -125,7 +158,7 @@ function fire() {
         if (r.mat === "wood") { const hg = hole(P, HN, "wood"); (r.tree.decals ??= []).push([hg, P.y, hg.userData.s]); woodHitSfx(); }
       } else if (r.mat === "leaf") { impact(P, "dust"); }
       else {
-        impact(P, r.mat === "stone" ? "dust" : "spark"); hole(P, HN, r.mat ?? "dirt");
+        impact(P, r.mat === "stone" ? "dust" : trailActive() ? "zap" : "spark"); hole(P, HN, r.mat ?? "dirt");
         if (r.mat === "stone") chips(P, 3, [0.62, 0.6, 0.55], HN, 3); else if (r.mat === "wood") { chips(P, 4, [0.45, 0.3, 0.18], HN, 3.5); }
       }
     }   // đá nhà thờ: bụi đá · giáp tượng / tường khác: tia lửa
@@ -229,7 +262,9 @@ function updateNade(dt: number, ok: boolean) {
   }
 }
 const _id = new THREE.Quaternion(), _eu = new THREE.Euler();
-function explode(p: THREE.Vector3, water = false, bot = false) {
+export function netExplode(x: number, y: number, z: number, water: boolean, bot: boolean) { explode(new THREE.Vector3(x, y, z), water, bot, true); }
+function explode(p: THREE.Vector3, water = false, bot = false, remote = false) {
+  if (NET.on && !remote) netSend({ t: "n", x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10, z: Math.round(p.z * 10) / 10, w: water ? 1 : 0, b: bot ? 1 : 0 });
   { const m0 = me(), d0 = Math.hypot(m0.x - p.x, (m0.y + 1) - p.y, m0.z - p.z); if (water) sfx.waterBlast(d0); else sfx.explode(d0); }   // nổ dưới nước = tiếng tũm + cột nước, không phải tiếng nổ khô
   if (water) { p.y = surfaceAt(p.x, p.z); waterBlast(p, GRENADE.radius); } else {
     const dug = digCrater(p);                                                      // nổ sát đất liền → khoét hố lõm thật (bước vào được), không vẽ vệt cháy phẳng lơ lửng
@@ -247,8 +282,8 @@ function explode(p: THREE.Vector3, water = false, bot = false) {
       hooks.shake(0.5); hurtPlayer(dmg, p, true);
     }
   }
-  if (!bot) for (const e of entities) {   // lựu đạn của bot không làm đồng đội bị thương
-    if (e.i === G.slot || e.dead || e.out || e.stun > 0) continue;
+  if (!bot && !remote) for (const e of entities) {   // lựu đạn của bot không làm đồng đội bị thương
+    if (e.i === G.slot || e.dead || e.out || e.stun > 0 || (NET.on && isHuman(e.i))) continue;   // PvP: người chơi khác tự tính sát thương lựu đạn trên máy họ
     const d = T.set(e.x, e.y + 0.9, e.z).distanceTo(p); if (d > GRENADE.radius) continue;
     let dmg = GRENADE.dmg * Math.pow(1 - d / GRENADE.radius, 1.3);
     U.copy(T).sub(p).normalize(); rc.set(p, U); rc.far = d;
@@ -330,7 +365,7 @@ function updateEntities(dt: number) {
     if (mat.color.getHex() !== want) mat.color.setHex(want);
     if (e.stun > 0) {
       e.stun -= dt;
-      if (e.stun <= 0) { e.stun = 0; e.hp = COMBAT.reviveHp; reviveEntity(e); }
+      if (e.stun <= 0) { e.stun = 0; e.hp = COMBAT.reviveHp; if (e.i === G.slot) W.hp = COMBAT.reviveHp; reviveEntity(e); }
       else layEntity(e);
     }
   }

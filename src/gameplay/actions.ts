@@ -1,3 +1,5 @@
+import { NET } from "../net/state";
+import { netSend } from "../net/net";
 import { G } from "../state";
 import { entities, bodies, me } from "../world/characters";
 import { stations, VENTS } from "../world/map";
@@ -34,7 +36,7 @@ export function doKill() {
 /** Ám sát thật (phím Q hoặc phát súng hạ gục của gián điệp): 1 lần/lượt, ghi on-chain. */
 export function lethal(t: { i: number }) {
   if (G.killUsed) return;
-  onKillSeen(entities[t.i]);   // anyone who SEES the kill exposes the spy; an unseen kill stays secret
+  if (NET.on) netSend({ t: "kill", v: t.i }); else onKillSeen(entities[t.i]);   // anyone who SEES the kill exposes the spy; an unseen kill stays secret
   G.killUsed = G.acted = true; flashRed(); shake.v = 0.4; markDead(t.i, toast);
   // Mục tiêu được MÃ HOÁ trước khi gửi: quan sát giao dịch không biết ai là nạn nhân / ai là Impostor
   trackAct(secretAct(t.i)).then(() => checkpoint()).catch(() => {});

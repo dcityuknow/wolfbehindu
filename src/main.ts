@@ -53,6 +53,9 @@ import { preloadVoices } from "./meetVoice";
 import { tickDeath } from "./ui/deathSeq";
 import { updateAltitude } from "./world/altitude";
 import { isBranded } from "./gameplay/hostile";
+import { netTick } from "./net/net";
+import { pvpSelfKilled, startPvpMatch } from "./net/match";
+import { NET, netDriven, isMaster } from "./net/state";
 import { updateDayCycle } from "./world/daycycle";
 import { updateBomb, playBombCollapse, playSealHold } from "./world/knightbomb";
 import { updateHorses, rideStep, horseJump } from "./world/horses";
@@ -60,7 +63,7 @@ import { updateHorses, rideStep, horseJump } from "./world/horses";
 bindInput({ onWeapon: selectWeapon, onReload: startReload, onGrenade: throwGrenade, onInteract: interact, onKill: doKill, onView: cycleView, onJump: () => { const m = me(); if (G.phase === "play" && MV.riding) { horseJump(); return; } if (G.phase === "play" && !MV.riding && m.y <= groundAt(m.x, m.z) + 0.05 && m.seat < 0 && !swimmable(m.x, m.z)) m.vy = 5.6; } });
 initAchievements(); initIntro(startSolo, openPvp); initPvp(); initHowTo();
 $("#bKill").onclick = doKill; $("#bView").onclick = cycleView; bindMouse(); initCombat(); warmFx();
-deathHooks.selfKilled = endBecauseKilled; hooks.lethal = lethal; hooks.friendlyKill = friendlyKill; hooks.shake = (v) => { shake.v = Math.max(shake.v, v); };
+deathHooks.selfKilled = () => (NET.on ? pvpSelfKilled() : endBecauseKilled()); hooks.lethal = lethal; hooks.friendlyKill = friendlyKill; hooks.shake = (v) => { shake.v = Math.max(shake.v, v); };
 canvasEl.addEventListener("wheel", (e) => { if (G.phase === "play" && rig.mode === "first") cycleWeapon(Math.sign(e.deltaY)); }, { passive: true });   // lăn chuột đổi súng (góc 1 / từ trên)
 
 const TWIST_MAX = 1.35, TWIST_WALK = 1.0;   // rad: thân vặn tối đa so với chân khi đứng yên (~77°) · khi đi ngang/lùi (~57°)
@@ -75,7 +78,7 @@ function update(dt: number) {
       const dive = keys.ShiftLeft || keys.ShiftRight, maxD = Math.max(0, swimYAt(m.x, m.z) - waterBed(m.x, m.z));
       MV.depth = Math.max(0, Math.min(maxD, MV.depth + (dive ? WATER.diveSpeed : keys.Space ? -WATER.upSpeed : -WATER.riseSpeed) * dt));
     } else MV.depth = 0;
-    if (!G.mini && m.seat < 0) {
+    if (!G.mini && m.seat < 0 && m.stun <= 0) {
       const f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0), r = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
       // di chuyển theo hướng camera: W = tiến về phía đang nhìn
       const vx = Math.sin(rig.yaw) * f - Math.cos(rig.yaw) * r, vz = Math.cos(rig.yaw) * f + Math.sin(rig.yaw) * r, l = Math.hypot(vx, vz);
@@ -118,10 +121,11 @@ function update(dt: number) {
     }
     swimTick(dt, MV.swimming && !G.ghost);
     swimFx(dt, m.x, m.z, m.rot, MV.inWater && !G.ghost, MV.swimming, MV.speed, MV.under);
-    updateBots(dt); updateCombat(dt); updateHostile(dt); navPump(2.5); separate(); updateFootsteps(dt);
+    // PvP: updateHostile itself runs only on the master (it drives the bots)
+    netTick(dt); updateBots(dt); updateCombat(dt); updateHostile(dt); navPump(2.5); separate(); updateFootsteps(dt);
     // Độ cao: người chơi có trọng lực + nhảy, tự bước lên bậc 1 khối; Bot bám theo mặt đất (trượt mượt qua từng bậc)
     for (const e of entities) {
-      if (e.seat >= 0 || e.dead || e.out || (MV.riding && e.i === G.slot)) continue;   // người cưỡi ngựa: độ cao do horses.ts đặt
+      if (e.seat >= 0 || e.dead || e.out || netDriven(e.i) || (MV.riding && e.i === G.slot)) continue;   // người cưỡi ngựa: độ cao do horses.ts đặt
       const gy = groundAt(e.x, e.z);
       if (e.i === G.slot) {
         const wet = !G.ghost && swimmable(e.x, e.z) && m.y <= gy + 0.6;   // đang ở trong nước (hồ hoặc biển)
@@ -141,7 +145,7 @@ function update(dt: number) {
     for (const e of entities) if (e.i !== G.slot && !e.out) e.g.visible = G.ghost || canSee(e) || G.call?.caller === e.i || G.reporter === e.i;
     for (const b of bodies) if (b.own) b.g.visible = true;
     // Bot thấy xác -> tự báo cáo
-    if (!G.reporting && !G.call && !isBranded()) for (const b of bodies) {
+    if (!G.reporting && !G.call && (NET.on ? isMaster() : !isBranded())) for (const b of bodies) {
       if (b.own || !b.g.visible) continue;
       const bot = entities.find((e) => e.i !== G.slot && !e.dead && !e.out && Math.hypot(e.x - b.x, e.z - b.z) < 3);
       if (bot) { G.reporting = true; G.reporter = bot.i; G.bodyKnown = true; sfx.siren(); toast(UI.botReport(NAMES[bot.i])); break; }   // the bot runs to the campfire and sits down to call the meeting
@@ -187,3 +191,10 @@ let idle = false;   // đang ở màn chờ (không phải cảnh phim): vẽ 30
 })(last);
 // khung hình đầu đã vẽ + CSS đã nạp → mờ dần màn Loading
 requestAnimationFrame(() => requestAnimationFrame(() => (window as any).bootLoad?.(false)));
+
+/** TEST (offline, no wallet / chain): open two tabs with ?pvptest&relay=local&slot=0 and ?pvptest&relay=local&slot=1, then call __pvp() in each. */
+if (/[?&]pvptest/.test(location.search)) {
+  const q = new URLSearchParams(location.search);
+  (window as any).__pvp = () => startPvpMatch({ roomId: 1n, slot: +(q.get("slot") ?? 0), humanCount: +(q.get("humans") ?? 2), offline: true, role: (q.get("role") === "1" ? 1 : 0) });
+  (window as any).__G = G; (window as any).__ents = entities; (window as any).__NET = NET;
+}

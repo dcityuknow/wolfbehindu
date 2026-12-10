@@ -6,14 +6,19 @@ import { ctx } from "../web3/context";
 import * as chain from "../web3/chain";
 import * as P from "../web3/pvp";
 import { publicDecryptPending } from "../web3/fhe";
-import { NO_TARGET, TASKS_PER_PLAYER } from "../config";
+import { NO_TARGET, TASKS_PER_PLAYER, seedSquad, restoreSquad } from "../config";
+import { peerLooks, myLookData } from "../profile/apply";
+import { emptyLook } from "../profile/look";
+import { startLobbyLink, stopLobbyLink, slotHere } from "../net/lobbyLink";
 import * as E from "./pvpExtras";
 import { sfx } from "../audio";
 import { ensurePvpSession } from "../web3/operator";
 import * as U from "../ui/pvpUi";
+import { startPvpMatch, pvpStarted, PVPH } from "../net/match";
+import * as N from "../net/names";
 
 /**
- * PvP "encrypted table": 3-7 real players, the CHAIN is the shared world.
+ * PvP "encrypted table": 2-11 real players in the SAME 3D first-person match as solo (the rest of the 11 soldiers are bots); the CHAIN stays the authority for secrets.
  * Roles, kills, votes, task progress (and the cUSDT pot) are FHE ciphertexts; only the right wallet can decrypt its own values.
  * Positions are not shared (there is no netcode): every secret action is an on-chain action, which is exactly what must stay hidden.
  */
@@ -24,11 +29,15 @@ const fmt = (v: bigint) => (Number(v) / Number(UNIT)).toLocaleString(undefined, 
 const short = (a: string) => a.slice(0, 6) + "…" + a.slice(-4);
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
 
+/** Display name of the player in slot i: their registered name, or "Player N" while they have none. */
+const dname = (w: string, i: number) => { const n = S.names[w.toLowerCase()]; return `<span class="pl-nm" title="${esc(n || "Player " + (i + 1))}">${esc(n || "Player " + (i + 1))}</span>`; };
+/** outfit of the player sitting in slot i (mine, or the one they sent over the relay; plain nation skin until it arrives) */
+const lk = (i: number) => (i === S.slot ? myLookData() : peerLooks.get(i) ?? emptyLook());
 type View = Awaited<ReturnType<typeof P.roomView>>;
 const S = {
   inRoom: false, v: null as View | null, slot: -1, role: null as 0 | 1 | null, myStatus: null as number | null, statuses: [] as (number | null)[],
   roles: null as number[] | null, balance: null as bigint | null, winner: false, claimed: false, busy: false, timer: 0 as any, tick: 0,
-  prevPhase: -1, prevDead: null as boolean | null, deathTries: 0,
+  prevPhase: -1, prevDead: null as boolean | null, deathTries: 0, names: {} as Record<string, string>,
 };
 const key = (k: string) => `li_${k}_${ctx.roomId}_${ctx.account}`;
 const getN = (k: string) => { try { return Number(localStorage.getItem(key(k)) ?? 0); } catch { return 0; } };
@@ -51,6 +60,8 @@ export function initPvp() {
   });
   root.addEventListener("input", (e) => {   // keep the "Entry X cUSDT" label on the staked Quick Match tile in sync
     const t = e.target as HTMLInputElement;
+    if (t.id === "pvSearch") { L.q = t.value; renderLobby(true); return; }
+    if (t.id === "pvName") { nameHint(t.value); return; }
     if (t.id !== "pvStake") return;
     document.querySelectorAll("[data-stakelbl]").forEach((el) => (el.textContent = t.value || "0"));
     document.querySelectorAll<HTMLElement>(".pl-chip").forEach((el) => el.classList.toggle("on", el.dataset.act === `stake:${t.value}`));
@@ -67,18 +78,64 @@ export async function open() {
 
 /* ───────────────────────────── screens ───────────────────────────── */
 const logBox = (keep = "") => `<div class="pv-log"><span>📡 Activity</span><div id="pvlog" class="pvlog">${keep ? pvLines.map(logRow).join("") : ""}</div></div>`;
-const MAXP = 7;
+const MAXP = 11;
+
+/** Quick Match list state: every public lobby found so far (page by page), the wallet names of their hosts, and the search text. */
+const L = { rooms: [] as P.OpenRoom[], next: 0n, pages: 0, names: {} as Record<string, string>, q: "", loading: false, failed: false };
+const roomRow = (r: P.OpenRoom) => {
+  const nm = L.names[r.host], mine = r.host === ctx.account.toLowerCase();
+  // one line per room:  zdelta-room12 | 0x1234…abcd | player name | ▮▮▯ 3/11 | Free | [Join]
+  return `<div class="pv-room lr${mine ? " mine" : ""}"><span class="rname" title="zdelta-room${r.id}">zdelta-room${r.id}</span>`
+    + `<span class="rwal"><code title="${r.host}">${short(r.host)}</code></span>`
+    + `<span class="rpl">${nm ? `<b title="${esc(nm)}">${esc(nm)}</b>` : `<i class="dim">no name</i>`}${mine ? `<em>(you)</em>` : ""}</span>`
+    + `<span class="rseat">${U.dots(r.players, MAXP)} <small class="dim pv-cnt">${r.players}/${MAXP}</small></span>`
+    + `<span class="fee${r.stake > 0n ? " paid" : ""}">${r.stake > 0n ? fmt(r.stake) + " cUSDT" : "Free"}</span>`
+    + `<button data-act="joinopen:${r.id}:${r.stake}">${mine ? "Open" : "Join"}</button></div>`;
+};
+/** Redraw only the list (the search box keeps focus and text); `top` = scroll back to the first row. */
+function renderLobby(top = false) {
+  const el = document.getElementById("pvOpen"); if (!el) return;
+  const q = L.q.trim().toLowerCase().replace(/^zdelta-?/, "");
+  const rows = q ? L.rooms.filter((r) => `room${r.id} ${r.id} ${r.host} ${L.names[r.host] ?? ""}`.toLowerCase().includes(q)) : L.rooms;
+  const keep = el.scrollTop;
+  el.innerHTML = L.failed && !L.rooms.length ? `<div class="pv-empty">Couldn't load lobbies. Quick Match still works.</div>`
+    : rows.length ? rows.map(roomRow).join("")
+    : `<div class="pv-empty${L.rooms.length ? "" : " pl-radar"}">${L.rooms.length ? "No room matches your search." : L.loading ? "Scanning…" : "No lobby yet. Be the first!"}</div>`;
+  el.scrollTop = top ? 0 : keep;
+  const c = document.getElementById("pvCount"); if (c) c.textContent = L.rooms.length ? (q ? `${rows.length} / ${L.rooms.length} rooms` : `${L.rooms.length} room${L.rooms.length > 1 ? "s" : ""}`) : "";
+  const m = document.getElementById("pvMore") as HTMLButtonElement | null; if (m) m.hidden = L.next <= 0n;
+}
+/** more = append the next older page; otherwise re-read the pages already shown (used by the auto-refresh and after saving a name). */
+async function loadRooms(more = false) {
+  if (L.loading) return; L.loading = true;
+  try {
+    let rooms = more ? [...L.rooms] : [], next = 0n, from = more ? L.next : 0n;
+    for (let i = 0, n = more ? 1 : Math.max(1, L.pages); i < n; i++) {
+      const pg = await P.openRooms(from); next = pg.next; from = pg.next;
+      for (const r of pg.rooms) if (!rooms.some((x) => x.id === r.id)) rooms.push(r);
+      if (next <= 0n) break;
+    }
+    Object.assign(L.names, await N.namesOf(rooms.map((r) => r.host)));
+    L.rooms = rooms; L.next = next; L.failed = false; if (more) L.pages++; else L.pages = Math.max(1, L.pages);
+  } catch { L.failed = true; }
+  L.loading = false; renderLobby();
+}
+let nameTimer = 0 as any;
+const nameMsg = (m: string, cls = "") => { const el = document.getElementById("pvNameMsg"); if (el) { el.textContent = m; el.className = `dim pl-hint ${cls}`; } };
+function nameHint(v: string) {   // live "is it free?" check while typing
+  clearTimeout(nameTimer); if (!v.trim()) { nameMsg("Your name is tied to your game wallet and shown next to your rooms in Quick Match."); return; }
+  nameTimer = setTimeout(() => void N.checkName(v).then((r) => { if ((document.getElementById("pvName") as HTMLInputElement | null)?.value === v) nameMsg(r.ok ? "✓ " + r.msg : "✗ " + r.msg, r.ok ? "okc" : "badc"); }), 350);
+}
 
 async function home() {
-  S.inRoom = false; clearInterval(S.timer);
+  S.inRoom = false; clearInterval(S.timer); stopLobbyLink();
+  if (!pvpStarted()) { restoreSquad(); peerLooks.clear(); }
   const staking = P.stakingEnabled();
+  L.rooms = []; L.next = 0n; L.pages = 1; L.q = ""; L.failed = false;
   body().innerHTML = U.lobbyHtml(staking) + logBox();
-  void P.openRooms().then((rs) => {
-    const el = document.getElementById("pvOpen"); if (!el) return;
-    el.innerHTML = rs.length
-      ? rs.slice(0, 6).map((r) => `<div class="pv-room"><span class="rid">#${r.id}</span><span>${U.dots(r.players, MAXP)} <small class="dim pv-cnt">${r.players}/${MAXP}</small></span><span class="fee${r.stake > 0n ? " paid" : ""}">${r.stake > 0n ? fmt(r.stake) + " cUSDT" : "Free"}</span><button data-act="joinopen:${r.id}:${r.stake}">Join</button></div>`).join("")
-      : `<div class="pv-empty pl-radar">No lobby yet. Be the first!</div>`;
-  }).catch(() => { const el = document.getElementById("pvOpen"); if (el) el.innerHTML = `<div class="pv-empty">Couldn't load lobbies. Quick Match still works.</div>`; });
+  void loadRooms();
+  S.timer = setInterval(() => { if (!S.busy && document.getElementById("pvOpen") && !document.hidden) void loadRooms(); }, 10000);   // new lobbies appear without a manual refresh
+  void N.myName().then((n) => { const i = document.getElementById("pvName") as HTMLInputElement | null; if (i && n && !i.value) { i.value = n; nameMsg(`✓ You play as “${n}”`, "okc"); } }).catch(() => {});
 }
 
 async function showBoard() {
@@ -91,6 +148,7 @@ async function showBoard() {
 }
 
 async function enter(id: bigint) {
+  if (!pvpStarted()) { seedSquad(Number(id % 4294967296n)); peerLooks.clear(); }   // every machine draws the same soldier in each seat (same seed the match uses)
   ctx.roomId = id; S.inRoom = true; S.role = null; S.myStatus = null; S.roles = null; S.statuses = []; S.prevPhase = -1; S.prevDead = null; S.deathTries = 0; E.resetExtras();
   try { const rv = await P.roomView(id); if (rv.wallets.includes(ctx.account.toLowerCase()) && (rv.phase === PH.Lobby || rv.phase === PH.Playing || rv.phase === PH.Voting)) await ensurePvpSession(id); } catch { /* keep the player's wallet */ }
   await refresh(); clearInterval(S.timer); S.timer = setInterval(() => void refresh(), 6000);
@@ -100,9 +158,13 @@ async function refresh() {
   if (S.busy || !S.inRoom) return;
   try {
     S.v = await P.roomView(ctx.roomId);
+    Object.assign(S.names, await N.namesOf(S.v.wallets));   // names of everyone at the table (cached 60 s; offline registry = just no names)
     S.slot = S.v.wallets.indexOf(ctx.account.toLowerCase());
     if (S.slot < 0 && S.v.phase !== PH.Lobby) throw new Error("You are not a player of this room");
     const v = S.v;
+    if (v.phase === PH.Lobby && S.slot >= 0) startLobbyLink(String(ctx.roomId), S.slot, () => { if (S.inRoom && S.v?.phase === PH.Lobby && !S.busy) render(); });
+    else stopLobbyLink();
+    if (S.slot >= 0 && (v.phase === PH.Playing || v.phase === PH.Voting) && !pvpStarted() && G.phase === "menu") { await launchMatch(v); return; }   // the room is running: jump into the 3D match
     if (v.phase === PH.Playing || v.phase === PH.Voting || v.phase === PH.Tallying) {
       if (S.role === null && S.slot >= 0) S.role = await chain.fetchMyRole();
       if (S.slot >= 0 && (S.tick++ % 2 === 0 || v.phase === PH.Voting)) await loadStatuses();
@@ -133,14 +195,14 @@ const picker = (v: View, o: { name: string; selfToo?: boolean; aliveOnly?: boole
     const me = i === S.slot, out = v.ejected[i], dead = S.statuses[i] === 0;
     const dis = (me && !o.selfToo) || (o.aliveOnly && (out || dead));
     const tags = [me ? `<em>you</em>` : "", out ? `<em class="bad">out</em>` : dead ? `<em class="bad">dead</em>` : ""].join("");
-    return `<label class="pv-pk${dis ? " off" : ""}"><input type="radio" name="${o.name}" value="${i}" ${dis ? "disabled" : ""}>${U.avatar(i, out || dead, "pv-av sm")}<span class="t"><b>Player ${i + 1}${tags}</b><code>${short(w)}</code></span></label>`;
+    return `<label class="pv-pk${dis ? " off" : ""}"><input type="radio" name="${o.name}" value="${i}" ${dis ? "disabled" : ""}>${U.avatar(i, out || dead, "pv-av sm", lk(i))}<span class="t"><b>${dname(w, i)}${tags}</b><code>${short(w)}</code></span></label>`;
   }).join("")}</div>`;
 const picked = (name: string): number | null => { const r = document.querySelector<HTMLInputElement>(`input[name=${name}]:checked`); return r ? Number(r.value) : null; };
 
 const roster = (v: View) => `<div class="pv-roster">${v.wallets.map((w, i) => {
   const me = i === S.slot, out = v.ejected[i], dead = S.statuses[i] === 0;
   const tags = [me ? `<em class="you">YOU</em>` : "", out ? `<em class="bad">OUT</em>` : dead ? `<em class="bad">DEAD</em>` : ""].join(" ");
-  return `<div class="pv-seat${out || dead ? " off" : ""}">${U.avatar(i, out || dead, "pv-av sm")}<span class="t"><b>Player ${i + 1}</b><code>${short(w)}</code></span>${tags}</div>`;
+  return `<div class="pv-seat${out || dead ? " off" : ""}">${U.avatar(i, out || dead, "pv-av sm", lk(i))}<span class="t"><b>${dname(w, i)}</b><code>${short(w)}</code></span>${tags}</div>`;
 }).join("")}</div>`;
 
 function render() {
@@ -153,27 +215,30 @@ function render() {
     ? `<div class="card warn">${U.cardHead(U.ico("scroll", "#ffd24d"), "A decryption proof is waiting", "The KMS has to sign a public value before the game can go on. Anyone can submit it.")}<button class="big" data-act="finishPending">Fetch KMS proof &amp; submit</button></div>` : "";
 
   if (v.phase === PH.Lobby) {
-    const isHost = v.wallets[0] === ctx.account.toLowerCase(), can = v.humanCount >= 3;
+    const here = v.wallets.map((_, i) => slotHere(i)), nHere = here.filter(Boolean).length;   // the chain keeps leavers in the list: show only who is connected now
+    const isHost = v.wallets[0] === ctx.account.toLowerCase(), can = nHere >= 2;
     const mayStart = isHost || (v.isPublic && Date.now() / 1e3 >= v.createdAt + 120 && S.slot >= 0);
-    const slots = Array.from({ length: MAXP }, (_, i) => i < v.wallets.length
-      ? `<div class="pv-slot${i === S.slot ? " me" : ""}">${U.avatar(i)}<div class="nm">Player ${i + 1}${i === 0 ? `<em class="host">HOST</em>` : ""}${i === S.slot ? `<em class="you">YOU</em>` : ""}</div><code>${short(v.wallets[i])}</code></div>`
-      : `<div class="pv-slot empty${i < 3 ? " need" : ""}"><span class="plus">+</span><small>${i < 3 ? "Needed to start" : "Waiting for friends…"}</small></div>`).join("");
+    const slots = Array.from({ length: MAXP }, (_, i) => i < v.wallets.length && !here[i]
+      ? `<div class="pv-slot empty gone"><span class="plus">+</span><small>Left the room</small></div>`
+      : i < v.wallets.length
+      ? `<div class="pv-slot${i === S.slot ? " me" : ""}">${U.avatar(i, false, "pv-av", lk(i))}<div class="nm">${dname(v.wallets[i], i)}${i === 0 ? `<em class="host">HOST</em>` : ""}${i === S.slot ? `<em class="you">YOU</em>` : ""}</div><code>${short(v.wallets[i])}</code></div>`
+      : `<div class="pv-slot empty${i < 2 ? " need" : ""}"><span class="plus">+</span><small>${i < 2 ? "Needed to start" : "Waiting for friends…"}</small></div>`).join("");
     main = `<div class="pv-grid pv-g-lobby pv-lobby">
       <div class="pv-stack">
-        <section class="pv-card">${U.cardHead(U.ico("users", "#9fb0ff"), "Players", "3 to 7 players. The spy is chosen when the host starts.", U.chip(`${v.humanCount} / ${MAXP}`, can ? "green" : "gold"))}
+        <section class="pv-card">${U.cardHead(U.ico("users", "#9fb0ff"), "Players", "2 to 11 players — the remaining soldiers are bots (always 11 on the island). The spy is chosen when the host starts.", U.chip(`${nHere} / ${MAXP}`, can ? "green" : "gold"))}
           <div class="pv-slots">${slots}</div>
-          <div class="pv-meter"><div class="lbl"><span>${can ? "Ready to start" : `Waiting for ${3 - v.humanCount} more player${3 - v.humanCount === 1 ? "" : "s"}`}</span><span>minimum 3</span></div>
-            <div class="pv-bar${can ? "" : " warn"}"><i style="width:${Math.round((v.humanCount / MAXP) * 100)}%"></i><u style="left:${(3 / MAXP) * 100}%"></u></div></div></section>
+          <div class="pv-meter"><div class="lbl"><span>${can ? "Ready to start" : `Waiting for ${2 - nHere} more player${2 - nHere === 1 ? "" : "s"}`}</span><span>minimum 2</span></div>
+            <div class="pv-bar${can ? "" : " warn"}"><i style="width:${Math.round((nHere / MAXP) * 100)}%"></i><u style="left:${(2 / MAXP) * 100}%"></u></div></div></section>
         ${E.chatCard(v, S.slot)}
       </div>
       <section class="pv-card">
         <div class="pv-code"><div class="l">ROOM CODE</div><div class="c">${ctx.roomId}</div>
           <div class="btns"><button class="g" data-act="copycode">📋 Copy ID</button><button class="g" data-act="copylink">🔗 Copy invite link</button></div></div>
         <p class="dim" style="text-align:center;margin-top:10px">Send the ID or link to friends. They open <b>Join a room</b> and enter it.</p>
-        <ul class="pv-info"><li>Players<b>${v.humanCount} / ${MAXP}</b></li><li>Entry stake<b${v.stake > 0n ? ` class="gold"` : ""}>${v.stake > 0n ? fmt(v.stake) + " cUSDT" : "Free"}</b></li><li>Visibility<b>${v.isPublic ? "⚡ Public (Quick Match)" : "🔒 Private"}</b></li></ul>
+        <ul class="pv-info"><li>Players<b>${nHere} / ${MAXP}</b></li><li>Entry stake<b${v.stake > 0n ? ` class="gold"` : ""}>${v.stake > 0n ? fmt(v.stake) + " cUSDT" : "Free"}</b></li><li>Visibility<b>${v.isPublic ? "⚡ Public (Quick Match)" : "🔒 Private"}</b></li></ul>
         <div class="pv-link"><input readonly value="${esc(link)}" onclick="this.select()" aria-label="Invite link"></div>
         <div class="pv-btnrow col" style="margin-top:14px">
-          ${mayStart ? `<button class="big go" data-act="start" ${can ? "" : "disabled"}>${can ? "▶ Start the game" : "Need at least 3 players"}</button><p class="dim" style="text-align:center">Deals the encrypted roles with FHE.</p>` : `<div class="pv-note">${U.iconSvg("users")}<span>Waiting for the host to start…${v.isPublic ? " Anyone in a public lobby can start it 2 minutes after it opened." : ""}</span></div>`}
+          ${mayStart ? `<button class="big go" data-act="start" ${can ? "" : "disabled"}>${can ? "▶ Start the game" : "Need at least 2 players"}</button><p class="dim" style="text-align:center">Deals the encrypted roles with FHE.</p>` : `<div class="pv-note">${U.iconSvg("users")}<span>Waiting for the host to start…${v.isPublic ? " Anyone in a public lobby can start it 2 minutes after it opened." : ""}</span></div>`}
           ${isHost && v.stake > 0n ? `<button class="g" data-act="cancel">Cancel room (refunds)</button>` : ""}
           ${v.stake > 0n && !isHost ? `<button class="g" data-act="cancel">Cancel (only after 24h)</button>` : ""}
         </div>
@@ -231,7 +296,7 @@ function render() {
       <div class="pv-grid pv-g-lobby">
         <section class="card">${U.cardHead(U.ico("lock", "#5666f0"), "Audit the deal", "Unlock every role to check nobody cheated.")}
           ${S.roles ? "" : `<button class="big" data-act="reveal">🔓 Unlock all roles</button>`}
-          ${S.roles ? `<div class="pv-rolegrid">${v.wallets.map((w, i) => `<div class="pv-rg${S.roles![i] === 1 ? " spy" : ""}">${U.avatar(i)}<b style="font-size:13px">Player ${i + 1}</b><div class="tag ${S.roles![i] === 1 ? "bad" : "ok"}">${S.roles![i] === 1 ? "🕵️ SPY" : "🪖 COMMANDO"}</div><code>${short(w)}</code></div>`).join("")}</div>` : ""}</section>
+          ${S.roles ? `<div class="pv-rolegrid">${v.wallets.map((w, i) => `<div class="pv-rg${S.roles![i] === 1 ? " spy" : ""}">${U.avatar(i, false, "pv-av", lk(i))}<b style="font-size:13px">${dname(w, i)}</b><div class="tag ${S.roles![i] === 1 ? "bad" : "ok"}">${S.roles![i] === 1 ? "🕵️ SPY" : "🪖 COMMANDO"}</div><code>${short(w)}</code></div>`).join("")}</div>` : ""}</section>
         <section class="card">${U.cardHead(U.ico(stakeOn ? "coin" : "trophy", "#ffd24d"), stakeOn ? "Pot & leaderboard" : "Leaderboard", stakeOn ? "Settle, then claim your share" : "Settle to add the game to the board")}
           <ul class="pv-flow">
             <li class="${done(v.settled)}"><i>${v.settled ? "✓" : "1"}</i><div><h4>Settle the game</h4>${v.settled ? `<p class="ok">✓ Settled: ${v.winnersCount} winner(s).</p>` : `<p class="dim">Verify the roles on-chain. This fixes the winners${stakeOn ? ", unlocks the payouts" : ""} and adds the game to the leaderboard.</p><button class="big" style="margin-top:8px" data-act="settle">Settle the game</button>`}</div></li>
@@ -272,6 +337,14 @@ async function run(act: string, btn: HTMLElement) {
   if (act === "copycode") { await copy(String(ctx.roomId), "Room ID"); return; }
   if (act === "copylink") { await copy(`${location.origin}${location.pathname}?room=${ctx.roomId}`, "Invite link"); return; }
   if (act.startsWith("stake:")) { const i = document.getElementById("pvStake") as HTMLInputElement | null; if (i) { i.value = act.slice(6); i.dispatchEvent(new Event("input", { bubbles: true })); } return; }
+  if (act === "moreRooms") { btn.setAttribute("disabled", ""); await loadRooms(true); btn.removeAttribute("disabled"); return; }
+  if (act === "savename") {
+    const i = document.getElementById("pvName") as HTMLInputElement | null; if (!i) return;
+    btn.setAttribute("disabled", ""); nameMsg("Saving…");
+    try { const n = await N.saveName(i.value); i.value = n; nameMsg(`✓ Saved: you play as “${n}”`, "okc"); toast(`Name saved: ${n}`); L.pages = Math.max(1, L.pages); await loadRooms(); }
+    catch (e: any) { nameMsg("✗ " + String(e.shortMessage || e.message || e).slice(0, 120), "badc"); }
+    btn.removeAttribute("disabled"); return;
+  }
   if (act === "mine") { const el = document.getElementById("pvMine"); try { if (el) el.textContent = await E.myWinnings(); } catch (e: any) { toast("✗ " + String(e.shortMessage || e.message || e).slice(0, 90)); } return; }
   if (S.busy) return;
   S.busy = true; btn.setAttribute("disabled", "");
@@ -344,3 +417,10 @@ async function finishPending(v: View) {
 
 /** Test/preview hook (tools/preview): lets a harness drive the screens with mock data, no wallet or chain. */
 export const __preview = { S, render, home, showBoard, setRoom: (id: bigint) => { ctx.roomId = id; S.inRoom = true; } };
+
+/** Room is Playing: leave the table screen and start the real-time 3D match (same island, same soldiers as solo). */
+async function launchMatch(v: View) {
+  clearInterval(S.timer); S.inRoom = false; stopLobbyLink();
+  await startPvpMatch({ roomId: ctx.roomId, slot: S.slot, humanCount: v.humanCount });
+}
+PVPH.reopen = () => { $("#pvp").style.display = "flex"; void enter(ctx.roomId); };

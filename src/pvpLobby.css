@@ -43,3 +43,64 @@
 @media (max-width:760px){#pvp .pl-hero{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){#pvp .pl-hero *,#pvp .pl-radar:before{animation:none!important}}
 .pl-trio{display:flex;justify-content:center;align-items:center;gap:6px;height:80px}.pl-trio .pl-av{width:46px;border-radius:12px;border-width:2px}
+
+/* ── Quick Match: long, scrollable lobby list (dozens of rooms) + player-name card ── */
+.pv-count{margin-left:auto;font:700 11px system-ui;letter-spacing:0;text-transform:none;color:var(--dim)}
+#pvp .pv-search{width:100%;margin:0 0 8px;padding:9px 12px;font-size:13px;background:#0a1038;border:1.5px solid var(--line);border-radius:10px;color:#fff;outline:0}
+#pvp .pv-search:focus{border-color:var(--acc);box-shadow:0 0 0 3px #5666f033}
+.pv-scroll{max-height:min(46vh,380px);overflow-y:auto;padding-right:4px;scrollbar-width:thin;scrollbar-color:#3a4799 transparent}
+.pv-scroll::-webkit-scrollbar{width:8px}.pv-scroll::-webkit-scrollbar-thumb{background:#3a4799;border-radius:8px}
+.pv-lobbies{margin-bottom:16px}
+.pv-scroll.pv-long{max-height:min(62vh,640px)}
+.pv-lhead,.pv-room.lr{display:grid;grid-template-columns:minmax(120px,1.1fr) minmax(112px,.9fr) minmax(0,1.3fr) minmax(112px,.8fr) minmax(76px,.5fr) 72px;align-items:center;gap:12px}
+.pv-lhead{padding:0 14px 6px 14px;margin-right:4px;font:700 11px system-ui;letter-spacing:.1em;text-transform:uppercase;color:var(--mute)}
+.pv-room.lr{padding:9px 10px 9px 14px}
+.pv-room .rwal code{font:600 12.5px ui-monospace,Consolas,monospace;color:#9fb0ff}
+.pv-room .rpl{display:flex;align-items:center;gap:6px;min-width:0}
+.pv-room .rpl b{color:#6be39a;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pv-room .rpl i{font-style:italic;font-size:12px;opacity:.6}
+.pv-room .rseat{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.pv-room .rmain{display:flex;flex-direction:column;gap:3px;min-width:0}
+.pv-room .rname{display:block;font:800 14.5px ui-monospace,Consolas,monospace;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pv-room .rhost{display:flex;align-items:center;gap:8px;min-width:0;font-size:12px;color:var(--dim)}
+.pv-room .rhost code{font:600 12px ui-monospace,Consolas,monospace;color:#9fb0ff;flex:none}
+.pv-room .rhost b{color:#6be39a;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pv-room .rhost em{font-style:normal;color:var(--mute)}
+.pv-room.mine{border-color:#6be39a88}
+#pvp .pv-more{width:100%;margin-top:8px;padding:9px;font-size:13px}
+.pl-name{margin-bottom:16px}
+.pl-name-row{display:flex;gap:10px}.pl-name-row input{flex:1;min-width:0}
+#pvp .pl-name-row button{flex:none;padding:11px 26px}
+#pvp .pl-hint.okc{color:var(--green)}#pvp .pl-hint.badc{color:var(--red)}
+.pl-name .pl-hint{margin-top:10px;text-align:left}
+@media (max-width:760px){
+  .pv-lhead{display:none}
+  .pv-room.lr{grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"n s b" "w p b" "f f f";gap:4px 10px}
+  .pv-room.lr .rname{grid-area:n}.pv-room.lr .rwal{grid-area:w}.pv-room.lr .rpl{grid-area:p}.pv-room.lr .rseat{grid-area:s}.pv-room.lr .fee{grid-area:f}.pv-room.lr button{grid-area:b;align-self:center}
+  .pv-room.lr .pv-dots{display:none}
+}
+
+/* ── player name under "Player N" in every slot list ── */
+
+/* ── Quick Match buttons now live in the header of the "Open lobbies" card ── */
+.pv-g-1{grid-template-columns:minmax(0,1fr)}
+.pv-lobbies .pv-ch{flex-wrap:wrap}
+.pv-lobbies .pv-ct{flex:1 1 220px;min-width:0}
+.pl-qm{display:flex;gap:10px;flex-wrap:wrap;margin-left:auto}
+#pvp button.pl-qbtn{display:inline-flex;align-items:center;gap:8px;padding:10px 16px;font-size:14px;font-weight:800;border-radius:14px;background:linear-gradient(160deg,#2c3bc0,#1a2570);border:1px solid #5666f0;box-shadow:0 3px 0 #141c66;transition:transform .15s,box-shadow .15s}
+#pvp button.pl-qbtn.stk{background:linear-gradient(160deg,#9a6a10,#5b3d08);border-color:#d4a72c;box-shadow:0 3px 0 #3a2605}
+#pvp button.pl-qbtn:hover{transform:translateY(-2px)}
+#pvp button.pl-qbtn .pv-i{width:22px;height:22px;flex:none}
+@media (max-width:720px){.pl-qm{width:100%;margin-left:0}.pl-qm .pl-qbtn{flex:1 1 140px;justify-content:center}}
+
+/* ── name line under "Player N": own class so it no longer inherits the global .pn panel (min-width:340px, padding, border) ── */
+#pvp .pl-pname{display:block;box-sizing:border-box;width:100%;min-width:0;max-width:100%;padding:0;background:none;border:0;border-radius:0;font:700 12.5px system-ui;color:#6be39a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:1px 0 2px}
+#pvp .pv-slot .pl-pname{font-size:13px;margin:-2px 0 0;text-align:center}
+.pv-slot.gone{opacity:.45;filter:grayscale(.8)}
+.pv-slot.gone .gonetag{font-size:11px;font-weight:800;color:#ff9f9f}
+.pv-slot.linking{opacity:.8}
+.pv-slot .gonetag{display:block}
+/* player name = main label of a seat (replaces "Player N" + a second name line) */
+#pvp .pl-nm{display:inline-block;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
+#pvp .pv-slot .nm .pl-nm{font-size:14px;font-weight:800;color:#6be39a}
+#pvp .pv-slot .nm{flex-wrap:nowrap;max-width:100%}

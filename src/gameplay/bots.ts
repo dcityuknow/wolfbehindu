@@ -1,3 +1,4 @@
+import { aiHere } from "../net/state";
 import { entities } from "../world/characters";
 import { BOT_SPEED, seatPos } from "../config";
 import { waypoints } from "../world/nav";
@@ -20,7 +21,7 @@ function goSeat(e: Entity, dt: number, left: number) {
 export function updateBots(dt: number) {
   if (G.reporter >= 0 && (entities[G.reporter].dead || entities[G.reporter].out)) { G.reporter = -1; if (!G.call) G.reporting = false; }
   for (const e of entities) {
-    if (e.i === G.slot || e.dead || e.out || e.stun > 0 || e.seat >= 0) continue;
+    if (!aiHere(e.i) || e.dead || e.out || e.stun > 0 || e.seat >= 0) continue;
     if (G.call || G.reporter === e.i) { goSeat(e, dt, G.call ? G.call.t : 99); continue; }   // có cuộc họp: ai cũng chạy tới lửa trại
     if (busy(e.i)) continue;   // Bot đang cảnh giác / thù địch do hostile.ts điều khiển
     if (e.wait > 0) { e.wait -= dt; continue; }

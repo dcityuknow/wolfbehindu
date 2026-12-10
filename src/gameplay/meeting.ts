@@ -7,7 +7,7 @@ import { G } from "../state";
 import { entities, bodies, markDead, me, setAlerts } from "../world/characters";
 import type { Entity } from "../types";
 import { nearestFreeSeat, sit, standAll } from "./seats";
-import { brandSpy, isBranded } from "./hostile";
+import { brandSpy, brandHuman, isBranded } from "./hostile";
 import { NAMES, NO_TARGET, CALL_SECONDS, CAMP_REACH, MEET_SECONDS } from "../config";
 import { beginTribunal } from "./tribunal";
 import { locale } from "../i18n";
@@ -19,6 +19,10 @@ import { endBecauseVotedOut } from "./gameover";
 import { splash, hideSplash } from "../ui/hud";
 import { UI } from "../story";
 import { sfx, cineSfx } from "../audio";
+import { NET, isMaster, isHuman } from "../net/state";
+import { netSend } from "../net/net";
+import { pvpOpenMeeting, pvpMeetingResult } from "../net/match";
+const PVP_BRANDED = (n: string) => `🚫 ${n} did not reach the campfire in time — branded the SPY, the squad is hunting them down!`;
 
 const SEALED: Record<string, string> = {
   en: "🔒 Ballot sealed — waiting for the clock…", vi: "🔒 Phiếu đã niêm — chờ hết giờ họp…", zh: "🔒 选票已加密封存——等待倒计时结束…", ru: "🔒 Бюллетень запечатан — ждём конца таймера…", uk: "🔒 Бюлетень запечатано — чекаємо кінця таймера…",
@@ -30,8 +34,9 @@ export const ejecting = { cur: null as null | { e: (typeof entities)[number]; t:
 const chat = (n: string, t: string) => { const c = $("#chat"); c.innerHTML += `<div><b>${n}:</b> ${t}</div>`; c.scrollTop = 1e9; };
 
 /** Ai đó ngồi vào ghế quanh lửa trại -> cuộc họp được gọi, mọi người có CALL_SECONDS giây để chạy tới lửa trại và ngồi. Camera + điều khiển của người chơi giữ nguyên. */
-export function openCall(why: string, caller: number) {
+export function openCall(why: string, caller: number, remote = false) {
   if (G.phase !== "play" || G.call) return;
+  if (NET.on && !remote) netSend({ t: "call", w: why, c: caller });
   G.call = { why, caller, t: CALL_SECONDS }; G.reporting = true; G.reporter = -1; beat = -1; sfx.siren();
   clearCombat(); clearTimeout(G.scheduleTimer); hide("#mini"); G.mini = false;
   toast("🚨 " + why); toast(UI.callBy(NAMES[caller]));
@@ -52,6 +57,8 @@ export function trySit() {
 }
 const alive = () => entities.filter((e) => !e.dead && !e.out && !(e.i === G.slot && G.ghost));
 /** Mỗi frame (khi đang chơi): đếm ngược cuộc họp; đủ người ngồi hoặc hết giờ thì bắt đầu họp. */
+/** PvP: a line of the meeting chat (sent by another player, or my own) */
+export function pvpChatLine(slot: number, text: string) { if (G.phase === "meet") chat(NAMES[slot], text.replace(/[<>&]/g, "")); }
 export function updateCall(dt: number) {
   const bar = $("#callbar"), c = G.call;
   if (!c) { if (bar.style.display !== "none") bar.style.display = "none"; setAlerts((i) => G.reporter === i, performance.now() / 1e3); return; }
@@ -66,6 +73,13 @@ export function updateCall(dt: number) {
 async function beginMeeting(absent: Entity[]) {
   const c = G.call; if (!c) return; G.call = null;
   $("#callbar").innerHTML = UI.callChain;
+  if (NET.on) {   // PvP: the meeting still happens for everybody (the chain needs every vote), but a HUMAN who did not reach the fire in time is branded the spy: after the meeting the squad hunts him down, like in solo
+    $("#callbar").style.display = "none"; setAlerts(() => false, 0);
+    if (isMaster()) for (const e of absent) if (e.i < NET.humanCount && isHuman(e.i) && !G.dead.has(e.i)) {   // the master decides (one authority → every machine agrees)
+      brandHuman(e.i); if (e.i !== G.slot) { netSend({ t: "brand", v: e.i }); toast(PVP_BRANDED(NAMES[e.i])); }
+    }
+    await startMeeting(c.why); return;
+  }
   if (absent.some((e) => e.i === G.slot)) {   // you did not come in time: branded the spy — the meeting is cancelled and the WHOLE squad hunts you down (not an instant death: you die only if they actually kill you)
     $("#callbar").style.display = "none"; setAlerts(() => false, 0);
     G.reporting = false; G.reporter = -1; standAll(); scheduleDummyAct();
@@ -94,8 +108,8 @@ function abortMeeting() {
 /** Chạy NỀN trong lúc cuộc họp đã diễn ra: act (nếu chưa) -> callMeeting -> đọc trạng thái + hạn bỏ phiếu SONG SONG. Ai bị giết bí mật sẽ lộ ra khi trạng thái về tới nơi. */
 async function openOnChain(): Promise<boolean> {
   try {
-    await ensureActed();
-    await callMeeting();
+    if (!(NET.on && G.ghost)) await ensureActed();
+    if (NET.on) await pvpOpenMeeting(); else await callMeeting();
     const [st, room] = await Promise.all([fetchStatuses(entities.map((e) => e.i)), getRoom()]);   // sau callMeeting, contract cấp quyền xem status cả phòng
     if (G.phase !== "meet") return false;   // bị giết ngay trước / trong lúc mở họp -> ván đã kết thúc hoặc đổi trạng thái
     meetEnd = Math.min(meetEnd, Number(room.voteDeadline));   // đồng hồ không bao giờ vượt hạn on-chain
@@ -128,11 +142,13 @@ export async function startMeeting(why: string) {
     sel = i; setSelected(i); $("#mstat").innerHTML = `${UI.picked(NAMES[i])} <button id="ok">${UI.confirm}</button>`; $("#ok").onclick = () => vote(i);
   };
   $("#skip").onclick = () => vote(NO_TARGET);
-  const send = () => { const i = $<HTMLInputElement>("#ci"), v = i.value.trim(); if (v) { playerSays(v); i.value = ""; } };
+  const send = () => { const i = $<HTMLInputElement>("#ci"), v = i.value.trim(); if (v) { if (NET.on) { chat(NAMES[G.slot], v.replace(/[<>&]/g, "")); netSend({ t: "chat", x: v.slice(0, 160) }); } else playerSays(v); i.value = ""; } };
   $("#cs").onclick = send; $("#ci").onkeydown = (ev) => { ev.stopPropagation(); if ((ev as KeyboardEvent).key === "Enter") send(); };
   $("#ci").onkeyup = (ev) => ev.stopPropagation();
   setBotPlan(null);
-  startDebate({ me: G.slot, alive: () => entities.filter((e) => !gone(e)).map((e) => e.i), left: () => meetEnd - Date.now() / 1e3, log: (w, tx) => chat(NAMES[w], tx) });   // tranh cãi: giọng thật, nói chồng lên nhau, biểu cảm theo lời
+  // PvP: chỉ máy master "đạo diễn" cuộc cãi, các máy còn lại diễn đúng thứ master gửi (cùng câu, cùng người nói, cùng log chat) — xem gameplay/debate.ts.
+  // Tranh cãi chạy cả ở PvP (trước đây `if (!NET.on)` nên phòng PvP họp xong im phăng phắc). PvP: chỉ để DIỄN — phiếu bot vẫn do chain quyết định (setBotPlan(null)); người thật không bị nói hộ.
+  startDebate({ me: G.slot, alive: () => entities.filter((e) => !gone(e)).map((e) => e.i), left: () => meetEnd - Date.now() / 1e3, log: (w, tx) => chat(NAMES[w], tx), human: (i) => isHuman(i), net: NET.on ? { master: () => isMaster(), send: (m) => netSend(m as any), round: () => G.round } : undefined });   // tranh cãi: giọng thật, nói chồng lên nhau, biểu cảm theo lời
   const tm = setInterval(() => {
     if (G.phase !== "meet") { stopDebate(); unmountStage(); return clearInterval(tm); }
     const l = Math.ceil(meetEnd - Date.now() / 1e3); $("#mt").textContent = "⏱ " + Math.max(0, l) + "s";
@@ -171,11 +187,11 @@ async function vote(t: number | null) {
     if (!G.ghost) $("#mstat").textContent = SEALED[locale.lang] ?? SEALED.en;
     while (G.phase === "meet" && meetEnd - Date.now() / 1e3 > 0) await sleep(250);   // họp đủ 100 s
     if (G.phase !== "meet") return;
-    setBotPlan(lockBallots());   // các bot bỏ phiếu đúng như đã nói ở đống lửa (phiên tòa sau tiếng súng ảnh hưởng phiếu THẬT)
+    setBotPlan(NET.on ? null : lockBallots());   // các bot bỏ phiếu đúng như đã nói ở đống lửa (phiên tòa sau tiếng súng ảnh hưởng phiếu THẬT)
     $("#mstat").textContent = UI.tally;
     stopDebate(); hide("#meet"); unmountStage();
     trib = beginTribunal();   // clip chờ kết quả: chạy song song với giao dịch kiểm phiếu
-    const r = await tallyRetry(), ev = parseEvents(r);
+    const ev = NET.on ? await pvpMeetingResult(isMaster() ? () => tallyRetry() : null) : parseEvents(await tallyRetry());
     const ej = ev.find((x: any) => x.name === "PlayerEjected"), end = ev.find((x: any) => x.name === "GameEnded");
     const slot = ej ? Number(ej.args.slotId) : null;
     if (ej && ej.args.wasImpostor) emit({ type: "vote:spyEjected" });

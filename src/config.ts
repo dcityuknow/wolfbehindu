@@ -22,6 +22,15 @@ export const ALL_NATIONS = ["vn", "us", "ru", "ng", "bd", "id", "in", "cn", "ph"
 const shuffled = <T,>(a: T[]) => { const r = a.slice(); for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [r[i], r[j]] = [r[j], r[i]]; } return r; };
 const others = shuffled(ALL_NATIONS.filter((c) => c !== locale.nation)).slice(0, PLAYERS - 1);
 export const SQUAD = [locale.nation, ...others];
+const SQUAD_HOME = SQUAD.slice();
+/** Leaving a PvP room: go back to the squad drawn at page load (solo / menu), instead of the room-seeded one. */
+export const restoreSquad = () => { SQUAD.splice(0, SQUAD.length, ...SQUAD_HOME); };
+/** PvP: every machine must show the SAME soldier (nation) in each slot, so the squad is drawn from the room id instead of Math.random. */
+export function seedSquad(seed: number) {
+  let a = (seed >>> 0) || 1; const rnd = () => { a = (Math.imul(a, 1664525) + 1013904223) >>> 0; return a / 4294967296; };
+  const r = ALL_NATIONS.slice(); for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [r[i], r[j]] = [r[j], r[i]]; }
+  SQUAD.splice(0, SQUAD.length, ...r.slice(0, PLAYERS));
+}
 export { CALLSIGNS as NAMES, CHAT_LINES } from "./story";
 // Ánh sáng ngoài trời (three >= r155, đơn vị vật lý). Tối/sáng quá thì chỉnh ở đây.
 export const LIGHT = { ambient: 1.6, sun: 3.2, torch: 18, torchRange: 12, fogPlay: 0.0030, fogGhost: 0.0022 };
@@ -49,7 +58,7 @@ export const GRENADE = { count: 6, fuse: 2.3, radius: 6.5, dmg: 140, speed: 12, 
 /** Thời gian đổi súng (giây): cất súng cũ về dây đeo · tay đưa sang chỗ súng mới · rút súng mới ra trước ngực. */
 export const SWAP = { stow: 0.2, reach: 0.1, draw: 0.3 };
 /** Chiến đấu: đồng đội trúng đạn → ngất tạm thời (không lệch trạng thái on-chain). Chỉ GIÁN ĐIỆP giết thật (1 lần/lượt, qua contract). */
-export const COMBAT = { botHp: 100, stunTime: 6, reviveHp: 60, headMul: 2, playerHp: 120, botDmg: 0.4, grace: 2.5 };   // botDmg: sát thương Bot bắn lại = dmg súng × hệ số · grace: giây tính là 1 "lần" bắn nhầm (xả liên thanh không bị tính nhiều lần)
+export const COMBAT = { pvpLethal: true, botHp: 100, stunTime: 6, reviveHp: 60, headMul: 2, playerHp: 120, botDmg: 0.4, grace: 2.5 };   // botDmg: sát thương Bot bắn lại = dmg súng × hệ số · grace: giây tính là 1 "lần" bắn nhầm (xả liên thanh không bị tính nhiều lần)
 
 /* ───────────── Độ cao núi: gió rít + băng giá ───────────── */
 /** Đơn vị = độ cao mặt đất (m). Trại lửa ≈ 12 · tuyết bắt đầu ≈ 46 · đỉnh cao nhất ≈ 76.
