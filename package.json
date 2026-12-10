@@ -12,12 +12,15 @@
     "deploy": "node scripts/deploy.mjs",
     "shop:new": "node scripts/shop.mjs new",
     "test": "npm --prefix hh install --legacy-peer-deps --no-audit --no-fund && npm --prefix hh test",
-    "keeper": "node scripts/keeper.mjs"
+    "keeper": "node scripts/keeper.mjs",
+    "deploy:names": "node scripts/deploy-names.mjs",
+    "test:debate": "node tests/debate-sync/build.mjs && node tests/debate-sync/sim.mjs"
   },
   "dependencies": {
     "@zama-fhe/sdk": "^3.9.2",
     "ethers": "^6.17.0",
-    "three": "^0.170.0"
+    "three": "^0.170.0",
+    "ws": "^8.18.0"
   },
   "devDependencies": {
     "@fhevm/solidity": "^0.13.4",

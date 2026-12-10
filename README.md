@@ -24,15 +24,15 @@
 
 | Contract | Role | Address |
 | :--- | :--- | :--- |
-| `SpaceImpostorFHE` | Core game (rooms, roles, kills, tasks, votes, settlement) | [`0xE9fAcE93A13f8E71b3a73bd9254E5176d7eC728B`](https://sepolia.etherscan.io/address/0xE9fAcE93A13f8E71b3a73bd9254E5176d7eC728B) |
-| `StakeVault` | Escrow for encrypted cUSDT stakes, pot, payouts, refunds | [`0xdeB35ECf19fED2dd109d82EE3Cd63c535577bB6E`](https://sepolia.etherscan.io/address/0xdeB35ECf19fED2dd109d82EE3Cd63c535577bB6E) |
-| `LostIslandStats` | Leaderboard + opt-in public encrypted earnings | [`0x120EB46409467C5D6DEf8055b06F91C142dF0D3f`](https://sepolia.etherscan.io/address/0x120EB46409467C5D6DEf8055b06F91C142dF0D3f) |
-| `LastWill` | Encrypted last will of a proven murder victim | [`0xb4dC3c129c328BE64Ddaa02F20e243a6F54d07E1`](https://sepolia.etherscan.io/address/0xb4dC3c129c328BE64Ddaa02F20e243a6F54d07E1) |
-| `RoomChat` | Members-only table talk | [`0x3D62943e19f1fd399b4E4A709157a1645771Dd62`](https://sepolia.etherscan.io/address/0x3D62943e19f1fd399b4E4A709157a1645771Dd62) |
-| `BountyBoard` | Secret personal tasks paid out of the pot | [`0xCfc3A0E5609B7D4D1007d7e8bEf3daF6f4825a1c`](https://sepolia.etherscan.io/address/0xCfc3A0E5609B7D4D1007d7e8bEf3daF6f4825a1c) |
-| `BribeEscrow` | Conditional encrypted bribes verified inside FHE | [`0xA25c343959211C3430cF67931D5A14A4E80FC730`](https://sepolia.etherscan.io/address/0xA25c343959211C3430cF67931D5A14A4E80FC730) |
-| `GameItems` | Cosmetic item tokens (ERC-1155): skins, horse armor sets | [`0xF7DB8E8c114966ECF515c2905Fb6302577F7E75a`](https://sepolia.etherscan.io/address/0xF7DB8E8c114966ECF515c2905Fb6302577F7E75a) |
-| `ItemAuction` | Sealed-bid item market + system shop | [`0x1D18c0E58994ae84f0824d39dd36E943014c5350`](https://sepolia.etherscan.io/address/0x1D18c0E58994ae84f0824d39dd36E943014c5350) |
+| `SpaceImpostorFHE` | Core game (rooms, roles, kills, tasks, votes, settlement) | [`0x3EC162c8371687BbFEa89196dd164E597C5b848D`](https://sepolia.etherscan.io/address/0x3EC162c8371687BbFEa89196dd164E597C5b848D) |
+| `StakeVault` | Escrow for encrypted cUSDT stakes, pot, payouts, refunds | [`0x673D52bC83416EfC1DA5ba67c756689547e74E1D`](https://sepolia.etherscan.io/address/0x673D52bC83416EfC1DA5ba67c756689547e74E1D) |
+| `LostIslandStats` | Leaderboard + opt-in public encrypted earnings | [`0x13095B2a213B2265BaeB440501201f3111eA1694`](https://sepolia.etherscan.io/address/0x13095B2a213B2265BaeB440501201f3111eA1694) |
+| `LastWill` | Encrypted last will of a proven murder victim | [`0x4546C5f887e96E8Ec024586b40d6bFfCDbdB1492`](https://sepolia.etherscan.io/address/0x4546C5f887e96E8Ec024586b40d6bFfCDbdB1492) |
+| `RoomChat` | Members-only table talk | [`0xa9504EbCDFD41107c57bbfC588b13df7F77C6D38`](https://sepolia.etherscan.io/address/0xa9504EbCDFD41107c57bbfC588b13df7F77C6D38) |
+| `BountyBoard` | Secret personal tasks paid out of the pot | [`0x5837253da1CB936076Ef6E1C7206c621A884384E`](https://sepolia.etherscan.io/address/0x5837253da1CB936076Ef6E1C7206c621A884384E) |
+| `BribeEscrow` | Conditional encrypted bribes verified inside FHE | [`0x589623762367552F3a32088A815b77CC390BDF40`](https://sepolia.etherscan.io/address/0x589623762367552F3a32088A815b77CC390BDF40) |
+| `GameItems` | Cosmetic item tokens (ERC-1155): skins, horse armor sets | [`0x81584cb53ba36e85b9B4F7930769eec0D6Ee4116`](https://sepolia.etherscan.io/address/0x81584cb53ba36e85b9B4F7930769eec0D6Ee4116) |
+| `ItemAuction` | Sealed-bid item market + system shop | [`0xCcFDa10F3b596fC10C2F8249dc74B1eaB088F999`](https://sepolia.etherscan.io/address/0xCcFDa10F3b596fC10C2F8249dc74B1eaB088F999) |
 | cUSDT (ERC-7984) | Confidential stake token (Zama protocol registry) | [`0x4E7B06D78965594eB5EF5414c357ca21E1554491`](https://sepolia.etherscan.io/address/0x4E7B06D78965594eB5EF5414c357ca21E1554491) |
 
 ---
@@ -350,3 +350,12 @@ Vật phẩm là **ERC-1155** (`GameItems`, `id` = `tokenId` trong `catalog.ts`)
 **Kiểm thử.** `cd hh && npx hardhat test test/market.test.ts` (kịch bản của chợ: bid kín, `close` từng phiên, thắng/thua/hoà, bid cộng dồn, không đạt giá khởi điểm, thiếu số dư, huỷ phiên, `closeMany` theo lô, phiên không ai bid, phân trang; và của cửa hàng: nạp kho, `bidShop` bid đầu tiên mở phiên, bán/không bán, phiên chưa settle, danh sách phiên của ví, nạp đủ catalog). Các test này viết cho hợp đồng mới nhưng CHƯA được chạy ở bản cập nhật này (môi trường sửa không có mạng để cài hardhat / solc): chạy `npm run compile` rồi `npm test` trước.
 
 **Giới hạn đã biết.** Giá khởi điểm công khai. Bid bị khoá tới khi phiên đóng + settle (người thua rút sau). Ví thắng là công khai sau khi chốt. Danh mục `catalog.ts` chưa tự đồng bộ ngược lên chuỗi (cấp vật phẩm lên chuỗi phải qua `mint` của minter).
+
+## PvP với bạn bè = trận 3D góc nhìn thứ nhất (giống solo)
+
+- Phòng PvP cần **2–11 người thật**; luôn đủ **11 lính** trên đảo (ví dụ 2 người → 9 bot).
+- Khi chủ phòng bấm Start (phase = Playing), mọi máy tự vào **cùng một hòn đảo 3D** như chế độ solo: cutscene → hạ cánh → bắn súng, lựu đạn, nhiệm vụ, họp lửa trại, bỏ phiếu.
+- Mạng thời gian thực: `scripts/relay.mjs` (WebSocket relay "ngu", chạy kèm `npm start`, đường dẫn `/relay`) — chỉ chuyển dữ liệu **không bí mật** (vị trí, phát bắn, chat). Vai trò, ám sát bí mật, phiếu bầu vẫn **trên chuỗi / mã hoá FHE**.
+- Máy của người có slot nhỏ nhất còn kết nối là **bot-master**: chạy AI cho bot và phát snapshot 10 Hz; ai thoát giữa trận thì lính của họ do AI tiếp quản.
+- Trong PvP: đạn của đồng đội chỉ làm **choáng**; chỉ gián điệp mới giết thật (một lần mỗi lượt, ghi on-chain). Người bị giết thành hồn ma và vẫn xem/bỏ phiếu.
+- Thử nhanh không cần ví/chuỗi: mở 2 tab `?pvptest&relay=local&slot=0` và `?pvptest&relay=local&slot=1`, gọi `__pvp()` ở mỗi tab (console).
