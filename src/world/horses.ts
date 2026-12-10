@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { lt } from "../i18n/logs";
 import { emit } from "../events";
-import { myLook } from "../profile/apply";
+import { myLook, cleanLook } from "../profile/apply";
+import { emptyLook, type LookData } from "../profile/look";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { scene, camera } from "./scene";
 import { hb, vn } from "./vxutil";
@@ -9,6 +10,7 @@ import { ISLE, STEP, H, groundAt, walkable, canStep, slopeAt, PADS, PREC, CAMP, 
 import { wallsNear } from "./map";
 import { me } from "./characters";
 import { G } from "../state";
+import { NET } from "../net/state";
 import { CINE } from "./cineState";
 import { HORSE_GLB_B64 } from "./horseGlb";
 import { W, MV, resetNade } from "../weaponState";
@@ -206,10 +208,64 @@ function pickSpots(n: number): [number, number][] {
 interface Horse { name: string; root: THREE.Group; mesh: THREE.Mesh; uGraze: { value: number }; uF: FrostU; cold: number; x: number; y: number; z: number; rot: number; hx: number; hz: number; st: 0 | 1 | 2 | 3 | 4; t: number; tx: number; tz: number; clk: number; a: number; graze: number; pitch: number; sp: number; seed: number;
   hp: number; dead: boolean; deadT: number; side: number; tamed: boolean; tameT: number; autoT: number; rider: boolean; mt: number; bleedT: number; bleedAcc: number; wl: [number, number, number]; kick: number; neighCd: number; saddle: THREE.Group; saddleK: number; air: boolean; vy: number; airK: number; airP: number; jcd: number; vcd: number; vt: number; alertCd: number; pst: number; fast: boolean; fastCd: number; gear?: Gear }
 export type HorseT = Horse;
+/* ───── PvP: ngựa đồng bộ qua mạng. Mỗi con có MỘT chủ (người đang thu phục/cưỡi, nếu không thì bot-master) chạy AI + phát vị trí; các máy khác chỉ "diễn lại". ───── */
+export const HNET = { send: (_m: Record<string, unknown>) => {} };
+export const HOWN = new Map<number, number>();
+const HTGT = new Map<number, number[]>();
+const ownerOf = (i: number) => { const o = HOWN.get(i); return o !== undefined && !NET.gone.has(o) ? o : NET.master; };
+const puppet = (i: number) => NET.on && ownerOf(i) !== G.slot;
+const claim = (h: Horse) => { const i = HORSES.indexOf(h); if (NET.on && i >= 0 && HOWN.get(i) !== G.slot) { HOWN.set(i, G.slot); HNET.send({ t: "hm", i, on: 1 }); } };
+const release = (h: Horse) => { const i = HORSES.indexOf(h); if (NET.on && i >= 0 && HOWN.get(i) === G.slot) { HOWN.delete(i); HNET.send({ t: "hm", i, on: 0 }); } };
+const r2 = (n: number) => Math.round(n * 100) / 100;
+export function horseSnap(): number[][] {
+  const out: number[][] = [];
+  HORSES.forEach((h, i) => { if (ownerOf(i) === G.slot) out.push([i, r2(h.x), r2(h.y), r2(h.z), r2(h.rot), h.st, r2(h.sp), h.dead ? 1 : 0, h.tamed ? 1 : 0, Math.round(h.hp), h === ride ? 1 : 0, h.air ? 1 : 0, r2(h.vy)]); });
+  return out;
+}
+export function horseApply(from: number, list: number[][]) { for (const a of list) if (HORSES[a[0]] && ownerOf(a[0]) === from) HTGT.set(a[0], a); }
+/* ── PvP: ngựa mang skin của NGƯỜI THU PHỤC. Người thu phục gửi {t:"hs"} (màu lông + yên + giáp), máy khác tô lại đúng con ngựa đó. ── */
+const HSKIN = new Map<number, LookData>();   // skin nhận từ mạng, theo chỉ số ngựa
+const skinOf = (L: LookData) => ({ horse: L.horse, saddle: L.saddle, horseSet: L.horseSet });
+/** Skin đi theo NGƯỜI ĐANG CƯỠI: lên ngựa → ngựa mang skin người đó; xuống ngựa → ngựa về bình thường (l = null). */
+const sendSkin = (h: Horse, on: boolean) => { const i = HORSES.indexOf(h); if (NET.on && i >= 0) HNET.send({ t: "hs", i, l: on ? skinOf(myLook()) : null }); };
+/** tin nhắn skin cho con ngựa tôi đang cưỡi (gọi khi có máy mới vào) */
+export const horseSkinsMine = (): Record<string, unknown>[] => { const i = ride ? HORSES.indexOf(ride) : -1; return i >= 0 ? [{ t: "hs", i, l: skinOf(myLook()) }] : []; };
+export function horseSkin(i: number, raw: unknown) {
+  if (!Number.isInteger(i) || i < 0 || i > 64) return;
+  const L = raw ? cleanLook(raw) : null;
+  if (L) HSKIN.set(i, L); else HSKIN.delete(i);
+  void horseRigReady().then((ok) => { const h = HORSES[i]; if (ok && h && HSKIN.get(i) === (L ?? undefined)) styleWith(h, L ?? emptyLook()); });
+}
+/**
+ * Máy khác nhận / thả quyền điều khiển ngựa i.
+ *  · Hai người cùng bấm E vào một con ngựa: người có SỐ GHẾ THẤP HƠN thắng, người kia bị huỷ thu phục / bị hất xuống (trước đây cả hai cùng nghĩ mình là chủ → ngựa kẹt).
+ *  · Chủ cũ thả ngựa (xuống ngựa): xoá cờ "đang có người cưỡi" — bản tin cuối của chủ cũ có thể không bao giờ tới nơi, cờ cũ bị kẹt = ngựa đi xuyên người + không bấm E được.
+ */
+export function horseOwn(i: number, from: number, on: boolean) {
+  const h = HORSES[i];
+  if (on) {
+    if (h && (ride === h || taming === h)) {
+      if (from > G.slot) { HNET.send({ t: "hm", i, on: 1 }); return; }   // tôi thắng: nhắc lại cho người kia biết
+      if (taming === h) cancelTame(h, true);
+      if (ride === h) dismount(true);
+    }
+    HOWN.set(i, from);
+  } else if (HOWN.get(i) === from) {
+    HOWN.delete(i);
+    if (h && ride !== h) { h.rider = false; h.mt = 1; h.tameT = 0; }
+  }
+}
+export function horseHurt(i: number, dmg: number) { const h = HORSES[i]; if (h && !puppet(i)) hitHorse(h, dmg, V.set(h.x, h.y + 1.1, h.z)); }
 export const HORSES: Horse[] = [];
 let ready = false;
 
+let spawnN = 0;
 function spawn(R: Rig) {
+  const orig = Math.random;
+  if (NET.on) { let a = (NET.seed + ++spawnN * 7919) >>> 0; Math.random = () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }   // cùng hạt giống → mọi máy có cùng bầy ngựa
+  try { spawnReal(R); } finally { Math.random = orig; }
+}
+function spawnReal(R: Rig) {
   ready = true;
   const order = COATS.map((_, i) => i).sort(() => Math.random() - 0.5);   // đủ mọi màu, vị trí mỗi màu ngẫu nhiên
   pickSpots(HORSE.count).forEach(([x, z], k) => {
@@ -218,6 +274,7 @@ function spawn(R: Rig) {
     HORSES.push({ name: coat.name, root: p.root, mesh: p.mesh, uGraze: p.uGraze, uF: p.uF, cold: 0, x, y: groundAt(x, z), z, rot: Math.random() * Math.PI * 2, hx: x, hz: z, st: 0, t: 1 + Math.random() * 4, tx: x, tz: z, clk: Math.random() * 1.5, a: 0, graze: 0, pitch: 0, sp: 0, seed,
       hp: HORSE.hp, dead: false, deadT: 0, side: Math.random() < 0.5 ? -1 : 1, tamed: false, tameT: 0, autoT: 0, rider: false, mt: 1, bleedT: 0, bleedAcc: 0, wl: [0, 1.1, 0], kick: 0, neighCd: 0, saddle: p.saddle, saddleK: 0, air: false, vy: 0, airK: 0, airP: 0, jcd: 0, vcd: 0, vt: 3 + Math.random() * 14, alertCd: 0, pst: 0, fast: false, fastCd: 0 });
   });
+  HORSES.forEach((h, i) => { const L = HSKIN.get(i); if (L) styleWith(h, L); });   // skin ngựa đã nhận từ chủ ngựa trước khi ngựa được dựng
 }
 
 /** Đường thẳng tới (tx,tz) có đi được không (đất khô, bậc ≤ 1 khối, không đụng cây / nhà). */
@@ -313,6 +370,8 @@ export function horseRay(o: THREE.Vector3, d: THREE.Vector3, max: number): { t: 
 /** Ngựa trúng đạn: mất máu, chảy máu (vết thương rỉ máu một lúc), hí lên; hết máu thì ngã chết. Ngựa hoang bị bắn thì hoảng chạy. */
 export function hitHorse(h: Horse, dmg: number, p: THREE.Vector3) {
   if (h.dead) return;
+  const hi = HORSES.indexOf(h);
+  if (NET.on && hi >= 0 && puppet(hi)) { HNET.send({ t: "hh", i: hi, d: Math.round(dmg) }); h.kick = 1; burst(p, "blood", 12, 3.4, 0.07, 0.65, 1.2); return; }   // ngựa của máy khác: báo cho chủ, ở đây chỉ hiệu ứng
   h.hp -= dmg; h.kick = 1; h.bleedT = Math.min(9, h.bleedT + 3 + dmg / 12);
   const dx = p.x - h.x, dz = p.z - h.z, c = Math.cos(h.rot), s = Math.sin(h.rot); h.wl = [dx * c - dz * s, p.y - h.y, dx * s + dz * c];   // vị trí vết thương (toạ độ theo thân ngựa)
   burst(p, "blood", 16, 3.4, 0.07, 0.65, 1.2);
@@ -352,6 +411,8 @@ function killHorse(h: Horse) {
 /* ═════════════ THU PHỤC NGỰA (E) ═════════════ */
 let ride: Horse | null = null, taming: Horse | null = null;
 export const ridden = () => ride;
+/** PvP: có con ngựa nào do máy này điều khiển đang được cưỡi / đang bay không (→ gửi bản tin ngựa dày hơn) */
+export const horseBusy = () => !!ride || HORSES.some((h, i) => h.air && ownerOf(i) === G.slot);
 const mkMat = (c: number) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
 const ringGeo = new THREE.RingGeometry(0.86, 1, 64).rotateX(-Math.PI / 2);
 const TFX = { ring: new THREE.Mesh(ringGeo, mkMat(0xffd86a)), ring2: new THREE.Mesh(ringGeo, mkMat(0xfff2b0)), flash: new THREE.Mesh(ringGeo, mkMat(0xffffff)), pillar: new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 32, 1, true), mkMat(0xffe08a)), flashT: 0, x: 0, y: 0, z: 0, acc: 0 };
@@ -360,10 +421,12 @@ const heartTex = (() => { const c = document.createElement("canvas"); c.width = 
 const hearts = Array.from({ length: 8 }, () => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: heartTex, transparent: true, depthWrite: false, fog: false })); sp.visible = false; sp.renderOrder = 6; scene.add(sp); return { sp, t: 0, vx: 0, vz: 0 }; });
 function hideTameFx() { TFX.ring.visible = TFX.ring2.visible = TFX.pillar.visible = false; }
 function startTame(h: Horse) {
+  claim(h);
   taming = h; h.tameT = 0.001; h.st = 0; h.t = 5; TFX.acc = 0; say(h, "nicker", 0.8);   // bị tiếp cận: hừ khẽ, dịu dần
   toast(lt("🐎 Taming the horse… stay close and still"));
 }
 function cancelTame(h: Horse, say: boolean) {
+  if (ride !== h) release(h);
   h.tameT = 0; if (taming === h) taming = null; hideTameFx();
   if (say) toast(lt("🐎 Taming interrupted"));
 }
@@ -378,8 +441,9 @@ function tameTick(h: Horse, dt: number) {
   }
 }
 /** Màu lông + yên theo ngoại hình của NGƯỜI CHƠI (món ngựa, slot horse) — chỉ áp lên con ngựa bạn thu phục; shader băng giá + gặm cỏ giữ nguyên (chỉ đổi màu đỉnh / màu vật liệu). */
-function styleMine(h: Horse) {
-  const L = myLook(), orig = COATS.find((c) => c.name === h.name);
+function styleMine(h: Horse) { styleWith(h, myLook()); }
+function styleWith(h: Horse, L: LookData) {
+  const orig = COATS.find((c) => c.name === h.name);
   if (L.horse) paint(h.mesh.geometry as THREE.BufferGeometry, RIG!, { name: h.name, ...L.horse }, h.seed);
   else if (orig && RIG) paint(h.mesh.geometry as THREE.BufferGeometry, RIG, orig, h.seed);
   (h.mesh.geometry.attributes.color as THREE.BufferAttribute).needsUpdate = true;
@@ -397,7 +461,7 @@ function paintSaddle(saddle: THREE.Group, S: SaddleLook | undefined) {
 const shadeHex = (hex: number, f: number) => { const r = Math.min(255, Math.round(((hex >> 16) & 255) * f)), g = Math.min(255, Math.round(((hex >> 8) & 255) * f)), b = Math.min(255, Math.round((hex & 255) * f)); return (r << 16) | (g << 8) | b; };
 function finishTame(h: Horse) {
   h.tameT = 0; taming = null; h.tamed = true; hideTameFx(); h.autoT = 0.5;
-  styleMine(h); emit({ type: "horse:tamed", coat: Math.max(0, COATS.findIndex((c) => c.name === h.name)) });
+  emit({ type: "horse:tamed", coat: Math.max(0, COATS.findIndex((c) => c.name === h.name)) });
   TFX.flashT = 1; TFX.x = h.x; TFX.y = h.y; TFX.z = h.z;
   burst(V.set(h.x, h.y + 0.8, h.z), "spark", 40, 6, 0.1, 1.3, 3.6);
   hearts.forEach((o) => { o.t = 1.1 + Math.random() * 0.7; o.vx = (Math.random() - 0.5) * 0.9; o.vz = (Math.random() - 0.5) * 0.9; o.sp.position.set(h.x + (Math.random() - 0.5) * 1.6, h.y + 1.4 + Math.random() * 0.8, h.z + (Math.random() - 0.5) * 1.6); o.sp.scale.setScalar(0.35 + Math.random() * 0.3); o.sp.visible = true; });
@@ -441,6 +505,7 @@ export function horsePrompt(): string {
 }
 let mount0 = { x: 0, y: 0, z: 0 }, hoofAcc = 0;
 function mount(h: Horse) {
+  claim(h); styleMine(h); sendSkin(h, true);   // lên yên: ngựa mang skin của NGƯỜI CƯỠI (máy khác cũng thấy)
   const m = me(); ride = h; h.rider = true; h.mt = 0; h.autoT = 0; h.st = 4; h.sp = 0; h.air = false; h.vy = 0; h.jcd = 0; MV.riding = true; mount0 = { x: m.x, y: m.y, z: m.z }; hoofAcc = 0;
   resetNade();   // cất lựu đạn nếu đang cầm
   W.maxHp = COMBAT.playerHp * HORSE.hpMul; W.hp = W.hp * HORSE.hpMul;   // cưỡi ngựa: máu ×3 (cả tối đa lẫn hiện tại)
@@ -450,7 +515,8 @@ function mount(h: Horse) {
 /** Xuống ngựa (bấm E) hoặc bị hất xuống (ngựa chết / hết ván). Máu về mức thường theo tỉ lệ. */
 function dismount(forced: boolean) {
   const h = ride; if (!h) return;
-  say(h, "nicker", 0.7); const m = me(); ride = null; h.rider = false; h.mt = 1; MV.riding = false; h.st = 0; h.t = 3;
+  styleWith(h, emptyLook()); sendSkin(h, false);   // xuống ngựa: ngựa về bình thường
+  say(h, "nicker", 0.7); const m = me(); ride = null; h.rider = false; h.mt = 1; release(h); MV.riding = false; h.st = 0; h.t = 3;
   if (W.hp > 0) W.hp = Math.max(1, W.hp / HORSE.hpMul); W.maxHp = COMBAT.playerHp;
   const c = Math.cos(h.rot), s = Math.sin(h.rot);
   for (const side of [1, -1]) { const x = h.x + c * 1.35 * side, z = h.z - s * 1.35 * side; if (walkable(x, z) && canStep(h.x, h.z, groundAt(h.x, h.z), x, z)) { m.x = x; m.z = z; break; } }
@@ -460,7 +526,7 @@ function dismount(forced: boolean) {
 function forceReset() { if (taming) cancelTame(taming, false); if (ride) dismount(true); MV.riding = false; if (!ride) W.maxHp = COMBAT.playerHp; }
 export function resetHorses() {   // ván mới: ngựa mới ở chỗ mới (ngựa chết sống lại, mất thu phục)
   forceReset(); hideTameFx(); for (const o of hearts) o.sp.visible = false;
-  for (const h of HORSES) scene.remove(h.root); HORSES.length = 0; ready = false;
+  for (const h of HORSES) scene.remove(h.root); HORSES.length = 0; ready = false; HSKIN.clear();
 }
 /** Ngựa đi từ (h.x,h.z) tới (nx,nz) được không. Đang bay: leo được bậc cao hơn theo độ cao thật, và bay qua vật cản nhỏ khi đã cách mặt đất > 0,4 m. */
 const can = (h: Horse, nx: number, nz: number) => {
@@ -622,6 +688,15 @@ export function updateHorses(dt: number, t: number) {
   if ((ride || taming) && (!pl || W.hp <= 0)) forceReset();
   fxTick(dt);
   for (const h of HORSES) {
+    const hidx = HORSES.indexOf(h), pup = puppet(hidx);
+    if (pup) { const tg = HTGT.get(hidx); if (tg) {   // ngựa do máy khác điều khiển: bám theo bản tin
+      const k = 1 - Math.exp(-dt * 10), jump = Math.hypot(tg[1] - h.x, tg[3] - h.z) > 6;
+      if (jump) { h.x = tg[1]; h.z = tg[3]; h.rot = tg[4]; } else { h.x += (tg[1] - h.x) * k; h.z += (tg[3] - h.z) * k; h.rot += wrap(tg[4] - h.rot) * k; }
+      h.st = tg[5] as 0 | 1 | 2 | 3 | 4; h.sp = tg[6]; h.tamed = !!tg[8]; h.hp = tg[9]; { const ow = HOWN.get(hidx); h.rider = !!tg[10] && ow !== undefined && !NET.gone.has(ow); } h.mt = 1; if (tg[7] && !h.dead) killHorse(h);
+      // nhảy: chủ ngựa gửi cả độ cao + cờ "đang bay" → máy này diễn đúng cú nhảy (trước đây ngựa đứng yên dưới đất còn người cưỡi thì bay lên)
+      h.air = !!tg[11]; h.vy = tg[12] ?? 0; h.y += (tg[2] - h.y) * (h.air ? Math.min(1, dt * 22) : k); if (Math.abs(tg[2] - h.y) > 3) h.y = tg[2];
+    } }
+    if (!pup) h.rider = h === ride;   // chủ ngựa là máy này: chỉ "có người cưỡi" khi CHÍNH MÌNH đang cưỡi (cờ cũ nhận từ mạng không được giữ lại)
     const far = camera.position.distanceTo(V.set(h.x, h.y, h.z)), vis = CINE.active || far < HORSE.drawDist || h.rider;
     h.root.visible = vis; if (!vis) continue;
     h.kick = Math.max(0, h.kick - dt * 3); h.neighCd = Math.max(0, h.neighCd - dt);
@@ -657,7 +732,7 @@ export function updateHorses(dt: number, t: number) {
     if (h.autoT > 0 && !h.rider) { h.autoT -= dt; if (h.autoT <= 0 && pl && canAct() && !ride && nearHorse() === h) mount(h); }   // thu phục xong → tự leo lên cưỡi
     h.saddleK += ((h.tamed ? 1 : 0) - h.saddleK) * Math.min(1, dt * 6); h.saddle.visible = h.saddleK > 0.02; h.saddle.scale.setScalar(Math.max(0.01, h.saddleK));
     // ── não: đổi trạng thái (ngựa đang được cưỡi do rideStep điều khiển) ──
-    if (!h.rider) {
+    if (!h.rider && !pup) {
       h.t -= dt;
       if (h.st <= 1) { if (h.t <= 0) choose(h); }
       else {
@@ -683,7 +758,8 @@ export function updateHorses(dt: number, t: number) {
     }
     // ── dáng đứng: bám đất, nghiêng theo dốc ──
     const sn = Math.sin(h.rot), cs = Math.cos(h.rot), gy = groundAt(h.x, h.z), gf = groundAt(h.x + sn * 1.2, h.z + cs * 1.2), gbk = groundAt(h.x - sn * 1.2, h.z - cs * 1.2);
-    if (h.air) {   // đang nhảy: bay theo trọng lực tới khi chạm đất (có thể đáp lên bậc cao hơn)
+    if (pup && HTGT.has(hidx)) { /* ngựa của máy khác: độ cao lấy từ bản tin (ở trên), không tự rơi / không tự bám đất */ }
+    else if (h.air) {   // đang nhảy: bay theo trọng lực tới khi chạm đất (có thể đáp lên bậc cao hơn)
       h.vy -= HORSE.gravity * dt; h.y += h.vy * dt;
       if (h.y <= gy && (h.vy <= 0 || h.y < gy - 0.01)) {
         h.y = gy; h.air = false; h.jcd = 0.25;
@@ -715,6 +791,6 @@ export function updateHorses(dt: number, t: number) {
     h.mesh.position.set(0, -lerpN(yOff(h.a), 0, h.airK) * HORSE.scale + (moving ? Math.abs(Math.sin(h.clk / R.dur * Math.PI * 2 * 2)) * 0.03 * h.a : 0), 25 * HORSE.scale);
     h.gear?.update(dt, t, inf, h.uGraze.value);   // giáp bám theo morph vừa tính + hạt hào quang
     // ── người cưỡi bám theo yên (mesh người đã được main.ts đặt trước đó → cập nhật lại độ cao) ──
-    if (h.rider && h.mt >= 1 && pl) { pl.y = h.y + RIDE_Y - 0.1 * h.a + (moving ? Math.abs(Math.sin(h.clk / R.dur * Math.PI * 2 * 2)) * 0.04 * h.a : 0); if (!pl.g.userData.posed) pl.g.position.set(pl.x, pl.y, pl.z); }
+    if (h === ride && h.mt >= 1 && pl) { pl.y = h.y + RIDE_Y - 0.1 * h.a + (moving ? Math.abs(Math.sin(h.clk / R.dur * Math.PI * 2 * 2)) * 0.04 * h.a : 0); if (!pl.g.userData.posed) pl.g.position.set(pl.x, pl.y, pl.z); }
   }
 }

@@ -10,7 +10,10 @@ const tMat = new THREE.MeshBasicMaterial({ color: 0xffe6a0, fog: false });
 const tr = Array.from({ length: 32 }, () => { const m = new THREE.Mesh(bGeo, tMat); m.visible = false; m.frustumCulled = false; scene.add(m); return { m, t: 0 }; });
 let ti = 0;
 /** Vệt đạn ngoại hình (vật phẩm slot trail): chỉ đổi màu, không đổi kích thước / thời gian sống / sát thương. */
-export const setTracerColor = (hex: number | null) => tMat.color.setHex(hex ?? 0xffe6a0);
+let trailOn = false;
+/** Có đang dùng vệt đạn màu (vật phẩm slot trail)? Khi có: chớp lửa nòng + tia lửa tóe ra cũng cùng màu đó. */
+export const trailActive = () => trailOn;
+export const setTracerColor = (hex: number | null) => { trailOn = hex != null; tMat.color.setHex(hex ?? 0xffe6a0); PM.zap.color.setHex(hex ?? 0xffd27a); };
 export function tracer(a: THREE.Vector3, b: THREE.Vector3) {
   const len = a.distanceTo(b); if (len < 0.5) return;
   const o = tr[ti++ % tr.length]; o.t = 0.07; o.m.visible = true;
@@ -18,10 +21,10 @@ export function tracer(a: THREE.Vector3, b: THREE.Vector3) {
 }
 
 /* ── hạt (tia lửa, bụi, máu, nước, lửa) ── */
-export type Kind = "dust" | "spark" | "blood" | "water" | "fire";
+export type Kind = "dust" | "spark" | "blood" | "water" | "fire" | "zap";   // zap = tia lửa theo màu vệt đạn (bắn trúng tường + tóe ra ở nòng)
 const PM: Record<Kind, THREE.MeshBasicMaterial> = {
   dust: new THREE.MeshBasicMaterial({ color: 0xcdb98c }), spark: new THREE.MeshBasicMaterial({ color: 0xffd27a, fog: false }),
-  blood: new THREE.MeshBasicMaterial({ color: 0xb81c1c }), water: new THREE.MeshBasicMaterial({ color: 0xaee0ff }), fire: new THREE.MeshBasicMaterial({ color: 0xff9a2a, fog: false }),
+  zap: new THREE.MeshBasicMaterial({ color: 0xffd27a, fog: false }), blood: new THREE.MeshBasicMaterial({ color: 0xb81c1c }), water: new THREE.MeshBasicMaterial({ color: 0xaee0ff }), fire: new THREE.MeshBasicMaterial({ color: 0xff9a2a, fog: false }),
 };
 const parts = Array.from({ length: 360 }, () => { const m = new THREE.Mesh(bGeo, PM.dust); m.visible = false; m.frustumCulled = false; scene.add(m); return { m, v: new THREE.Vector3(), t: 0, t0: 1, s: 0.06 }; });
 let pi = 0;

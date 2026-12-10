@@ -35,9 +35,13 @@ export function reach(arm: THREE.Object3D, sh: THREE.Vector3, target: THREE.Vect
   arm.scale.y = D > tot ? Math.min(1.5, D / tot) : 1;
 }
 const relax = (arm: THREE.Object3D, x: number, z: number) => { arm.quaternion.setFromEuler(_e.set(x, 0, z)); arm.scale.y = 1; if (arm.userData.elbow) arm.userData.elbow.rotation.set(ELBOW_REST - Math.max(0, -x) * 0.5, 0, 0); };
+/** Duỗi thẳng ngón trỏ (chỉ tay / bấm nút) sau khi đã gọi curlArm. */
+export function pointIndex(arm: THREE.Object3D) { const l = arm.userData.lph; if (l) l.set([0, 0.7, 0.7, 0.7], 0.5); }
 /** Nắm các ngón tay (c = độ nắm 0..1.6). */
 export function curlArm(arm: THREE.Object3D, c: number, th: number) {
-  const u = arm.userData; if (!u.fingers) return; const w = u.inw as number;
+  const u = arm.userData; if (!u.fingers) return;
+  if (u.lph) { u.lph.curl(Math.min(1.15, Math.max(0, c) / 2.2), Math.min(1, Math.max(0, th) * 0.95), u.indexCurl); return; }   // bàn tay đa giác (lowPolyHand.ts): c = 1.5 ≈ nắm báng súng
+  const w = u.inw as number;
   (u.fingers as THREE.Object3D[]).forEach((f, k) => {
     const curl = c * (1 + 0.035 * k);
     f.rotation.z = w * curl * 0.48;

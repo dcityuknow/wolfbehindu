@@ -7,6 +7,7 @@ import * as THREE from "three";
  * Muốn đổi người / đội hình: sửa mảng CH bên dưới, và SQUAD trong config.ts.
  */
 import { PX, hb, vn, sm, lp, shade, camoFn, type Fn } from "./vxutil";
+import { buildLowPolyHand, frameHand } from "./lowPolyHand";
 import { OUTFIT_MODELS } from "../items";
 import { buildRobloxHead, type ExprOpt } from "./robloxHead";
 import { SB, T, rbox } from "./smooth";
@@ -17,9 +18,10 @@ const FC: Record<string, number> = { R: 0xd02a2a, B: 0x1d56b8, W: 0xf4f4f4, Y: 0
 const FLAG: Record<string, string[]> = {
   vn: ["RRRR", "RYYR", "RYYR", "RRRR"], us: ["BBRR", "BBWW", "RRRR", "WWWW"], ru: ["WWWW", "BBBB", "RRRR"], ng: ["GWWG", "GWWG", "GWWG"], bd: ["GGGG", "GRRG", "GGGG"],
   id: ["RRRR", "WWWW"], in: ["OOOO", "WBBW", "GGGG"], cn: ["RYRR", "RRRR", "RRRR"], ph: ["WBBB", "WYRR", "WRRR"], ua: ["BBBB", "YYYY"], kr: ["WWWW", "WRBW", "WWWW"],
+  fr: ["BWWR", "BWWR", "BWWR"], lb: ["RRRR", "WGGW", "WGGW", "RRRR"],
 };
 
-/* ───── 11 người lính (k = mã) ───── */
+/* ───── 13 người lính (k = mã) — mỗi ván chỉ dùng 11: bạn + 10 nước bốc ngẫu nhiên (xem config.ts) ───── */
 export const CH: any[] = [
   { k: "vn", head: "roblox", skin: 0xf0c9a2, hair: 0x15110d, uni: { pal: [0x4c6633, 0x56703a], kind: "plain", seed: 11 }, hat: { kind: "pith", c: 0x62803e, brim: 0x4c6633, badge: "star" }, tabs: 0xd42a2a, boots: 0x2b2b26, belt: 0x3a2f1f, glove: null, vest: null, pack: null },
   { k: "us", head: "roblox", headSkin: 0xf0c98a, skin: 0xf2cdb0, hair: 0x4a3220, uni: { pal: [0x5a4a36, 0xa89874, 0x7b7d52, 0x4f5a34], kind: "blob", seed: 21 }, hat: { kind: "helmet", c: "uni", nvg: true }, vest: 0x8a7a58, pouch: 0x6e6044, pack: 0x6e6a48, glove: 0x2a2a2a, boots: 0x8a6f4a, belt: 0x5a4a32, knee: true },
@@ -32,6 +34,8 @@ export const CH: any[] = [
   { k: "ph", head: "roblox", skin: 0xc89868, hair: 0x120e0b, uni: { pal: [0x2c3c22, 0x4c6a3a, 0x7a8a50, 0x5a4a30], kind: "pix", seed: 91 }, hat: { kind: "boonie", c: "uni" }, boots: 0x3a3328, belt: 0x2f2a22, glove: null, vest: null, pack: null },
   { k: "ua", head: "roblox", skin: 0xf1cfb4, hair: 0x6a4a2a, uni: { pal: [0x3d3a22, 0x6b6c3c, 0xa28f5c, 0x4a3a28], kind: "pix", seed: 101 }, hat: { kind: "helmet", c: "uni", badge: "ua" }, vest: 0x6a5a3c, pouch: 0x54482e, pack: 0x5a5030, glove: 0x2a2a2a, boots: 0x6b5a3c, belt: 0x4a3f2a, knee: true },
   { k: "kr", head: "roblox", skin: 0xf0d0b4, hair: 0x0d0c0b, uni: { pal: [0x2a3326, 0x47573a, 0x7a7650, 0x1f1f1a], kind: "pix", seed: 111 }, hat: { kind: "cap", c: "uni", visor: 0x1f1f1a, badge: 0xd9b13b }, boots: 0x1a1a1a, belt: 0x1f1f1a, glove: null, vest: null, pack: null },
+  { k: "fr", head: "roblox", skin: 0xf2cdb0, hair: 0x5a3b24, uni: { pal: [0x3c4a2a, 0x6a7a45, 0x8a6a3c, 0x1f1f1a], kind: "blob", seed: 121 }, hat: { kind: "beret", c: 0x1c2a52, badge: 0xd9b13b }, vest: 0x4f5a3a, pouch: 0x3e4730, pack: 0x4a5236, glove: 0x2a2a2a, boots: 0x2a2420, belt: 0x2f2a22, knee: true },
+  { k: "lb", head: "roblox", skin: 0xd2a273, hair: 0x14100d, uni: { pal: [0x2c3b24, 0x4f6a35, 0x7a6a3a, 0x3a3020], kind: "pix", seed: 131 }, hat: { kind: "helmet", c: "uni", badge: 0xc8102e }, vest: 0x5a5a3a, pouch: 0x464630, pack: 0x4a4a30, glove: 0x1f1f1f, boots: 0x3a2f22, belt: 0x2a2a22 },
 ];
 const baseDef = (k: string) => CH.find((c) => c.k === k) ?? CH[0];
 /** Khoá cho phép ghi đè từ vật phẩm ngoại hình (khớp DEF_KEYS trong profile/catalog.ts). Khoá khác bị bỏ qua → vật phẩm không đổi được kích thước / hitbox. */
@@ -204,52 +208,17 @@ export function buildSoldier(def: any, mat: THREE.Material, band: number) {
        // cẳng tay + vòng khuỷu + bo cổ tay áo
     const ep = new VB(); ep.box(0, 0.2 * PX, -1.9 * PX, 3.2 * PX, 2.2 * PX, 1.4 * PX, shade(def.uni.pal[0], 0.7)); elbow.add(fv.mesh(mat), ep.mesh(mat));   // mỏm cùi chỏ nhô ra sau
     const hand = new THREE.Group(); hand.position.set(0, -5.5 * PX, 0); hand.scale.setScalar(0.74); elbow.add(hand);
-    // BÀN TAY GĂNG RIG XƯƠNG: lòng bàn tay bo mềm + 3 đốt riêng cho từng ngón.
-    // Dùng THREE.Bone để các đốt ngón chuyển động độc lập; giữ API cũ cho gunpose.ts.
-    const fingers: THREE.Object3D[] = [], inw = -sx;
+    // BÀN TAY ĐA GIÁC (world/lowPolyHand.ts): lòng bàn tay điêu khắc + 3 đốt riêng cho từng ngón (4 ngón) + ngón cái 2 đốt, flatShading.
+    // Hệ trục bàn tay của lính (gunpose.ts gripHand dựa vào): ngón chỉ xuống -y · LÒNG bàn tay quay về x = inw · ngón cái / ngón trỏ ở +z, ngón út ở -z.
+    const inw = -sx;
     const gc: number | undefined = def.gloveColor;   // chỉ có khi người chơi đã trang bị găng (profile/catalog.ts) — mặc định giữ nguyên màu cũ
-    const gloveMat = new THREE.MeshStandardMaterial({ color: gc ?? 0x343d2d, roughness: 0.9, metalness: 0.01 });
-    const gloveDark = new THREE.MeshStandardMaterial({ color: gc !== undefined ? shade(gc, 0.55) : 0x1b211a, roughness: 0.92 });
-    const glovePad = new THREE.MeshStandardMaterial({ color: gc !== undefined ? shade(gc, 1.25) : 0x4a5542, roughness: 0.86 });
-    const gloveSeam = new THREE.MeshStandardMaterial({ color: gc !== undefined ? shade(gc, 1.6) : 0x707b62, roughness: 0.9 });
-    const spherePart = (parent: THREE.Object3D, x: number, y: number, z: number, sx: number, sy: number, sz: number, material: THREE.Material) => {
-      const m = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), material);
-      m.position.set(x * PX, y * PX, z * PX); m.scale.set(sx * PX, sy * PX, sz * PX);
-      m.castShadow = true; m.receiveShadow = true; parent.add(m); return m;
-    };
-    const capsulePart = (parent: THREE.Object3D, radius: number, length: number, y: number, material: THREE.Material) => {
-      const m = new THREE.Mesh(new THREE.CapsuleGeometry(radius * PX, length * PX, 4, 10), material);
-      m.position.y = y * PX; m.castShadow = true; m.receiveShadow = true; parent.add(m); return m;
-    };
-    spherePart(hand, 0, -0.15, 0, 2.35, 0.82, 2.3, gloveDark);
-    spherePart(hand, 0, -1.55, 0, 2.28, 1.65, 2.12, gloveMat);
-    spherePart(hand, 0, -1.95, 0.05, 1.92, 0.72, 1.78, gloveDark);
-    spherePart(hand, 0, -2.05, 0.12, 1.48, 0.24, 1.42, glovePad);
-    spherePart(hand, 0, -0.58, 0, 2.32, 0.22, 2.28, glovePad);
-    spherePart(hand, 0, -0.61, 0.05, 0.95, 0.12, 0.18, gloveSeam);
-    const fingerZ = [1.58, 0.52, -0.52, -1.58];
-    for (let f = 0; f < 4; f++) {
-      const root = new THREE.Bone(); root.name = `finger_${f}_proximal`; root.position.set(0, -2.55 * PX, fingerZ[f] * PX);
-      const middle = new THREE.Bone(); middle.name = `finger_${f}_middle`; middle.position.y = -1.05 * PX; root.add(middle);
-      const distal = new THREE.Bone(); distal.name = `finger_${f}_distal`; distal.position.y = -0.82 * PX; middle.add(distal);
-      capsulePart(root, f === 3 ? 0.43 : 0.47, 0.78, -0.47, gloveMat);
-      spherePart(root, 0, -0.78, 0, 0.46, 0.24, 0.43, glovePad);
-      capsulePart(middle, 0.40, 0.54, -0.30, gloveMat);
-      spherePart(middle, 0, -0.55, 0, 0.39, 0.19, 0.38, glovePad);
-      capsulePart(distal, 0.37, 0.38, -0.22, gloveMat);
-      spherePart(distal, 0, -0.40, 0, 0.36, 0.18, 0.36, gloveDark);
-      hand.add(root); fingers.push(root); root.userData.mid = middle; root.userData.tip = distal;
-    }
-    const th = new THREE.Bone(); th.name = 'thumb_proximal';
-    th.position.set(inw * 1.72 * PX, -1.02 * PX, 1.92 * PX); th.rotation.z = -inw * 0.42;
-    capsulePart(th, 0.48, 0.82, -0.40, gloveMat);
-    spherePart(th, 0, -0.70, 0, 0.48, 0.22, 0.46, glovePad);
-    const thumbTip = new THREE.Bone(); thumbTip.name = 'thumb_distal'; thumbTip.position.y = -0.86 * PX; th.add(thumbTip);
-    capsulePart(thumbTip, 0.40, 0.50, -0.28, gloveMat);
-    spherePart(thumbTip, 0, -0.48, 0, 0.38, 0.18, 0.38, gloveDark);
-    hand.add(th); th.userData.tip = thumbTip;
-    for (let f = 0; f < 4; f++) spherePart(hand, 0, -0.83, fingerZ[f], 0.48, 0.20, 0.43, glovePad);
-    q.userData = { hand, fingers, thumb: th, elbow, inw }; return q;
+    const gloveMat = new THREE.MeshStandardMaterial({ color: gc ?? 0x343d2d, roughness: 0.82, metalness: 0.02, flatShading: true });
+    const gloveDark = new THREE.MeshStandardMaterial({ color: gc !== undefined ? shade(gc, 0.55) : 0x1b211a, roughness: 0.9, flatShading: true });
+    const lph = buildLowPolyHand({ palm: gloveMat, finger: gloveMat, joint: gloveDark, ring: gloveDark });
+    frameHand(lph, new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, -1, 0), new THREE.Vector3(1, 0, 0), 2.45 * PX, inw < 0);   // ×0.74 (nhóm bàn tay) ≈ 1.8 PX/đơn vị: bề ngang lòng bàn tay ≈ 3.6 PX, khớp cẳng tay 3.9 PX   // tay còn lại = bản lật gương
+    lph.root.position.y = 0.6 * PX; hand.add(lph.root);
+    lph.curl(0.3, 0.3);
+    q.userData = { hand, fingers: [lph.root], thumb: lph.root, elbow, inw, lph }; return q;
   };
   const armL = mkArm(-1), armR = mkArm(1);
   const hip = new THREE.Group(); hip.position.set(0, 12 * PX, 0); g.add(hip);                             // KHỚP HÔNG: chậu + hai chân xoay quanh đây (xoay y / nghiêng z khi đi, ngồi, lăn)

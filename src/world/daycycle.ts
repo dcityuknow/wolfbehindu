@@ -61,7 +61,7 @@ const nowH = () => frozen ? baseH : (((baseH + (performance.now() - baseT) / 3.6
 function resync() { baseH = hourIn(geo.tz); baseT = performance.now(); }
 
 /* ── Giờ mặt trời mọc / lặn thật (giờ địa phương) ── */
-let SR = 6, SS = 18, solarKey = "";
+let SR = 6, SS = 18, solarKey = "", netSky = false;
 const RAD = Math.PI / 180;
 function solarTimes(y: number, mo: number, d: number, lat: number, lon: number): { rise: number; set: number } | "day" | "night" {   // công thức NOAA ("Sunrise equation")
   const jd = Date.UTC(y, mo - 1, d, 12) / 864e5 + 2440587.5, n = Math.round(jd - 2451545.0);
@@ -76,6 +76,7 @@ function solarTimes(y: number, mo: number, d: number, lat: number, lon: number):
   return { rise: hourIn(geo.tz, toDate(Jt - w / 360)), set: hourIn(geo.tz, toDate(Jt + w / 360)) };
 }
 function updateSolar(force = false) {
+  if (netSky) return;   // PvP: giờ mọc/lặn lấy theo chủ phòng
   const p = partsIn(geo.tz, new Date()), key = `${p.year}-${p.month}-${p.day}|${geo.lat}|${geo.lon}|${geo.tz}`;
   if (!force && key === solarKey) return; solarKey = key;
   let lat = geo.lat, lon = geo.lon;
@@ -86,6 +87,13 @@ function updateSolar(force = false) {
   let D = (SS - SR + 24) % 24; const mid = SR + D / 2;                                   // ngày quá ngắn / quá dài thì ép lại cho còn chơi được
   if (D < 3) D = 3; else if (D > 21) D = 21; SR = (((mid - D / 2) % 24) + 24) % 24; SS = (((mid + D / 2) % 24) + 24) % 24;
 }
+
+/** PvP: lấy giờ + giờ mọc/lặn của chủ phòng (gọi ~1 lần/giây trên máy khách); null = trở về giờ theo vị trí của máy mình. */
+export function netSyncSky(s: { h: number; sr: number; ss: number } | null) {
+  if (!s) { if (netSky) { netSky = false; ovr = false; frozen = false; speed = 1; resync(); updateSolar(true); } return; }
+  netSky = true; ovr = true; frozen = false; speed = 1; baseH = ((s.h % 24) + 24) % 24; baseT = performance.now(); SR = s.sr; SS = s.ss;
+}
+export const netSkyNow = () => ({ h: nowH(), sr: SR, ss: SS });
 
 /** giờ thật → giờ "chuẩn" (mọc = 6, lặn = 18). Ban ngày co giãn đều; ban đêm giữ nguyên độ dài hoàng hôn / rạng đông, phần giữa đêm co giãn. */
 function normHour(h: number): number {
@@ -132,8 +140,8 @@ async function geolocate() {
   else if (qs.get("speed")) speed = parseFloat(qs.get("speed")!) || 1;
   if (!fresh && !qz) void geolocate();                                                // chưa có cache mới: tra IP ngầm (không chặn game)
 })();
-setInterval(() => { if (!ovr && speed === 1) { resync(); updateSolar(); } }, 30000);   // khớp lại đồng hồ hệ thống + qua ngày mới thì tính lại giờ mọc/lặn
-document.addEventListener("visibilitychange", () => { if (!document.hidden && !ovr && speed === 1) { resync(); updateSolar(); } });
+setInterval(() => { if (!ovr && !netSky && speed === 1) { resync(); updateSolar(); } }, 30000);   // khớp lại đồng hồ hệ thống + qua ngày mới thì tính lại giờ mọc/lặn
+document.addEventListener("visibilitychange", () => { if (!document.hidden && !ovr && !netSky && speed === 1) { resync(); updateSolar(); } });
 
 /* ═════════════ 2) BẢNG MÀU THEO GIỜ CHUẨN (mọc = 6, lặn = 18) ═════════════ */
 /** sun/amb: hệ số so với LIGHT.sun / LIGHT.ambient (trưa = 1, đúng như game cũ) · moon: độ sáng trăng (0..1) · night: 0 = ngày … 1 = đêm (điều khiển sao, đèn pin, tối đồ không ăn đèn).

@@ -13,15 +13,17 @@ import { bloodPool } from "./fx";
 import { COLORS, NAMES, SQUAD, PLAYERS, GUNS, COMBAT, type GunId } from "../config";
 import { W, MV, ROLL_T } from "../weaponState";
 import { G } from "../state";
+import { netDriven } from "../net/state";
 import type { Entity, Body } from "../types";
 import { applyLooks, skinsFor } from "../profile/apply";
+import { tickGhost } from "./ghostFx";
 
 /** Người lính voxel (soldier.ts): quân phục rằn ri riêng cho từng người, băng tay màu nhận diện, nhãn tên phía trên đầu. */
 export function makeCrew(i: number) {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
   const { g, armL, armR, legL, legR, hip, head, face } = buildSoldier(defOf(SQUAD[i]), mat, COLORS[i]);
   const c = document.createElement("canvas"); c.width = 128; c.height = 32; const x = c.getContext("2d")!;
-  x.font = "bold 22px system-ui"; x.textAlign = "center"; x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(4, 3, 120, 26); x.fillStyle = "#fff"; x.fillText(NAMES[i], 64, 24);
+  x.font = "bold 22px system-ui"; x.textAlign = "center"; x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(4, 3, 120, 26); x.fillStyle = "#fff"; x.fillText(i === G.slot ? NAMES[0] : i === 0 ? "Alpha" : NAMES[i], 64, 24);   // nhãn: "Bạn" luôn là lính của CHÍNH MÌNH (PvP: slot của tôi có thể ≠ 0)
   const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true })); tag.scale.set(0.95, 0.24, 1); tag.position.y = 2.25; tag.renderOrder = 5; g.add(tag);
   // Dấu chấm than đỏ to trên đầu người đang gọi họp (ẩn mặc định)
   const ac = document.createElement("canvas"); ac.width = ac.height = 128; const ax = ac.getContext("2d")!;
@@ -37,21 +39,20 @@ export const BOT_GUNS: GunId[] = ["rifle", "sniper", "rifle", "rifle", "sniper",
 applyLooks();   // ngoại hình từ hồ sơ (khách / ví) + skin Bot ngẫu nhiên — phải có TRƯỚC khi dựng 11 người lính
 export const entities: Entity[] = Array.from({ length: PLAYERS }, (_, i) => {
   const g = makeCrew(i); g.visible = false;
-  const gid = i === 0 ? GUNS[W.cur].id : BOT_GUNS[(i - 1) % BOT_GUNS.length]; g.userData.gunId = gid;
+  const gid = i === G.slot ? GUNS[W.cur].id : BOT_GUNS[(i - 1 + (i < G.slot ? 1 : 0)) % BOT_GUNS.length]; g.userData.gunId = gid;
   attachGun(g, gid, true, defOf(SQUAD[i]).pack ? -0.30 : -0.16, skinsFor(i));   // CẢ 11 người dùng giá súng đầy đủ + poseFull (tay phải ôm báng, tay trái đỡ ốp tay) — cùng tư thế như cảnh intro
   return { i, g, x: 0, z: 0, rot: 0, vy: 0, y: 0, dead: false, out: false, wait: 0, tx: 0, tz: 0, seat: -1, px: NaN, pz: NaN, hp: COMBAT.botHp, stun: 0, aim: 0, pitch: 0, kick: 0, rel: 0, flash: 0 };
 });
 export const bodies: Body[] = [];
 /** Dựng lại cả 11 người lính theo ngoại hình hiện hành (applyLooks() xong mới gọi). Dùng khi bắt đầu ván — đổi ví / đổi đồ ở phòng thay đồ. Giữ nguyên vị trí, hướng, hiển thị, khẩu súng đang cầm. */
-export function rebuildCrew() {
-  for (const e of entities) {
-    const old = e.g, vis = old.visible, gid = (old.userData.gunId ?? (e.i === 0 ? GUNS[W.cur].id : BOT_GUNS[(e.i - 1) % BOT_GUNS.length])) as GunId;
-    scene.remove(old);
-    const g = makeCrew(e.i); g.visible = vis; g.position.copy(old.position); g.rotation.y = old.rotation.y; g.userData.gunId = gid;
-    attachGun(g, gid, true, defOf(SQUAD[e.i]).pack ? -0.30 : -0.16, skinsFor(e.i));
-    e.g = g;
-  }
+export function rebuildOne(e: Entity) {
+  const old = e.g, vis = old.visible, gid = (old.userData.gunId ?? (e.i === G.slot ? GUNS[W.cur].id : BOT_GUNS[Math.max(0, e.i - 1) % BOT_GUNS.length])) as GunId;
+  scene.remove(old);
+  const g = makeCrew(e.i); g.visible = vis; g.position.copy(old.position); g.rotation.y = old.rotation.y; g.userData.gunId = gid;
+  attachGun(g, gid, true, defOf(SQUAD[e.i]).pack ? -0.30 : -0.16, skinsFor(e.i));
+  e.g = g;
 }
+export function rebuildCrew() { for (const e of entities) rebuildOne(e); }
 export const me = () => entities[G.slot];
 export const suitMat = (g: THREE.Group) => g.userData.m as THREE.MeshStandardMaterial;
 
@@ -131,7 +132,6 @@ export function markDead(i: number, toast: (m: string) => void) {
   if (i === G.slot) {
     G.ghost = true;
     ownCorpse();
-    for (const m of e.g.userData.mats as THREE.Material[]) { m.transparent = true; m.opacity = 0.35; }
     toast(t("toast.killed"));
     deathHooks.selfKilled();
   } else {
@@ -174,7 +174,9 @@ export function animateCrew(dt: number, t: number) {
     if (u.head) { const hp = isMe && MV.swimK < 0.3 && MV.roll <= 0 ? Math.max(-1.0, Math.min(0.9, e.pitch)) * 0.75 : 0; u.head.rotation.x += (hp - u.head.rotation.x) * Math.min(1, dt * 14); }   // đầu gật / ngẩng theo góc chuột   // khớp hông: chậu xoay ngược với vai khi bước, nghiêng nhẹ theo nhịp chân
     const gr = u.gunRig as GunRig | undefined;
     let gl = 0;
-    if (gr && gr.full && e.stun <= 0) {   // người chơi: rút súng từ lưng / nạp đạn / lựu đạn — gunpose.ts
+    const gm = e.i === G.slot && G.ghost;   // linh hồn của chính mình: không cầm súng, hai tay buông tự nhiên đung đưa theo bước chân
+    if (gm && gr) gr.pivot.visible = gr.extra.visible = false;
+    if (gr && gr.full && e.stun <= 0 && !gm) {   // người chơi: rút súng từ lưng / nạp đạn / lựu đạn — gunpose.ts
       gr.pivot.visible = gr.extra.visible = !(G.ghost && e.i === G.slot);
       if (e.i === G.slot) gl = poseFull(e, gr, u.armL, u.armR, dt, sw);
       else {   // Bot: ép đúng khẩu súng của nó và cách ly khỏi trạng thái của người chơi (nạp đạn / lăn / bơi)
@@ -182,7 +184,7 @@ export function animateCrew(dt: number, t: number) {
         poseFull(e, gr, u.armL, u.armR, dt, sw, u.gunId as GunId);
         W.reload = rl; MV.roll = ro; MV.swimK = sk;
       }
-    } else if (gr && e.stun <= 0) {
+    } else if (gr && e.stun <= 0 && !gm) {
       gr.pivot.visible = gr.extra.visible = !(G.ghost && e.i === G.slot);
       // góc tay: -0.95 = hạ súng chếch xuống · -π/2 + pitch = giơ ngang tầm mắt, theo góc nhìn
       const th = lerp(-0.75, -Math.PI / 2 + e.pitch * e.aim, e.aim) + Math.sin(u.ph) * 0.06 * k * (1 - e.aim) + br + e.rel * 0.55 - e.kick * 0.1;
@@ -190,7 +192,8 @@ export function animateCrew(dt: number, t: number) {
       gr.pivot.rotation.x = lerp(0.1, th + Math.PI / 2, e.aim); gr.pivot.position.y = 1.344 - 0.14 * (1 - e.aim);   // hạ súng nhưng vẫn cầm NGANG, hai tay gập trước ngực
     } else { u.armL.rotation.set(-sw * 0.9 + br, 0, 0); u.armR.rotation.set(sw * 0.9 - br, 0, 0); u.armL.userData.elbow.rotation.x = -0.2 - 0.6 * Math.max(0, sw); u.armR.userData.elbow.rotation.x = -0.2 - 0.6 * Math.max(0, -sw); curlArm(u.armL, 0.9, 0.5); curlArm(u.armR, 0.9, 0.5); }
     if (e.i === G.slot) poseMe(e, t, gr, gl);
-    tickHit(e, dt, e.i === G.slot && !!u.posed);   // phản ứng trúng đạn (giật đầu / vai / tay / ngực / bụng / quỵ gối) cộng lên tư thế vừa đặt (người chơi: sau poseMe để cộng lên tư thế lăn / bơi)
+    tickHit(e, dt, e.i === G.slot && !!u.posed);
+    if (e.i === G.slot) tickGhost(e, gm && G.phase !== "end", t);   // bóng ma xanh trong suốt + cột sáng (world/ghostFx.ts); hết ma thì trả vật liệu cũ   // phản ứng trúng đạn (giật đầu / vai / tay / ngực / bụng / quỵ gối) cộng lên tư thế vừa đặt (người chơi: sau poseMe để cộng lên tư thế lăn / bơi)
   }
 }
 
@@ -240,20 +243,25 @@ function poseMe(e: Entity, t: number, gr: GunRig | undefined, gl: number) {
 export function setAlerts(on: (i: number) => boolean, t: number) {
   for (const e of entities) { const a = e.g.userData.alert as THREE.Sprite, v = on(e.i) && !e.dead && !e.out; a.visible = v; if (v) a.position.y = 3.3 + Math.sin(t * 7) * 0.12; }
 }
-/** Các nhân vật không được đi xuyên qua nhau: đẩy nhau ra (người đang ngồi đứng yên). */
+/**
+ * Các nhân vật không được đi xuyên qua nhau: đẩy nhau ra (người đang ngồi đứng yên).
+ * PvP: lính do MÁY KHÁC điều khiển (người chơi khác, hoặc bot khi tôi không phải master) vị trí lấy từ mạng → ở máy này coi như "đứng im":
+ * chỉ mình / bot do máy này chạy AI bị đẩy ra, nếu không vị trí mạng và lực đẩy đánh nhau gây giật. Đang cưỡi ngựa thì ngựa quyết định chỗ đứng.
+ */
 const BODY_R = 0.9;
+const pinned = (e: Entity) => e.seat >= 0 || netDriven(e.i) || (e.i === G.slot && MV.riding);
 export function separate() {
   const live = entities.filter((e) => !e.dead && !e.out && !(e.i === G.slot && G.ghost));
   for (let pass = 0; pass < 2; pass++) {
     for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
-      const a = live[i], b = live[j];
-      if ((a.seat >= 0 && b.seat >= 0) || Math.abs(a.y - b.y) > 1) continue;
+      const a = live[i], b = live[j], pa = pinned(a), pb = pinned(b);
+      if ((pa && pb) || Math.abs(a.y - b.y) > 1) continue;
       let dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);
       if (d >= BODY_R) continue;
       if (d < 1e-4) { dx = 1; dz = 0; d = 1; }
-      const p = BODY_R - d, nx = dx / d, nz = dz / d, wa = a.seat >= 0 ? 0 : b.seat >= 0 ? 1 : 0.5;
+      const p = BODY_R - d, nx = dx / d, nz = dz / d, wa = pa ? 0 : pb ? 1 : 0.5;
       a.x -= nx * p * wa; a.z -= nz * p * wa; b.x += nx * p * (1 - wa); b.z += nz * p * (1 - wa);
     }
-    for (const e of live) if (e.seat < 0) collide(e);
+    for (const e of live) if (e.seat < 0 && !netDriven(e.i) && !(e.i === G.slot && MV.riding)) collide(e);
   }
 }

@@ -23,6 +23,8 @@ const MT = {
 };
 const flashMat = new THREE.MeshBasicMaterial({ color: 0xffd070, transparent: true, opacity: 0.95, depthWrite: false, fog: false, blending: THREE.AdditiveBlending });
 const flashGeo = new THREE.OctahedronGeometry(0.1);
+/** Chớp lửa nòng cùng màu vệt đạn đang dùng (null = vàng mặc định). */
+export const setFlashColor = (hex: number | null) => flashMat.color.setHex(hex ?? 0xffd070);
 const bx = (g: THREE.Object3D, w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material, rx = 0, ry = 0) => {
   const k = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); k.position.set(x, y, z); k.rotation.set(rx, ry, 0); k.castShadow = true; g.add(k); return k;
 };
