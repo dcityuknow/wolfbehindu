@@ -15,7 +15,7 @@ abstract contract RoomModule is GameStorage {
     //                           ROOM MANAGEMENT
     // ═════════════════════════════════════════════════════════════════════
 
-    /// @notice Create a free room. isSolo = true -> 1 human + 10 bots (bots are added on start).
+    /// @notice Create a free room. isSolo = true -> 1 human + 10 bots. PvP rooms (isSolo = false) start with 2+ humans and get (11 - humans) bots.
     function createRoom(bool isSolo) external returns (uint256 roomId) {
         roomId = ++roomCount;
         Room storage r = _rooms[roomId];
@@ -71,7 +71,7 @@ abstract contract RoomModule is GameStorage {
     }
 
     /**
-     * @notice Start the game: add bots (Solo), deal ENCRYPTED roles, grant decryption rights.
+     * @notice Start the game: add bots up to 11 soldiers (Solo and PvP), deal ENCRYPTED roles, grant decryption rights.
      *         The host starts a private room. A PUBLIC room can also be started by any member once PUBLIC_AUTOSTART_DELAY
      *         seconds passed, so a Quick Match lobby never hangs because the host went away.
      *
@@ -112,14 +112,12 @@ abstract contract RoomModule is GameStorage {
 
     function _start(uint256 roomId) private {
         Room storage r = _rooms[roomId];
-        if (r.isSolo) {
-            require(r.humanCount == 1, "Solo = 1 player");
-            for (uint8 b = 0; b < SOLO_BOTS; b++) {
-                _players[roomId].push();
-                _players[roomId][_players[roomId].length - 1].isBot = true;
-            }
-        } else {
-            require(r.humanCount >= MIN_PVP_PLAYERS, "Need >= 3 players");
+        if (r.isSolo) require(r.humanCount == 1, "Solo = 1 player");
+        else require(r.humanCount >= MIN_PVP_PLAYERS, "Need >= 2 players");
+        // Always 11 soldiers: the humans first, then bots fill the rest (Solo: 1 + 10, PvP with 2 humans: 2 + 9, ...).
+        for (uint8 b = r.humanCount; b < MAX_SLOTS; b++) {
+            _players[roomId].push();
+            _players[roomId][_players[roomId].length - 1].isBot = true;
         }
 
         uint8 n = uint8(_players[roomId].length);

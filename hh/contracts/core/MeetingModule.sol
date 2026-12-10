@@ -93,9 +93,7 @@ abstract contract MeetingModule is GameStorage {
         Player[] storage ps = _players[roomId];
         uint8 n = r.totalSlots;
 
-        if (r.isSolo) {
-            for (uint8 b = r.humanCount; b < n; b++) require(ps[b].hasVoted, "Bots must vote first");
-        }
+        for (uint8 b = r.humanCount; b < n; b++) require(ps[b].hasVoted, "Bots must vote first");
 
         // ── encrypted argmax + tie detection ──
         euint8 maxV = FHE.asEuint8(0);

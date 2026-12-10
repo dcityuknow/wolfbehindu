@@ -1,7 +1,7 @@
 import { ethers, fhevm } from "hardhat";
 import { expect } from "chai";
 import { FhevmType } from "@fhevm/hardhat-plugin";
-import { deployAll, enc8, splitRoles, checkpoint, revealAndDecrypt, balanceOf, GAS, Phase, Winner } from "./helpers";
+import { deployAll, enc8, splitRoles, checkpoint, crewWinsByVote, revealAndDecrypt, balanceOf, GAS, Phase, Winner } from "./helpers";
 
 const STAKE = 100n;
 const FUTURE = 2n ** 47n;
@@ -15,13 +15,25 @@ async function setup(n: number, funds: bigint[] = []) {
   }
   return { game, vault, token, ps, signers };
 }
-async function stakedRoom(game: any, ps: any[]) {
+async function stakedRoom(game: any, ps: any[], token?: any) {
   await game.connect(ps[0]).createStakedRoom(STAKE, GAS);
   const roomId: bigint = await game.roomCount();
   for (const p of ps.slice(1)) await game.connect(p).joinRoom(roomId, GAS);
   return roomId;
 }
+/** Start a staked room until a HUMAN is the spy (a bot gets the role 9 times out of 11). Failed deals are refunded to the balance with a mint so absolute asserts stay valid. */
+async function startedWithHumanSpy(game: any, ps: any[], token: any, first: bigint, refill: any[] = ps) {
+  let roomId = first;
+  for (let attempt = 0; attempt < 60; attempt++) {
+    await game.connect(ps[0]).startGame(roomId, GAS);
+    for (let i = 0; i < ps.length; i++) if (Number(await fhevm.debugger.decryptEuint(FhevmType.euint8, await game.getRoleHandleOf(roomId, i))) === 1) return roomId;
+    for (const p of refill) await token.mint(p.address, STAKE);
+    roomId = await stakedRoom(game, ps);
+  }
+  throw new Error("no human spy dealt");
+}
 async function settle(game: any, roomId: bigint, n: number, by: any) {
+  n = 11;
   const d = await revealAndDecrypt(game, roomId, by, n);
   return game.connect(by).settleRoom(roomId, d.abiEncodedClearValues, d.decryptionProof);
 }
@@ -56,17 +68,15 @@ describe("Lost Island - ERC-7984 (cUSDT) stakes", function () {
     expect(await vault.token()).to.eq(await token.getAddress());
   });
 
-  it("CREW wins: the pot (300) is split between the two crewmates (150 each); the spy loses the stake", async () => {
+  it("CREW wins (spy voted out): the pot (300) is split between the two human crewmates (150 each); the spy loses the stake; bots get nothing", async () => {
     const { vault, game, token, ps } = await setup(3);
-    const roomId = await stakedRoom(game, ps);
-    await game.connect(ps[0]).startGame(roomId, GAS);
+    const roomId = await startedWithHumanSpy(game, ps, token, await stakedRoom(game, ps));
     const { spy, crew } = await splitRoles(game, roomId, ps);
-    for (const c of crew) for (let i = 0; i < 3; i++) await game.connect(c).completeTask(roomId, GAS);
-    await checkpoint(game, roomId, ps[0]);
+    await crewWinsByVote(game, roomId, ps, spy);
     expect((await game.getRoom(roomId)).winner).to.eq(Winner.Crewmates);
 
     await expect(vault.connect(crew[0]).claimPayout(roomId)).to.be.revertedWith("Not settled");
-    await settle(game, roomId, 3, ps[0]);
+    await settle(game, roomId, 11, ps[0]);
     expect((await game.getStakeInfo(roomId)).winnersCount).to.eq(2);
     await expect(vault.connect(spy).claimPayout(roomId)).to.be.revertedWith("Not a winner");
     for (const c of crew) await vault.connect(c).claimPayout(roomId, GAS);
@@ -75,32 +85,25 @@ describe("Lost Island - ERC-7984 (cUSDT) stakes", function () {
     expect(await balanceOf(token, spy)).to.eq(900n);
   });
 
-  it("SPY wins: the spy takes the whole pot (300)", async () => {
-    const { vault, game, token, ps } = await setup(3);
-    const roomId = await stakedRoom(game, ps);
-    await game.connect(ps[0]).startGame(roomId, GAS);
+  it("a murder does not end a hybrid game (9 bot crew remain): no settlement while the room is still Playing", async () => {
+    const { game, token, ps } = await setup(3);
+    const roomId = await startedWithHumanSpy(game, ps, token, await stakedRoom(game, ps));
     const { spy, crew } = await splitRoles(game, roomId, ps);
     const [h, proof] = await enc8(game, spy, ps.indexOf(crew[0]));
     await game.connect(spy).executeSecretKill(roomId, h, proof, GAS);
     await checkpoint(game, roomId, spy);
-    expect((await game.getRoom(roomId)).winner).to.eq(Winner.Impostors);
-    await settle(game, roomId, 3, spy);
-    await vault.connect(spy).claimPayout(roomId, GAS);
-    expect(await balanceOf(token, spy)).to.eq(1200n);
-    for (const c of crew) expect(await balanceOf(token, c)).to.eq(900n);
+    expect((await game.getRoom(roomId)).phase).to.eq(Phase.Playing);
+    await expect(game.connect(spy).settleRoom(roomId, "0x", "0x")).to.be.reverted;
   });
 
   it("settleRoom needs revealRoles first and rejects tampered role cleartexts (nobody can pick the winners)", async () => {
-    const { vault, game, ps } = await setup(3);
-    const roomId = await stakedRoom(game, ps);
-    await game.connect(ps[0]).startGame(roomId, GAS);
+    const { game, token, ps } = await setup(3);
+    const roomId = await startedWithHumanSpy(game, ps, token, await stakedRoom(game, ps));
     const { spy, crew } = await splitRoles(game, roomId, ps);
-    const [h, proof] = await enc8(game, spy, ps.indexOf(crew[0]));
-    await game.connect(spy).executeSecretKill(roomId, h, proof, GAS);
-    await checkpoint(game, roomId, spy);
+    await crewWinsByVote(game, roomId, ps, spy);
     await expect(game.connect(spy).settleRoom(roomId, "0x", "0x")).to.be.revertedWith("Call revealRoles first");
-    const d = await revealAndDecrypt(game, roomId, spy, 3);
-    const forged = ethers.AbiCoder.defaultAbiCoder().encode(["uint256", "uint256", "uint256"], [1, 1, 1]);   // "everyone is the spy"
+    const d = await revealAndDecrypt(game, roomId, spy, 11);
+    const forged = ethers.AbiCoder.defaultAbiCoder().encode(Array(11).fill("uint256"), Array(11).fill(1));   // "everyone is the spy"
     await expect(game.connect(crew[1]).settleRoom(roomId, forged, d.decryptionProof)).to.be.reverted;
     await game.connect(crew[1]).settleRoom(roomId, d.abiEncodedClearValues, d.decryptionProof);
     await expect(game.connect(crew[1]).settleRoom(roomId, d.abiEncodedClearValues, d.decryptionProof)).to.be.revertedWith("Already settled");
@@ -112,14 +115,13 @@ describe("Lost Island - ERC-7984 (cUSDT) stakes", function () {
     expect(await balanceOf(token, ps[2])).to.eq(50n);                   // nothing was taken
     const paid = await fhevm.userDecryptEuint(FhevmType.euint64, await vault.getPaidHandle(roomId, ps[2].address), await vault.getAddress(), ps[2]);
     expect(paid).to.eq(0n);
-    await game.connect(ps[0]).startGame(roomId, GAS);
-    const { spy, crew } = await splitRoles(game, roomId, ps);
-    for (const c of crew) for (let i = 0; i < 3; i++) await game.connect(c).completeTask(roomId, GAS);
-    await checkpoint(game, roomId, ps[0]);
-    await settle(game, roomId, 3, ps[0]);
+    const started = await startedWithHumanSpy(game, ps, token, roomId, [ps[0], ps[1]]);
+    const { spy, crew } = await splitRoles(game, started, ps);
+    await crewWinsByVote(game, started, ps, spy);
+    await settle(game, started, 11, ps[0]);
     const before = await balanceOf(token, ps[2]);
     if (crew.includes(ps[2])) {
-      await vault.connect(ps[2]).claimPayout(roomId, GAS);
+      await vault.connect(ps[2]).claimPayout(started, GAS);
       expect(await balanceOf(token, ps[2])).to.eq(before);              // claimed 0
     } else {
       expect(spy.address).to.eq(ps[2].address);                          // the poor player was the spy and lost: nothing to claim

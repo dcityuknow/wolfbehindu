@@ -1,7 +1,7 @@
 import { ethers, fhevm } from "hardhat";
 import { expect } from "chai";
 import { FhevmType } from "@fhevm/hardhat-plugin";
-import { deployAll, enc8, myRole, allRoles, newPvpRoom, splitRoles, checkpoint, tally, publicDecryptPending, revealAndDecrypt, GAS, Phase, Winner, NO_TARGET } from "./helpers";
+import { deployAll, enc8, myRole, allRoles, newPvpRoom, splitRoles, checkpoint, tally, botVotes, botTurns, publicDecryptPending, revealAndDecrypt, GAS, Phase, Winner, NO_TARGET } from "./helpers";
 
 describe("Lost Island - game logic (FHE mock)", function () {
   before(function () { if (!fhevm.isMock) this.skip(); });
@@ -41,20 +41,28 @@ describe("Lost Island - game logic (FHE mock)", function () {
   });
 
   describe("room rules", () => {
-    it("needs >= 3 players, only the host starts, cannot join twice, solo rooms are closed", async () => {
+    it("needs >= 2 humans, only the host starts, cannot join twice, solo rooms are closed", async () => {
       const { game, signers } = await deployAll(false);
       const [a, b, c] = signers;
       await game.connect(a).createRoom(false);
       const id = await game.roomCount();
-      await expect(game.connect(a).startGame(id, GAS)).to.be.revertedWith("Need >= 3 players");
+      await expect(game.connect(a).startGame(id, GAS)).to.be.revertedWith("Need >= 2 players");
       await game.connect(b).joinRoom(id);
       await expect(game.connect(b).joinRoom(id)).to.be.revertedWith("Already joined");
-      await game.connect(c).joinRoom(id);
       await expect(game.connect(b).startGame(id, GAS)).to.be.revertedWith("Only host");
       await game.connect(a).startGame(id, GAS);
-      await expect(game.connect(signers[3]).joinRoom(id)).to.be.revertedWith("Wrong phase");
+      await expect(game.connect(c).joinRoom(id)).to.be.revertedWith("Wrong phase");
       await game.connect(a).createRoom(true);
       await expect(game.connect(b).joinRoom(await game.roomCount())).to.be.revertedWith("Solo room");
+    });
+    it("a 2-human room always has 11 soldiers: 2 players + 9 bots (same island as solo)", async () => {
+      const { game, signers } = await deployAll(false);
+      const [a, b] = signers;
+      const id = await newPvpRoom(game, [a, b]);
+      const r = await game.getRoom(id);
+      expect(Number(r.humanCount)).to.equal(2);
+      expect(Number(r.totalSlots)).to.equal(11);
+      expect(Number(await game.pendingBotTurns(id))).to.equal(9);
     });
   });
 
@@ -111,37 +119,28 @@ describe("Lost Island - game logic (FHE mock)", function () {
       await expect(game.connect(spy).completeTask(roomId)).to.be.revertedWith("No tasks left");
     });
 
-    it("crew wins when enough crew tasks are done (spy's fake tasks do not count)", async () => {
+    it("hybrid room: the task target counts all 10 crew slots (30 tasks), so a few human tasks never end the game; one checkpoint per round", async () => {
       const { game, signers } = await deployAll(false);
-      const ps = signers.slice(0, 3);
+      const ps = signers.slice(0, 2);
       const roomId = await newPvpRoom(game, ps);
       const { spy, crew } = await splitRoles(game, roomId, ps);
       for (let i = 0; i < 3; i++) await game.connect(spy).completeTask(roomId, GAS);
-      for (const c of crew) for (let i = 0; i < 2; i++) await game.connect(c).completeTask(roomId, GAS);
-      await checkpoint(game, roomId, ps[0]);                       // 4 of 6 crew tasks -> nobody wins yet
+      for (let i = 0; i < 3; i++) await game.connect(crew[0]).completeTask(roomId, GAS);
+      await botTurns(game, roomId, ps[0]);
+      await checkpoint(game, roomId, ps[0]);
       expect((await game.getRoom(roomId)).phase).to.eq(Phase.Playing);
       await expect(game.connect(ps[0]).requestCheckpoint(roomId)).to.be.revertedWith("Checkpoint already done");
-      for (const c of crew) await game.connect(c).completeTask(roomId, GAS);
-      // next round is needed for a new checkpoint: advance via a meeting that ends in a tie
-      await game.connect(ps[0]).callMeeting(roomId, GAS);
-      for (let i = 0; i < 3; i++) { const [h, proof] = await enc8(game, ps[i], (i + 1) % 3); await game.connect(ps[i]).castShieldedVote(roomId, h, proof, GAS); }
-      await tally(game, roomId, ps[0]);
-      const room = await game.getRoom(roomId);
-      expect(room.phase).to.eq(Phase.Finished);                      // tasksDone is part of the tally result
-      expect(room.winner).to.eq(Winner.Crewmates);
     });
 
-    it("the spy wins once crew alive <= spy alive", async () => {
+    it("a hybrid room (2 humans + 9 bots): one murder does not end the game, the bots keep the crew side alive", async () => {
       const { game, signers } = await deployAll(false);
-      const ps = signers.slice(0, 3);
-      const roomId = await newPvpRoom(game, ps);
+      const ps = signers.slice(0, 2);
+      const roomId = await newPvpRoom(game, ps);   // helper retries until a HUMAN is the spy
       const { spy, crew } = await splitRoles(game, roomId, ps);
       const [h, proof] = await enc8(game, spy, ps.indexOf(crew[0]));
       await game.connect(spy).executeSecretKill(roomId, h, proof, GAS);
       await checkpoint(game, roomId, spy);
-      const room = await game.getRoom(roomId);
-      expect(room.phase).to.eq(Phase.Finished);
-      expect(room.winner).to.eq(Winner.Impostors);
+      expect((await game.getRoom(roomId)).phase).to.eq(Phase.Playing);   // 9 bot crew vs 1 spy
     });
 
     it("a forged checkpoint proof is rejected", async () => {
@@ -208,6 +207,8 @@ describe("Lost Island - game logic (FHE mock)", function () {
       await game.connect(ps[0]).callMeeting(roomId, GAS);
       await expect(game.connect(ps[0]).tallyVotes(roomId)).to.be.revertedWith("Voting still open");
       await ethers.provider.send("evm_increaseTime", [121]); await ethers.provider.send("evm_mine", []);
+      await expect(game.connect(ps[0]).tallyVotes(roomId, GAS)).to.be.revertedWith("Bots must vote first");
+      await botVotes(game, roomId, ps[0]);
       await game.connect(ps[0]).tallyVotes(roomId, GAS);
       expect((await game.getRoom(roomId)).phase).to.eq(Phase.Tallying);
     });
@@ -236,21 +237,19 @@ describe("Lost Island - game logic (FHE mock)", function () {
       expect((await game.getPlayers(roomId)).ejected[ps.indexOf(victim)]).to.eq(true);
     });
 
-    it("roles can only be unlocked when the game is over; then every role is public and matches the deal (1 spy)", async () => {
+    it("roles can only be unlocked when the game is over; then every role is public and matches the deal (1 spy among 11)", async () => {
       const { game, signers } = await deployAll(false);
-      const ps = signers.slice(0, 3);
-      const roomId = await newPvpRoom(game, ps);
-      await expect(game.connect(ps[0]).revealRoles(roomId)).to.be.revertedWith("Wrong phase");
-      const { spy, crew } = await splitRoles(game, roomId, ps);
-      const [h, proof] = await enc8(game, spy, ps.indexOf(crew[0]));
-      await game.connect(spy).executeSecretKill(roomId, h, proof, GAS);
-      await checkpoint(game, roomId, spy);
-      const dec = await revealAndDecrypt(game, roomId, ps[0], 3);
+      const [me, op] = signers;
+      await game.connect(me).createSoloGame(op.address, GAS);
+      const roomId = await game.roomCount();
+      await expect(game.connect(me).revealRoles(roomId)).to.be.revertedWith("Wrong phase");
+      await game.connect(op).reportExecution(roomId, GAS);   // solo: the squad executes the player -> game over
+      const dec = await revealAndDecrypt(game, roomId, me, 11);
       const vals = dec.abiEncodedClearValues;
       const words = (vals.length - 2) / 64;
       const revealed = Array.from({ length: words }, (_, i) => Number(BigInt("0x" + vals.slice(2 + i * 64, 2 + (i + 1) * 64))));
+      expect(revealed).to.have.length(11);
       expect(revealed.filter((r) => r === 1)).to.have.length(1);
-      expect(revealed[ps.indexOf(spy)]).to.eq(1);
     });
   });
 

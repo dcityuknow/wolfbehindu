@@ -26,6 +26,8 @@ const OPTIONAL = [
   ["contracts/modules/BountyBoard.sol", "BountyBoard", "bounty"],
   ["contracts/modules/BribeEscrow.sol", "BribeEscrow", "bribe"],
   ["contracts/modules/RoomChat.sol", "RoomChat", "chat"],
+  // Tên người chơi DUY NHẤT, lưu on-chain (1 tên / ví game). Contract riêng vì contract game đã sát giới hạn 24.576 byte.
+  ["contracts/modules/PlayerNames.sol", "PlayerNames", "names"],
   // Chợ đấu giá kín: vật phẩm ERC-1155 + đấu giá bằng cUSDT (chỉ deploy khi có cUSDT)
   ["contracts/market/GameItems.sol", "GameItems", "items"],
   ["contracts/market/ItemAuction.sol", "ItemAuction", "market"],
@@ -89,7 +91,7 @@ console.log("Stake token (cUSDT):", staking ? token : "none (staking disabled)")
 
 const deployable = Object.keys(mods).filter((k) => staking || !NEEDS_TOKEN.has(k)).length;
 const SHOP = process.env.SHOP !== "0";   // SHOP=0: không nạp cửa hàng hệ thống (chợ chỉ có phiên do người chơi đăng)
-const STEPS = 2 + (staking ? 1 : 0) + deployable + 2 + (staking ? 1 : 0) + (SHOP && staking && mods.items && mods.market ? 1 : 0);
+const STEPS = 2 + (staking ? 1 : 0) + deployable + 2 + (staking ? 1 : 0) + (SHOP && staking && mods.items && mods.market ? 1 : 0) + (mods.names ? 2 : 0);
 let step = 0;
 const bar = (label) => { step++; const w = 24, f = Math.round((step / STEPS) * w); console.log(`[${"█".repeat(f)}${"░".repeat(w - f)}] ${String(Math.round((step / STEPS) * 100)).padStart(3)}%  ${label}`); };
 const WAIT_MS = Number(process.env.TX_TIMEOUT_MS || 90000);   // quá thời gian này mà chưa xác nhận → coi là kẹt, tự xử lý
@@ -164,6 +166,7 @@ const inst = {};
 const dep = async (key, ...args) => { if (!mods[key]) return; const r = await deploy(mods[key].name, mods[key].abi, mods[key].bytecode, ...args); addr[key] = r.a; inst[key] = r.c; };
 await dep("will", game.a);
 await dep("chat", game.a);
+await dep("names");
 if (staking) { await dep("bounty", game.a, vault.a); await dep("bribe", game.a, token); }
 // Chợ: ITEMS_FAUCET=0 tắt vòi nhận thử vật phẩm (mặc định BẬT vì đang chạy testnet); ITEMS_URI = metadata ERC-1155 (có {id})
 await dep("items", process.env.ITEMS_URI || "", process.env.ITEMS_FAUCET !== "0");
@@ -174,6 +177,16 @@ const hookModules = ["bounty", "bribe"].map((k) => addr[k]).filter(Boolean);    
 await send("game.configure(vault, stats, modules)", () => game.c.configure(vault ? vault.a : ethers.ZeroAddress, stats.a, hookModules));
 await send("stats.wire(game, vault)", () => stats.c.wire(game.a, vault ? vault.a : ethers.ZeroAddress));
 if (vault) await send("vault.wire(game, stats, modules)", () => vault.c.wire(game.a, stats.a, [addr.bounty].filter(Boolean)));
+
+// Tên người chơi cũ (data/names.json, từng lưu ở server relay) -> nhập sang contract PlayerNames một lần rồi KHOÁ nhập. Tên là dữ liệu công khai nên không mất gì.
+if (inst.names) {
+  let legacy = {}; try { legacy = JSON.parse(fs.readFileSync("data/names.json", "utf8")); } catch { /* chưa có */ }
+  const who = Object.keys(legacy).filter((a) => ethers.isAddress(a)), names = who.map((a) => legacy[a]);
+  try {
+    if (who.length) await send(`names.importNames(${who.length} old name${who.length > 1 ? "s" : ""})`, () => inst.names.importNames(who, names)); else bar("names: no old names to import");
+    await send("names.seal() — closes the import for good", () => inst.names.seal());
+  } catch (e) { console.warn("  ⚠ Could not import the old names (they can simply be claimed again):", String(e?.shortMessage || e?.message || e).slice(0, 160)); }
+}
 
 // Ghi địa chỉ + cập nhật README TRƯỚC khi nạp shop: lỡ nạp shop bị kẹt / bấm Ctrl+C thì các contract mới vẫn được lưu (kiểm tra bằng: node scripts/shop.mjs check).
 fs.writeFileSync("src/config/deployment.json", JSON.stringify({

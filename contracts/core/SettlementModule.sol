@@ -67,14 +67,18 @@ abstract contract SettlementModule is GameStorage {
         uint8[] memory roles = new uint8[](n);
         uint8 count;
         for (uint8 i = 0; i < n; i++) {
-            uint8 role = uint8(uint256(bytes32(cleartexts[i * 32:(i + 1) * 32])));
+            uint8 role = uint8(uint256(bytes32(cleartexts[uint256(i) * 32:(uint256(i) + 1) * 32])));
             roles[i] = role;
-            if (role == wantRole) {
+            if (role == wantRole && !_players[roomId][i].isBot) {   // bots never take a share of the pot
                 _isWinner[roomId][i] = true;
                 count++;
             }
         }
-        require(count > 0, "No winners");
+        if (count == 0) { // only bots won (e.g. a bot spy): nobody wins the pot, so every stake is refunded
+            r.phase = Phase.Cancelled;
+            emit RoomCancelled(roomId);
+            return;
+        }
         r.winnersCount = count;
         r.settled = true;
         emit StakeSettled(roomId, count);

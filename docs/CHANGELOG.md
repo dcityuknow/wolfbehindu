@@ -1,3 +1,31 @@
+## v5.7.3 — bàn tay to đúng tỉ lệ + tay áo góc nhìn thứ nhất dày
+- `world/soldier.ts`: bàn tay lính phóng to ~55 % (lòng bàn tay ≈ 3,6 PX, khớp cẳng tay 3,9 PX) và gắn sát đầu cẳng tay → không còn bị "chìm" vào khối cẳng tay.
+- `world/camera.ts`: ống tay áo góc nhìn thứ nhất dày gấp đôi (bán kính 0,108 → 0,094 m, 8 cạnh, flatShading) cho hợp cẳng tay khối của lính; bàn tay góc 1 phóng to theo (0,058 → 0,08).
+
+## v5.7.2 — bàn tay đa giác (low-poly) mới cho TẤT CẢ lính + tay góc nhìn thứ nhất
+- Mô hình mẫu `handvipok.html` được port thành `src/world/lowPolyHand.ts`: lòng bàn tay điêu khắc 5 tầng (mô cái, mô út, hõm lòng bàn tay), 4 ngón × 3 đốt bát giác vát cạnh, ngón cái 2 đốt, khối khớp tối màu, `flatShading` thấy từng mặt đa giác. Hình học dựng 1 lần (cache) dùng chung cho mọi bàn tay.
+- `world/soldier.ts`: tay của mọi lính (kể cả màn họp, tủ đồ, cảnh phim) dùng bàn tay mới; màu vẫn theo găng / da của từng nước hoặc găng người chơi đang mặc. Tay còn lại là bản lật gương.
+- `world/gunpose.ts`: `curlArm()` điều khiển bàn tay mới (cùng tham số nên mọi tư thế cầm súng, nạp đạn, ném lựu đạn, chỉ tay, nắm đấm… giữ nguyên); thêm `pointIndex()` cho cử chỉ chỉ tay (`ui/meetStage.ts`).
+- `world/camera.ts`: bàn tay góc nhìn thứ nhất (tay cầm báng, tay đỡ ốp tay / nạp đạn, tay cầm lựu đạn, tay bơi) dùng bàn tay mới; `setGrip(curl, thumb, trig)` giữ nguyên API (ngón trỏ đặt cò co ít hơn).
+- `tools/preview/hand.ts`: khung xem riêng bàn tay (`?view=palm|back|side|iso|fp&curl=0.5&thumb=0.5`); `tools/preview/preview.ts` thêm `?cam=px,py,pz,tx,ty,tz,fov`.
+
+## v5.7.1 — sửa lỗi PvP: đi xuyên bot lính, ngựa kẹt không cưỡi được
+- **Đi xuyên bot lính (mọi chế độ):** ở `main.ts`, ghi chú `//` cuối dòng `netTick…updateHostile(dt);` đã NUỐT luôn 3 lệnh phía sau: `navPump(2.5); separate(); updateFootsteps(dt);` → hàm đẩy nhau ra (`separate`), bộ tìm đường A* của bot (`navPump`) và tiếng bước chân không bao giờ chạy. Đã tách ghi chú ra dòng riêng.
+- `world/characters.ts › separate()`: PvP — lính do MÁY KHÁC điều khiển (người chơi khác, hoặc bot khi mình không phải master) coi như đứng im ở máy này (chỉ mình / bot do máy này chạy AI bị đẩy), không gọi `collide` lên vị trí lấy từ mạng; đang cưỡi ngựa thì để ngựa quyết định chỗ đứng.
+- **Ngựa đi xuyên người + không bấm E được (PvP):** cờ `rider` ("đang có người cưỡi") của ngựa bị kẹt `true`. Người cưỡi gửi bản tin cuối trước khi nhả quyền, nên máy khác không nhận được `rider = 0`; khi quyền điều khiển về máy master, cờ cũ vẫn ở lại → ngựa bị bỏ qua khỏi va chạm người, khỏi `nearHorse()` (không có nút E) và khỏi tia bắn. Sửa trong `world/horses.ts`: chủ ngựa tự quyết cờ (`h === ride`), bản tin chỉ gửi `rider` khi chính mình đang cưỡi, máy khác chỉ tin cờ `rider` khi người gửi vẫn là chủ còn trong phòng, và `horseOwn(off)` xoá cờ.
+- **Hai người cùng bấm E vào một con ngựa:** trước đây cả hai cùng tưởng mình là chủ. Nay người có số ghế thấp hơn thắng, người kia bị huỷ thu phục / hất xuống.
+
+## v5.7 — tên người chơi LƯU ON-CHAIN, bảng Quick Match dạng dài, cuộc cãi trong phòng họp đồng bộ giữa các máy
+- **Tên on-chain:** contract mới `contracts/modules/PlayerNames.sol` (1 tên DUY NHẤT / ví game, không phân biệt hoa-thường, dấu chấm, gạch; có danh sách tên cấm; chặn ký tự `< > & " '`). Ví game tự ký `setName` nên không có popup và không ai chiếm được tên của ví khác. Đọc nhiều ví trong **1 lệnh gọi** (`namesOf`) nên lobby hàng chục phòng vẫn nhanh. Contract tách riêng vì `SpaceImpostorFHE` đã sát giới hạn 24.576 byte. `src/net/names.ts` đọc/ghi on-chain; nếu chưa deploy contract thì tạm dùng server cũ (`scripts/names.mjs`) như trước.
+- **Deploy:** `npm run deploy:names` chỉ deploy contract tên (không đụng game / vault / chợ, không mất phòng hay vật phẩm), nhập tên cũ từ `data/names.json` rồi khoá nhập. `npm run deploy` (full) cũng tự deploy + nhập tên cũ. `deploy.mjs`/`deploy-names.mjs` ghi `modules.names` + ABI vào `deployment.json`.
+- **Quick Match dạng dài:** bảng "Open lobbies" nay là thẻ rộng toàn chiều ngang, mỗi phòng một dòng: `zdelta-roomN · ví host · tên người chơi · ghế · phí · Join`; cuộn được (tới ~640 px), ô tìm kiếm theo số phòng / ví / tên, nút "Load older rooms" cho trường hợp hàng chục phòng. Mục **Player name** đặt ngay trên bảng.
+- **Đồng bộ cuộc cãi (PvP):** trước đây MỖI máy tự chạy đạo diễn `Math.random()` nên bot nói khác nhau và log chat lệch. Giờ chỉ máy **master** quyết định (ai nói, câu nào, nói với ai, cảnh bắn súng "SHUT UP"), phát kèm một hạt giống chung (`ds` / `dsc`); mọi máy chạy cùng `perform()` / `shotScene()` với hạt giống đó nên cùng câu thoại, cùng biểu cảm, cùng dòng log. Sự kiện tới trước khi máy kia mở màn họp được giữ lại rồi phát lại; sự kiện của vòng khác bị bỏ. Người chơi thật không bao giờ bị "nói hộ" trên bất kỳ máy nào. Test: `npm run test:debate` (2 máy ảo, độ trễ mạng 80 ms, 24 hạt giống, 3128 dòng log giống hệt nhau).
+- Lưu ý: phụ đề/dòng log hiển thị theo NGÔN NGỮ của từng người chơi (cùng một câu thoại, dịch theo ngôn ngữ máy đó).
+
+## v5.6.1 — sửa lỗi vào ván solo bị đen màn, bấm bắn không có tiếng
+- **Nguyên nhân:** hai phần tử trùng `id="tk"` — dòng nhiệm vụ trên HUD (`index.html`) và màn "Kiến thức công nghệ" (`ui/techKnowledge.ts`). Rule `#tk{position:fixed;inset:0;z-index:80;background:…}` trong `tech.css` áp luôn lên dòng nhiệm vụ HUD → lớp phủ tối kín màn hình đè lên canvas, chặn click (không khoá được chuột nên không bắn được), phím di chuyển vẫn chạy.
+- **Sửa:** màn Kiến thức công nghệ đổi id thành `tkv` (`techKnowledge.ts` + toàn bộ selector trong `tech.css`). HUD giữ `#tk`.
+
 ## v5.6 — thêm tiếng Pháp + tiếng Ả Rập (Li-băng), lính Pháp + lính Li-băng (13 lính, mỗi ván 11)
 - `i18n/index.ts`: thêm ngôn ngữ `fr` (🇫🇷) và `ar` (🇱🇧, Ả Rập phương ngữ Li-băng); tự nhận theo IP (FR/BE/CH/LU… → fr; LB và các nước Ả Rập → ar); lính đại diện: fr → `fr`, ar → `lb`.
 - `i18n/packs/full/fr.ts`, `ar.ts`: bản dịch ĐẦY ĐỦ (giao diện, luật, ví, tủ đồ, chợ, kết thúc, phụ đề cảnh mở đầu). `config/meetLines|trialLines|tribunalLines.json`: thêm trường `fr`, `ar`. `i18n/logs.ts`: thêm cột fr/ar (bảng `EXTRA2`). `debate.ts`/`meeting.ts`/`intro.ts`: bảng TTS, SEALED, cờ, nhãn chế độ.

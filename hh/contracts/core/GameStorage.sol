@@ -13,7 +13,7 @@ import "./GameTypes.sol";
 abstract contract GameStorage {
     // ───────────────────────────── CONSTANTS ─────────────────────────────
     uint8 public constant MAX_PLAYERS = MAX_SLOTS; // total slots (humans + bots)
-    uint8 public constant MIN_PVP_PLAYERS = 3;
+    uint8 public constant MIN_PVP_PLAYERS = 2; // PvP: 2+ humans; the other slots up to MAX_SLOTS are filled with bots (always 11 soldiers)
     uint8 public constant SOLO_BOTS = 10;
     /// @dev Bots processed per transaction (bot turns / bot votes). Batched so one tx stays under the FHE compute budget (HCU).
     uint8 public constant BOTS_PER_TX = 3;
@@ -168,7 +168,7 @@ abstract contract GameStorage {
         }
     }
 
-    /// @dev One bot's turn: do a task; an Impostor bot (if any) kills at random.
+    /// @dev One bot's turn (Solo and PvP rooms alike): do a task; an Impostor bot (if any) kills at random.
     ///      The bot "AI" is just encrypted randomness: the contract never knows in plaintext which bot is the Impostor.
     function _botTurn(Room storage r, Player[] storage ps, uint8 b) internal {
         Player storage bot = ps[b];

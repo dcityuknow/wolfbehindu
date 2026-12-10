@@ -71,5 +71,6 @@ const cams: Record<string, { p: [number, number, number]; t: [number, number, nu
   hands: { p: [0.9, 1.5, 1.9], t: [0, 1.15, 0.5], fov: 26 },
   handsfront: { p: [0.2, 1.45, 2.2], t: [0, 1.1, 0.5], fov: 24 },
 };
-const c = cams[view]; const cam = new THREE.PerspectiveCamera(c.fov, CW / CHH, 0.05, 50); cam.position.set(...c.p); cam.lookAt(...c.t);
+const c = q.get("cam") ? (() => { const v = q.get("cam")!.split(",").map(Number); return { p: [v[0], v[1], v[2]] as [number, number, number], t: [v[3], v[4], v[5]] as [number, number, number], fov: v[6] ?? 20 }; })() : cams[view];   // ?cam=px,py,pz,tx,ty,tz,fov: camera tự đặt
+const _c = c; const cam = new THREE.PerspectiveCamera(c.fov, CW / CHH, 0.05, 50); cam.position.set(...c.p); cam.lookAt(...c.t);
 renderer.render(scene, cam); (window as any).__ready = true;

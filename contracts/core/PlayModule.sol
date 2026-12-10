@@ -190,11 +190,10 @@ abstract contract PlayModule is GameStorage {
     //                         BOTS (SOLO) - BATCHED
     // ═════════════════════════════════════════════════════════════════════
 
-    /// @notice Solo: run the bots' turn (do a task; an Impostor bot kills at random), at most BOTS_PER_TX bots per transaction.
+    /// @notice Solo and PvP: run the bots' turn (do a task; an Impostor bot kills at random), at most BOTS_PER_TX bots per transaction. Any room member may call it.
     ///         The client calls it repeatedly until `pendingBotTurns` = 0 (each bot runs once per round).
     function runBotTurns(uint256 roomId) external inPhase(roomId, Phase.Playing) {
         Room storage r = _rooms[roomId];
-        require(r.isSolo, "Solo only");
         _requireMemberOrOperator(roomId);
         require(r.pendingKind == PendingKind.None, "Decryption pending");
 
@@ -209,10 +208,9 @@ abstract contract PlayModule is GameStorage {
         require(done > 0, "Bots already acted");
     }
 
-    /// @notice Solo: bots vote at random (encrypted), at most BOTS_PER_TX bots per transaction. All must finish before `tallyVotes`.
+    /// @notice Solo and PvP: bots vote at random (encrypted), at most BOTS_PER_TX bots per transaction. All must finish before `tallyVotes`.
     function runBotVotes(uint256 roomId) external inPhase(roomId, Phase.Voting) {
         Room storage r = _rooms[roomId];
-        require(r.isSolo, "Solo only");
         _requireMemberOrOperator(roomId);
 
         Player[] storage ps = _players[roomId];
@@ -231,7 +229,7 @@ abstract contract PlayModule is GameStorage {
     ///         ballot exactly like `castShieldedVote` does for a human, so it is still ciphertext on-chain: nobody can read who voted for whom.
     ///         A dead bot / a bot that abstains submits NO_TARGET, which matches no slot. The client encrypts all the ballots in ONE input proof
     ///         and sends one tx per bot; bots it does not cover are still filled with encrypted randomness by `runBotVotes`.
-    ///         Solo only: in PvP every ballot belongs to a real wallet. (Custom error, not a string: the contract is near the 24,576-byte limit.)
+    ///         Only slots that are bots (>= humanCount) can be voted for this way. (Custom error, not a string: the contract is near the 24,576-byte limit.)
     function castBotVote(
         uint256 roomId,
         uint8 bot,
@@ -241,25 +239,25 @@ abstract contract PlayModule is GameStorage {
         Room storage r = _rooms[roomId];
         _requireMemberOrOperator(roomId);
         Player[] storage ps = _players[roomId];
-        if (!r.isSolo || bot < r.humanCount || bot >= r.totalSlots || ps[bot].hasVoted) revert BadBotBallots();
+        if (bot < r.humanCount || bot >= r.totalSlots || ps[bot].hasVoted) revert BadBotBallots();
         ps[bot].hasVoted = true;
         _accumulateVote(r, ps, ps[bot].status, FHE.fromExternal(encVote, inputProof));
     }
 
-    /// @notice Bots that have not acted yet this round (0 if not Solo / not in the Playing phase).
+    /// @notice Bots that have not acted yet this round (0 if the room has no bots / not in the Playing phase).
     function pendingBotTurns(uint256 roomId) external view returns (uint8 n) {
         Room storage r = _rooms[roomId];
-        if (!r.isSolo || r.phase != Phase.Playing) return 0;
+        if (r.phase != Phase.Playing) return 0;
         Player[] storage ps = _players[roomId];
         for (uint8 b = r.humanCount; b < r.totalSlots; b++) {
             if (ps[b].lastActRound < r.round) n++;
         }
     }
 
-    /// @notice Bots that have not voted yet in this meeting (0 if not Solo / not in the Voting phase).
+    /// @notice Bots that have not voted yet in this meeting (0 if the room has no bots / not in the Voting phase).
     function pendingBotVotes(uint256 roomId) external view returns (uint8 n) {
         Room storage r = _rooms[roomId];
-        if (!r.isSolo || r.phase != Phase.Voting) return 0;
+        if (r.phase != Phase.Voting) return 0;
         Player[] storage ps = _players[roomId];
         for (uint8 b = r.humanCount; b < r.totalSlots; b++) {
             if (!ps[b].hasVoted) n++;

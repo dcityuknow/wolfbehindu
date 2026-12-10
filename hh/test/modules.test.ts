@@ -1,7 +1,7 @@
 import { ethers, fhevm } from "hardhat";
 import { expect } from "chai";
 import { FhevmType } from "@fhevm/hardhat-plugin";
-import { deployAll, enc8, encFor, splitRoles, checkpoint, tally, publicDecryptPending, revealAndDecrypt, balanceOf, GAS, Phase, Winner, NO_TARGET } from "./helpers";
+import { deployAll, enc8, encFor, splitRoles, checkpoint, tally, newPvpRoom, crewWinsByVote, publicDecryptPending, revealAndDecrypt, balanceOf, GAS, Phase, Winner, NO_TARGET } from "./helpers";
 
 const STAKE = 100n;
 const FUTURE = 2n ** 47n;
@@ -23,11 +23,17 @@ async function stakedStart(extra: { withBribeApproval?: boolean } = {}) {
     await d.token.connect(p).setOperator(await d.vault.getAddress(), FUTURE);
     if (extra.withBribeApproval) await d.token.connect(p).setOperator(await d.bribe.getAddress(), FUTURE);
   }
-  await d.game.connect(ps[0]).createStakedRoom(STAKE, GAS);
-  const roomId: bigint = await d.game.roomCount();
-  for (const p of ps.slice(1)) await d.game.connect(p).joinRoom(roomId, GAS);
-  await d.game.connect(ps[0]).startGame(roomId, GAS);
-  const roles = await splitRoles(d.game, roomId, ps);
+  // a bot may be dealt the spy (9 of 11 slots): retry, topping the stakes back up so every balance assertion stays absolute
+  for (let attempt = 0; attempt < 60; attempt++) {
+    await d.game.connect(ps[0]).createStakedRoom(STAKE, GAS);
+    var roomId: bigint = await d.game.roomCount();
+    for (const p of ps.slice(1)) await d.game.connect(p).joinRoom(roomId, GAS);
+    await d.game.connect(ps[0]).startGame(roomId, GAS);
+    const rs: number[] = []; for (let i = 0; i < 3; i++) rs.push(Number(await fhevm.debugger.decryptEuint(FhevmType.euint8, await d.game.getRoleHandleOf(roomId, i))));
+    if (rs.includes(1)) break;
+    for (const p of ps) await d.token.mint(p.address, STAKE);
+  }
+  const roles = await splitRoles(d.game, roomId!, ps);
   return { ...d, ps, roomId, ...roles };
 }
 
@@ -80,21 +86,18 @@ describe("Lost Island - modules (vault, quick match, stats, will, bounty, bribe,
     it("settleRoom verifies the KMS roles and credits wins per role; it cannot run twice; only the game can write", async () => {
       const { game, stats, signers } = await deployAll(false);
       const ps = signers.slice(0, 3);
-      const roomId = await freeRoom(game, ps);
-      await game.connect(ps[0]).startGame(roomId, GAS);
+      const roomId = await newPvpRoom(game, ps);
       const { spy, crew } = await splitRoles(game, roomId, ps);
-      const [h, proof] = await enc8(game, spy, ps.indexOf(crew[0]));
-      await game.connect(spy).executeSecretKill(roomId, h, proof, GAS);
-      await checkpoint(game, roomId, spy);
-      expect((await game.getRoom(roomId)).winner).to.eq(Winner.Impostors);
+      await crewWinsByVote(game, roomId, ps, spy);
+      expect((await game.getRoom(roomId)).winner).to.eq(Winner.Crewmates);
 
-      const d = await revealAndDecrypt(game, roomId, spy, 3);
+      const d = await revealAndDecrypt(game, roomId, spy, 11);
       await game.connect(crew[1]).settleRoom(roomId, d.abiEncodedClearValues, d.decryptionProof, GAS);
       await expect(game.connect(crew[1]).settleRoom(roomId, d.abiEncodedClearValues, d.decryptionProof)).to.be.revertedWith("Already settled");
       const rs = await stats.recordOf(spy.address);
-      expect([Number(rs.games), Number(rs.impGames), Number(rs.impWins), Number(rs.crewWins)]).to.deep.eq([1, 1, 1, 0]);
+      expect([Number(rs.games), Number(rs.impGames), Number(rs.impWins), Number(rs.crewWins)]).to.deep.eq([1, 1, 0, 0]);
       const rc = await stats.recordOf(crew[0].address);
-      expect([Number(rc.games), Number(rc.crewGames), Number(rc.crewWins), Number(rc.impWins)]).to.deep.eq([1, 1, 0, 0]);
+      expect([Number(rc.games), Number(rc.crewGames), Number(rc.crewWins), Number(rc.impWins)]).to.deep.eq([1, 1, 1, 0]);
       expect(await stats.playersCount()).to.eq(3n);
       const pg = await stats.page(0, 10);
       expect(pg.wallets.length).to.eq(3);
@@ -106,8 +109,7 @@ describe("Lost Island - modules (vault, quick match, stats, will, bounty, bribe,
     it("only a PROVEN murder victim can write it; the table (not outsiders) can decrypt who they blame", async () => {
       const { game, will, signers } = await deployAll(false);
       const ps = signers.slice(0, 3);
-      const roomId = await freeRoom(game, ps);
-      await game.connect(ps[0]).startGame(roomId, GAS);
+      const roomId = await newPvpRoom(game, ps);
       const { spy, crew } = await splitRoles(game, roomId, ps);
       const wa = await will.getAddress();
       const text = Array.from({ length: 4 }, (_, i) => BigInt(0x41 + i) << 56n);   // "A…", "B…", ...
@@ -169,9 +171,8 @@ describe("Lost Island - modules (vault, quick match, stats, will, bounty, bribe,
       await expect(bounty.connect(crew[0]).claimBounty(roomId)).to.be.revertedWith("Already claimed");
 
       // the pot lost 2 x 10 = 20 -> 280; crew then wins and splits it (140 each)
-      for (const c of crew) for (let i = 0; i < 3; i++) await game.connect(c).completeTask(roomId, GAS);
-      await checkpoint(game, roomId, ps[0]);
-      const d = await revealAndDecrypt(game, roomId, ps[0], 3);
+      await crewWinsByVote(game, roomId, ps, spy);
+      const d = await revealAndDecrypt(game, roomId, ps[0], 11);
       await game.connect(ps[0]).settleRoom(roomId, d.abiEncodedClearValues, d.decryptionProof, GAS);
       for (const c of crew) await vault.connect(c).claimPayout(roomId, GAS);
       for (const c of crew) expect(await balanceOf(token, c)).to.eq(1050n);   // 900 + 10 + 140
