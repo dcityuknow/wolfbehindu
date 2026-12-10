@@ -1,3 +1,4 @@
+import { NET, isMaster } from "../net/state";
 import { ctx } from "./context";
 import { lt } from "../i18n/logs";
 import { Contract } from "ethers";
@@ -76,6 +77,7 @@ async function sendBatches(n: number, label: (left: number) => string, send: () 
   });
 }
 export const botsCatchUp = () => serial(async () => {
+  if (NET.on && !isMaster()) return;   // PvP: only the bot master drives the on-chain bot turns
   for (let k = 0; k < 3; k++) {   // normally one round is enough; the loop re-checks in case a batch was skipped
     const n = Number(await ctx.game.pendingBotTurns(ctx.roomId)); if (!n) return;
     await sendBatches(n, (left) => lt("🪖 AI soldiers take their turn on-chain (tasks / hidden moves) — {0} to move", left), () => op().runBotTurns(ctx.roomId));
@@ -112,6 +114,7 @@ async function botsVoteAsDebated(plan: number[]) {
   });
 }
 export const botsVote = () => serial(async () => {
+  if (NET.on && !isMaster()) return;
   if (botPlan && ctx.opGame && (await canBiasedVotes())) {   // only with the session wallet: otherwise it would be 10 wallet popups
     try { await botsVoteAsDebated(botPlan); } catch (e: any) { toast(lt("↻ Bot ballots: falling back to random ({0})", String(e.shortMessage || e.reason || e.message || "").slice(0, 60))); }
   }
@@ -172,4 +175,14 @@ export async function proveDeath() {
   const d = await publicDecryptPending();
   const c = new Contract(ctx.address, REVEAL_ABI, ctx.opGame?.runner ?? ctx.signer);
   return tx("Submit death proof", () => c.submitDeathProof(ctx.roomId, d.abiEncodedClearValues, d.decryptionProof));
+}
+
+/** PvP: block number now + the meeting events (ejection / game end) that happened since `from` — lets every client read the result the master submitted. */
+export const blockNow = async (): Promise<number> => Number(await ctx.game.runner.provider.getBlockNumber());
+export async function roomEventsSince(from: number): Promise<{ name: string; args: any }[]> {
+  const out: { name: string; args: any }[] = [];
+  for (const n of ["PlayerEjected", "GameEnded"]) {
+    try { for (const l of await ctx.game.queryFilter(ctx.game.filters[n](ctx.roomId), Math.max(0, from))) out.push({ name: n, args: (l as any).args }); } catch { /* ignore */ }
+  }
+  return out;
 }

@@ -1,6 +1,7 @@
+import { G } from "../state";
 import { clearLooks, setLook } from "../world/soldier";
 import { SQUAD } from "../config";
-import { FREE_ITEMS } from "./catalog";
+import { FREE_ITEMS, DEF_KEYS } from "./catalog";
 import { botLook, emptyLook, lookOf, type LookData } from "./look";
 import { owns, profile } from "./store";
 import type { GunKind, GunSkin } from "./types";
@@ -13,11 +14,37 @@ export const looks: Record<string, LookData> = {};
 export function applyLooks(rnd: () => number = Math.random) {
   clearLooks(); for (const k of Object.keys(looks)) delete looks[k];
   const mine = lookOf(profile().equipped, owns);   // món không sở hữu bị bỏ qua (lookOf kiểm tra owns)
-  looks[SQUAD[0]] = mine; setLook(SQUAD[0], mine);
+  looks[SQUAD[G.slot]] = mine; setLook(SQUAD[G.slot], mine);
   const free = FREE_ITEMS.map((i) => i.id);
-  for (const n of SQUAD.slice(1)) { const b = botLook(free, rnd); looks[n] = b; setLook(n, b); }
+  for (const n of SQUAD.filter((_, i) => i !== G.slot)) { const b = botLook(free, rnd); looks[n] = b; setLook(n, b); }
+  for (const [s, l] of peerLooks) if (s !== G.slot && SQUAD[s]) { looks[SQUAD[s]] = l; setLook(SQUAD[s], l); }   // PvP: other REAL players wear their own outfit, not a random bot skin
+}
+
+/* ── PvP: the outfit of every other real player (received over the relay), by chain slot ── */
+export const peerLooks = new Map<number, LookData>();
+/** my equipped outfit as plain data (what I send to the other players) */
+export const myLookData = (): LookData => lookOf(profile().equipped, owns);
+const GUN_KINDS = ["pistol", "rifle", "sniper"];
+/** data from the network is untrusted: keep only the known keys / shapes */
+export function cleanLook(raw: any): LookData {
+  const out = emptyLook(); if (!raw || typeof raw !== "object") return out;
+  if (typeof raw.outfitNation === "string" && raw.outfitNation.length <= 4) out.outfitNation = raw.outfitNation;
+  if (raw.def && typeof raw.def === "object") for (const k of DEF_KEYS) if (k in raw.def) out.def[k] = raw.def[k];
+  if (raw.guns && typeof raw.guns === "object") for (const k of GUN_KINDS) if (raw.guns[k] && typeof raw.guns[k] === "object") (out.guns as any)[k] = raw.guns[k];
+  for (const k of ["horse", "saddle", "horseSet"] as const) if (raw[k] && typeof raw[k] === "object") (out as any)[k] = raw[k];
+  if (typeof raw.trail === "number") out.trail = raw.trail;
+  return out;
+}
+/** remember another player's outfit; returns true when it is new / changed */
+export function setPeerLook(slot: number, raw: any): boolean {
+  if (!Number.isInteger(slot) || slot < 0 || slot >= SQUAD.length) return false;
+  const l = cleanLook(raw), old = peerLooks.get(slot);
+  if (old && JSON.stringify(old) === JSON.stringify(l)) return false;
+  peerLooks.set(slot, l);
+  if (slot !== G.slot) { looks[SQUAD[slot]] = l; setLook(SQUAD[slot], l); }
+  return true;
 }
 export const lookOfEntity = (i: number): LookData => looks[SQUAD[i]] ?? emptyLook();
 export const skinsFor = (i: number): Partial<Record<GunKind, GunSkin>> => lookOfEntity(i).guns;
 /** Ngoại hình của chính người chơi (ngựa, yên, vệt đạn, skin súng góc thứ nhất). */
-export const myLook = (): LookData => lookOfEntity(0);
+export const myLook = (): LookData => lookOfEntity(G.slot);

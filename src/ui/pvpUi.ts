@@ -2,6 +2,7 @@ import "../pvp.css";
 import "../pvpLobby.css";
 import { avatarOf } from "./avatars";
 import { COLORS } from "../config";
+import type { LookData } from "../profile/look";
 
 /**
  * Building blocks + inline-SVG illustrations for the PvP "encrypted table" screens (gameplay/pvp.ts).
@@ -23,9 +24,9 @@ export const spySvg = (): string =>
   <rect x="15" y="22" width="18" height="6" rx="1" fill="#080a12"/><rect x="21" y="22" width="2" height="6" fill="#e8bd96"/><rect x="21" y="32" width="8" height="2" fill="#8a4a30"/></svg>`;
 
 /** Portrait of player i: the real voxel render when WebGL gives one, otherwise the SVG soldier. */
-export function avatar(i: number, dead = false, cls = "pv-av"): string {
+export function avatar(i: number, dead = false, cls = "pv-av", look?: LookData | null): string {
   const c = hex(i);
-  let u = ""; try { u = avatarOf(i % 11, dead); } catch { /* no renderer (preview / headless) */ }
+  let u = ""; try { u = avatarOf(i % 11, dead, look); } catch { /* no renderer (preview / headless) */ }
   return `<span class="${cls}${dead ? " dead" : ""}" style="--c:${c}">${u ? `<img src="${u}" alt="">` : soldierSvg(c, dead)}</span>`;
 }
 
@@ -80,10 +81,17 @@ export function lobbyHtml(staking: boolean): string {
   <section class="pv-hero pl-hero"><div class="pl-fx" aria-hidden="true">${cipher()}</div>
     <div class="pl-pitch"><h2>Who is the spy?</h2><div class="pv-chips">${chip(`${iconSvg("users")} 3–7`)}${chip(`${iconSvg("lock")} Hidden roles`)}${chip(`${iconSvg("ballot")} Secret votes`)}</div>
     <button class="pl-play" data-act="quick0">▶ Play free</button></div>${heroArt()}</section>
-  <div class="pv-grid pv-g-12">${stake}<section class="pv-card">${head("bolt", "#ffd24d", "Quick Match")}
-    <div class="pv-modes"><button class="pv-mode" data-act="quick0">${iconSvg("bolt")}<b>Free</b></button>
-    ${staking ? `<button class="pv-mode stk" data-act="quick1">${iconSvg("coins")}<b><span data-stakelbl>1</span> cUSDT</b></button>` : ""}</div>
-    <div class="pv-open"><h4>Open lobbies</h4><div id="pvOpen" class="pv-rooms"><div class="pv-empty pl-radar">Scanning…</div></div></div></section></div>
+  <div class="pv-grid pv-g-1">${stake}</div>
+  <section class="pv-card pl-name">${head("users", "#6be39a", "Player name")}
+    <div class="pl-name-row"><input id="pvName" type="text" maxlength="16" placeholder="Pick a unique name (3-16 characters)" aria-label="Player name" autocomplete="off" spellcheck="false">
+      <button class="go" data-act="savename">Save</button></div>
+    <p id="pvNameMsg" class="dim pl-hint">Saved on-chain and tied to your game wallet. It is shown next to your room in Quick Match, and nobody else can take it.</p></section>
+  <section class="pv-card pv-lobbies"><div class="pv-ch">${ico("users", "#6be39a")}<div class="pv-ct"><h3>Open lobbies <span id="pvCount" class="pv-count"></span></h3><p>Pick a room and press <b>Join</b>, or let Quick Match pick one for you</p></div>
+      <div class="pv-cr pl-qm"><button class="pl-qbtn" data-act="quick0" title="Join the fullest free lobby, or open a new one">${iconSvg("bolt")}<span>Quick Match · Free</span></button>${staking ? `<button class="pl-qbtn stk" data-act="quick1" title="Join a lobby with this exact stake, or open a new one">${iconSvg("coins")}<span>Quick Match · <b data-stakelbl>1</b> cUSDT</span></button>` : ""}</div></div>
+    <input id="pvSearch" class="pv-search" type="search" placeholder="Search room number, wallet or player name…" aria-label="Search lobbies" autocomplete="off">
+    <div class="pv-lhead" aria-hidden="true"><span>Room</span><span>Host wallet</span><span>Player</span><span>Seats</span><span>Entry</span><span></span></div>
+    <div id="pvOpen" class="pv-rooms pv-scroll pv-long"><div class="pv-empty pl-radar">Scanning…</div></div>
+    <button id="pvMore" class="g pv-more" data-act="moreRooms" hidden>Load older rooms</button></section>
   <div class="pv-grid pv-g-2"><section class="pv-card">${head("key", "#9fb0ff", "Private room")}
       <label class="pv-switch"><input id="pvPublic" type="checkbox"><i></i><span>Public</span></label>
       <div class="pv-btnrow"><button class="big" data-act="create0">＋ Free</button>${staking ? `<button class="big go" data-act="create1">＋ Staked</button>` : ""}</div></section>
@@ -136,7 +144,7 @@ export const pips = (n: number, total: number) => `<div class="pv-pips" aria-lab
 export const dots = (n: number, max = 7) => `<span class="pv-dots" title="${n}/${max} players">${Array.from({ length: max }, (_, i) => `<i class="${i < n ? "on" : ""}"></i>`).join("")}</span>`;
 
 export const HOW: { n: 1 | 2 | 3 | 4; t: string; d: string }[] = [
-  { n: 1, t: "Gather", d: "3 to 7 real players join a room by Quick Match, link or ID." },
+  { n: 1, t: "Gather", d: "2 to 11 real players join a room by Quick Match, link or ID." },
   { n: 2, t: "Secret roles", d: "The Zama coprocessor deals one spy. Only its owner can decrypt it." },
   { n: 3, t: "Tasks & kills", d: "Everyone sends the same encrypted actions, so a kill never exposes the killer." },
   { n: 4, t: "Vote & payout", d: "Votes are counted under FHE. The winning side shares the encrypted pot." },

@@ -38,7 +38,7 @@ export function makeAvatar(L: ReturnType<typeof lookOf>, gid: "pistol" | "rifle"
  * Tự diễn ngẫu nhiên: đứng cầm súng · chạy · chạy + bắn · bắn · nhảy · nạp đạn · lăn. Click vào nhân vật → dừng (về dáng đứng cầm súng); rê chuột ra khỏi → tiếp tục. */
 type K = "idle" | "run" | "shoot" | "runshoot" | "reload" | "roll" | "jump" | "runjump";
 interface Act { k: K; t: number; dur: number }
-interface Live { g: THREE.Group; s: ReturnType<typeof buildSoldier>; rig: GunRig; gid: GunId; act: Act; last: K; ph: number; spd: number; aim: number; kick: number; cd: number; flash: number; e: Entity; mounted: boolean; vy: number; jumping: boolean }
+interface Live { trail?: number; shot: boolean; g: THREE.Group; s: ReturnType<typeof buildSoldier>; rig: GunRig; gid: GunId; act: Act; last: K; ph: number; spd: number; aim: number; kick: number; cd: number; flash: number; e: Entity; mounted: boolean; vy: number; jumping: boolean }
 const HIP = 0.75, JUMP_SCALE = 0.6, REST: Act = { k: "idle", t: 0, dur: 1e9 };   // JUMP_SCALE: nhảy thấp hơn trong ván để đầu không vượt khung hình
 const LOWPTS: [number, number, number][] = [[0, 1.7, 0.1], [0, 0.75, -0.25], [0, 1.3, -0.25]];
 const _v = new THREE.Vector3();
@@ -50,13 +50,15 @@ export function makeLive(L: ReturnType<typeof lookOf>, gid: GunId, mounted = fal
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
   const s = buildSoldier(def, mat, COLORS[0]), g = s.g; g.rotation.order = "YXZ";
   const rig = attachGun(g, gid, true, def.pack ? -0.30 : -0.16, L.guns);   // full = cùng giá súng như người chơi trong ván
-  return { g, s, rig, gid, act: { k: "idle", t: 0, dur: 0.6 }, last: "idle", ph: 0, spd: 0, aim: 0, kick: 0, cd: 0, flash: 0, e: { aim: 0, pitch: 0 } as Entity, mounted, vy: 0, jumping: false };
+  // vệt đạn màu đang mặc / xem thử: chớp lửa nòng của MÔ HÌNH NÀY đổi sang đúng màu đó (vật liệu riêng — không đụng bản dùng chung trong ván)
+  if (L.trail != null) for (const m of Object.values(rig.models)) { const fl = m?.userData.flash as THREE.Mesh | undefined; if (fl) fl.material = new THREE.MeshBasicMaterial({ color: L.trail, transparent: true, opacity: 0.95, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }); }
+  return { trail: L.trail ?? undefined, shot: false, g, s, rig, gid, act: { k: "idle", t: 0, dur: 0.6 }, last: "idle", ph: 0, spd: 0, aim: 0, kick: 0, cd: 0, flash: 0, e: { aim: 0, pitch: 0 } as Entity, mounted, vy: 0, jumping: false };
 }
 function pickAct(v: Live): Act {
   const after = v.last === "shoot" || v.last === "runshoot";
   let k: K;
   if (after && Math.random() < 0.45) k = "reload";
-  else { const pool: K[] = ["run", "run", "runshoot", "shoot", "shoot", "jump", "runjump", ...(v.mounted ? [] : ["roll" as K]), "idle"]; do k = pool[Math.floor(Math.random() * pool.length)]; while (k === v.last); }
+  else { const pool: K[] = v.trail != null ? ["shoot", "shoot", "shoot", "runshoot", "runshoot", "run", "idle"] : ["run", "run", "runshoot", "shoot", "shoot", "jump", "runjump", ...(v.mounted ? [] : ["roll" as K]), "idle"]; do k = pool[Math.floor(Math.random() * pool.length)]; while (k === v.last); }   // có vệt đạn: bắn nhiều hơn để thấy rõ vệt + tia lửa
   v.last = k;
   const rl = Math.min(2.2, GUNS.find((q) => q.id === v.gid)!.reload);
   const dur = k === "idle" ? rnd(0.8, 1.5) : k === "run" ? rnd(2, 3.2) : k === "shoot" ? rnd(1.8, 2.6) : k === "runshoot" ? rnd(2, 3) : k === "reload" ? rl : k === "roll" ? ROLL_T : v.mounted ? 0.615 : 0.8;   // nhảy: 2·5.6/14 = 0,8 s như trong ván
@@ -78,7 +80,7 @@ function stepLive(v: Live, dt: number, t: number, paused: boolean): number {
   // bắn: tần suất theo từng loại súng (AK xả từng loạt, súng ngắn lẻ tẻ, súng ngắm chậm)
   v.kick = Math.max(0, v.kick - dt * 7); v.cd = Math.max(0, v.cd - dt); v.flash = Math.max(0, v.flash - dt);
   if (aiming && v.aim > 0.8 && v.cd <= 0) {
-    if (gid !== "rifle" || a.t % 0.9 < 0.55) { v.kick = 1; v.flash = 0.05; v.cd = gid === "rifle" ? 0.11 : gid === "pistol" ? 0.24 : 1.15; } else v.cd = 0.05;
+    if (gid !== "rifle" || a.t % 0.9 < 0.55) { v.kick = 1; v.flash = 0.05; v.shot = true; v.cd = gid === "rifle" ? 0.11 : gid === "pistol" ? 0.24 : 1.15; } else v.cd = 0.05;
   }
   setFlash(rig.models[gid], v.flash > 0 && aiming);
   // chân: vung theo nhịp chạy (trên không chỉ còn 30% biên độ như trong ván)
@@ -128,6 +130,31 @@ export function createAvatarView(view: HTMLElement, cv: HTMLCanvasElement): Avat
   let live: Live | null = null, horse: HorseLive | null = null, paused = false, resumeTimer = 0;   // paused: người chơi đang click giữ nhân vật đứng yên
   const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.42, 28), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false })); shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.012; scene.add(shadow);
 
+  /* ───── vệt đạn + tia lửa tóe ra từ nòng, cùng màu vệt đạn đang xem thử (giống trong ván: world/fx.ts) ───── */
+  const fxGeo = new THREE.BoxGeometry(1, 1, 1);
+  const trs = Array.from({ length: 8 }, () => { const m = new THREE.Mesh(fxGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending })); m.visible = false; m.frustumCulled = false; scene.add(m);
+    const c = new THREE.Mesh(fxGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, depthWrite: false })); m.add(c); return { m, c, t: 0, o: new THREE.Vector3(), d: new THREE.Vector3() }; });
+  const sps = Array.from({ length: 48 }, () => { const m = new THREE.Mesh(fxGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1, depthWrite: false, blending: THREE.AdditiveBlending })); m.visible = false; m.frustumCulled = false; scene.add(m); return { m, v: new THREE.Vector3(), t: 0, t0: 1, s: 0.03 }; });
+  let tri = 0, spi = 0;
+  const TR_LIFE = 0.32, TR_LEN = 2.3, _o = new THREE.Vector3(), _d = new THREE.Vector3();
+  const shotFx = (lv: Live) => {
+    const gun = lv.rig.models[lv.gid]; if (!gun || lv.trail == null) return;
+    scene.updateMatrixWorld(true);
+    _o.copy(gun.userData.muzzle as THREE.Vector3).applyMatrix4(gun.matrixWorld); gun.getWorldDirection(_d);
+    const o = trs[tri++ % trs.length]; o.t = TR_LIFE; o.o.copy(_o); o.d.copy(_d); (o.m.material as THREE.MeshBasicMaterial).color.setHex(lv.trail); o.m.visible = true;
+    for (let k = 0; k < 9; k++) { const p = sps[spi++ % sps.length]; (p.m.material as THREE.MeshBasicMaterial).color.setHex(lv.trail); p.m.position.copy(_o);
+      p.v.set((Math.random() - 0.5) * 1.6, Math.random() * 1.3 + 0.2, (Math.random() - 0.5) * 1.6).addScaledVector(_d, 1.2 + Math.random() * 2.2);
+      p.t = p.t0 = 0.22 + Math.random() * 0.22; p.s = 0.022 + Math.random() * 0.03; p.m.scale.setScalar(p.s); p.m.visible = true; }
+  };
+  const stepFx = (dt: number) => {
+    for (const o of trs) { if (o.t <= 0) continue; o.t -= dt; if (o.t <= 0) { o.m.visible = false; continue; }
+      const u = 1 - o.t / TR_LIFE, head = TR_LEN * Math.min(1, u * 1.7), tail = Math.max(0, head - TR_LEN * 0.45), len = Math.max(0.01, head - tail);
+      o.m.position.copy(o.o).addScaledVector(o.d, (head + tail) / 2); o.m.lookAt(_d.copy(o.m.position).add(o.d)); o.m.scale.set(0.06, 0.06, len); o.c.scale.set(0.34, 0.34, 1);
+      (o.m.material as THREE.MeshBasicMaterial).opacity = 0.75 * (1 - u * u); }
+    for (const p of sps) { if (p.t <= 0) continue; p.t -= dt; if (p.t <= 0) { p.m.visible = false; continue; }
+      p.v.y -= 4.5 * dt; p.m.position.addScaledVector(p.v, dt); p.m.scale.setScalar(p.s * (0.4 + 0.6 * p.t / p.t0)); (p.m.material as THREE.MeshBasicMaterial).opacity = Math.min(1, p.t / p.t0 * 1.6); }
+  };
+
   let mountedNow = false, seq = 0, closeUp = false;   // closeUp: xem thử MẮT → camera cận mặt, nhân vật đứng yên
   /** Khung hình theo chế độ: đứng (chỉ người) hay cưỡi ngựa (ngựa + người → camera lùi xa hơn, sàn rộng hơn). Đổi chế độ thì đặt lại góc xoay cho thấy rõ cả ngựa lẫn người. */
   const frame = (mounted: boolean) => {
@@ -167,7 +194,7 @@ export function createAvatarView(view: HTMLElement, cv: HTMLCanvasElement): Avat
       else shadow.scale.setScalar(k);
     }
     if (drag < 0 && Math.abs(vel) > 0.0004) { yaw += vel * dt * 60; vel *= Math.pow(0.9, dt * 60); } else if (closeUp && drag < 0) yaw = 0.3 + 0.32 * Math.sin(now / 1700);   // cận mặt: lắc nhẹ trái phải để thấy mắt ôm mặt + lấp lánh
-    else if (drag < 0 && idle > 2 && !paused) yaw += dt * (live ? 0.3 : 0.5); pivot.rotation.y = yaw; renderer.render(scene, cam); };
+    else if (drag < 0 && idle > 2 && !paused) yaw += dt * (live ? 0.3 : 0.5); pivot.rotation.y = yaw; if (live?.shot) { live.shot = false; shotFx(live); } stepFx(dt); renderer.render(scene, cam); };
   raf = requestAnimationFrame(loop);
   show(null, "outfit");
   return { show, dispose() { clearTimeout(resumeTimer); cancelAnimationFrame(raf); ro.disconnect(); renderer.dispose(); renderer.forceContextLoss?.(); } };

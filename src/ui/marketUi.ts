@@ -60,7 +60,7 @@ export async function openMarket() {
   opening = true;
   try { await connect(); } catch (e: any) { toast("✗ " + String(e?.shortMessage || e?.message || e).slice(0, 100)); return; } finally { opening = false; }
   let tab: "market" | "mine" | "results" = "market", cat: "all" | Slot = "all", shop: ShopRow[] = [], as: Auction[] = [], inv: Record<number, number> = {}, bal: bigint | null = null, busy = false, working = false, faucet = false, lastAuto = 0, autoTries = 0, shopErr = false, pendingFirst: { tokenId: number; amount: bigint } | null = null;
-  let selA = 0, selT = 0, bidText = "", sellText = "";   // phiên / món đang chọn + nội dung ô nhập (giữ khi vẽ lại)
+  let selA = 0, selT = 0, bidText = "", sellText = "", openBid = 0, openSell = 0;   // openBid / openSell: thẻ đang mở ô nhập ngay trên thẻ   // phiên / món đang chọn + nội dung ô nhập (giữ khi vẽ lại)
   const raw = new Map<number, bigint>(), note = new Map<string, string>();   // raw: tổng bid của bạn (đã biết, theo id phiên) · note: trạng thái / lỗi hiện ngay dưới nút
   const seen = new Map<string, string>();   // khoá "b<id>" / "p<id>" → số đã giải mã (chỉ giữ trong bộ nhớ)
 
@@ -68,9 +68,9 @@ export async function openMarket() {
   const top = el("div", "mk-top"), title = el("b", "", "🏪 " + t("mk.title")), balEl = el("span", "mk-bal"), revealBtn = el("button", "g sm", t("mk.reveal")), clock = el("span", "mk-clock"), fin = el("button", "", t("mk.finalize")), x = el("button", "g", "✕ " + t("mk.close"));
   top.append(title, balEl, revealBtn, clock, fin, x);
   const sub = el("div", "mk-sub", t("mk.sub")), main = el("div", "mk-main"), left = el("div", "mk-left"), right = el("div", "mk-right");
-  const view = el("div", "mk-view"), cv = el("canvas"), hint = el("div", "mk-vhint", t("wd.drag")), detail = el("div", "mk-detail");
+  const view = el("div", "mk-view"), cv = el("canvas"), hint = el("div", "mk-vhint", t("wd.drag"));
   const tabs = el("div", "mk-tabs"), cats = el("div", "mk-cats"), body = el("div", "mk-body"), foot = el("div", "mk-foot", t("mk.legal"));
-  view.append(cv, hint); left.append(view, detail); right.append(tabs, cats, body); main.append(left, right);
+  view.append(cv, hint); left.append(view); right.append(tabs, cats, body); main.append(left, right);
   root.append(top, sub, main, foot); document.body.appendChild(root);
 
   let av: AvatarView | null = null;
@@ -122,11 +122,29 @@ export async function openMarket() {
     if (!root) return;
     balEl.textContent = `${t("mk.bal")}: ${bal === null ? "🔒" : fmtC(bal)}`;
     fin.disabled = busy || working || !hasWork(as); fin.title = t("mk.autoNote"); fin.textContent = working ? "⏳ " + t("mk.working") : t("mk.finalize");
-    tabs.replaceChildren(...(["market", "mine", "results"] as const).map((k) => { const b = el("button", "mk-tab" + (k === tab ? " on" : ""), t("mk.tab." + k)); b.onclick = () => { tab = k; syncSel(); render(); }; return b; }));
+    tabs.replaceChildren(...(["market", "mine", "results"] as const).map((k) => { const b = el("button", "mk-tab" + (k === tab ? " on" : ""), t("mk.tab." + k)); b.onclick = () => { tab = k; openBid = 0; openSell = 0; syncSel(); render(); }; return b; }));
     renderCats();
+    const ae = document.activeElement as HTMLInputElement | null, hadFocus = !!ae && ae.classList?.contains("mk-inin");
     body.replaceChildren(...(tab === "market" ? marketTab() : tab === "mine" ? mineTab() : resultsTab()));
     body.classList.toggle("busy", busy);
-    renderDetail();
+    if (hadFocus) { const f = body.querySelector<HTMLInputElement>(".mk-inin"); if (f) { f.focus(); try { f.setSelectionRange(f.value.length, f.value.length); } catch { /* ignore */ } } }
+  }
+  /** Ô nhập số tiền NGAY TRÊN THẺ (thay cho khung bid dưới nhân vật): nhập số + nút gửi; Enter cũng gửi; ✕ để đóng. */
+  function inlineRow(get: () => string, set: (v: string) => void, placeholder: string, label: string, go: (text: string) => void, close: () => void): HTMLElement {
+    const row = el("div", "mk-row mk-inline"), inp = el("input", "mk-inin"), ok = el("button", "", label), x = el("button", "g sm", "✕");
+    inp.type = "text"; inp.inputMode = "decimal"; inp.placeholder = placeholder; inp.autocomplete = "off"; inp.value = get();
+    inp.oninput = () => set(inp.value); inp.onclick = (ev) => ev.stopPropagation();
+    inp.onkeydown = (ev) => { ev.stopPropagation(); if (ev.key === "Enter") go(inp.value); else if (ev.key === "Escape") close(); };
+    ok.onclick = (ev) => { ev.stopPropagation(); go(inp.value); }; x.onclick = (ev) => { ev.stopPropagation(); close(); };
+    row.onclick = (ev) => ev.stopPropagation(); row.append(inp, ok, x); return row;
+  }
+  /** Gửi bid từ thẻ (bid thường = cộng dồn; món shop đứng yên: bid đầu tiên mở phiên). */
+  function submitBid(a: Auction, text: string) {
+    const v = parseC(text); if (!v) { toast(t("mk.invalid")); return; }
+    if (isIdle(a)) { void run(t("mk.bid"), async () => { await placeShopBid(a.tokenId, v); bidText = ""; openBid = 0; pendingFirst = { tokenId: a.tokenId, amount: v }; }); return; }
+    const was = a.hasBid, prev = raw.get(a.id);
+    void run(t("mk.bid"), async () => { await placeBid(a.id, v); bidText = ""; openBid = 0; const tot = !was ? v : prev !== undefined ? prev + v : undefined;   // bid cộng dồn: biết tổng thì hiện luôn, không cần giải mã
+      if (tot !== undefined) { raw.set(a.id, tot); seen.set("b" + a.id, fmtC(tot)); } else { raw.delete(a.id); seen.delete("b" + a.id); } note.delete("b" + a.id); });
   }
   /** Chuyển tab / mục: bỏ chọn món không còn hợp lệ rồi mặc thử món đang chọn của tab mới. */
   function syncSel() {
@@ -173,10 +191,18 @@ export async function openMarket() {
         if (m?.startsWith("✗")) l.style.color = "#ff8a8a";
         c.append(l);
       }
-      const b = el("button", "", a.hasBid ? "🔒 " + t("mk.myBid") : mine ? t("mk.view") : "🔒 " + t("mk.bid"));
-      if (a.hasBid) b.onclick = (ev) => { ev.stopPropagation(); selA = a.id; tryOn(a.tokenId); void showMyBid(a.id); };   // trước đây nút này chỉ chọn thẻ → bấm không thấy gì xảy ra
-      c.append(b);
-      c.onclick = () => { selA = a.id; tryOn(a.tokenId); render(); };
+      const vi = lang() === "vi", over = a.endsAt > 0 && a.endsAt <= nowSec(), canBid = !mine && !over;
+      const pick = () => { selA = a.id; tryOn(a.tokenId); };
+      if (a.hasBid) {   // đã bid: bấm "Xem bid của tôi" ngay trên thẻ để giải mã; vẫn bid thêm được (cộng dồn)
+        const b = el("button", "", "🔒 " + t("mk.myBid")); b.disabled = busy || note.get("b" + a.id)?.startsWith("⏳") === true;
+        b.onclick = (ev) => { ev.stopPropagation(); pick(); void showMyBid(a.id); }; c.append(b);
+      }
+      if (canBid && openBid === a.id) c.append(inlineRow(() => bidText, (v) => { bidText = v; }, t("mk.amt"), "🔒 " + t("mk.bid"), (txt) => submitBid(a, txt), () => { openBid = 0; render(); }));
+      else if (canBid) {
+        const b = el("button", a.hasBid ? "g" : "", a.hasBid ? (vi ? "＋ Bid thêm" : "＋ Add to bid") : "🔒 " + t("mk.bid"));
+        b.onclick = (ev) => { ev.stopPropagation(); pick(); openBid = a.id; bidText = ""; render(); body.querySelector<HTMLInputElement>(".mk-inin")?.focus(); }; c.append(b);
+      } else if (mine && a.bids === 0) { const b = el("button", "g", t("mk.cancel")); b.onclick = (ev) => { ev.stopPropagation(); void run(t("mk.cancel"), () => cancelAuction(a.id)); }; c.append(b); }
+      c.onclick = () => { pick(); render(); };
       grid.append(c);
     }
     return [grid];
@@ -188,7 +214,9 @@ export async function openMarket() {
     const grid = el("div", "mk-grid");
     for (const [id, n] of owned) {
       const tid = +id, c = el("div", `mk-card r-${BY_TOKEN[tid].rarity}` + (tid === selT ? " sel" : ""));
-      c.append(pic(tid), el("b", "mk-name", nameOf(tid)), el("div", "mk-l dim", t("mk.owned", n)), el("button", "", t("mk.sell")));
+      c.append(pic(tid), el("b", "mk-name", nameOf(tid)), el("div", "mk-l dim", t("mk.owned", n)));
+      if (openSell === tid) c.append(inlineRow(() => sellText, (v) => { sellText = v; }, t("mk.reserve") + " (cUSDT)", t("mk.sell"), (txt) => { const v = parseC(txt); if (!v) { toast(t("mk.invalid")); return; } void run(t("mk.sell"), async () => { await listItem(tid, 1, v); sellText = ""; openSell = 0; }); }, () => { openSell = 0; render(); }));
+      else { const b = el("button", "", t("mk.sell")); b.onclick = (ev) => { ev.stopPropagation(); selT = tid; tryOn(tid); openSell = tid; sellText = ""; render(); body.querySelector<HTMLInputElement>(".mk-inin")?.focus(); }; c.append(b); }
       c.onclick = () => { selT = tid; tryOn(tid); render(); };
       grid.append(c);
     }
@@ -222,46 +250,6 @@ export async function openMarket() {
       }
       info.append(acts); row.append(pic(a.tokenId, "sm"), info); return row;
     });
-  }
-
-  /** Khung chi tiết dưới nhân vật: thông tin món đang chọn + ô bid (tab Chợ) hoặc ô niêm yết (tab Kho). */
-  function renderDetail() {
-    detail.replaceChildren();
-    const tokenId = tab === "market" ? (as.find((a) => a.id === selA && a.state === St.Open)?.tokenId ?? 0) : tab === "mine" ? (inv[selT] ? selT : 0) : 0;
-    const it = tokenId ? BY_TOKEN[tokenId] : null;
-    if (!it) { detail.append(el("div", "mk-dhint", tab === "results" ? t("mk.dResults") : t("mk.dPick"))); return; }
-    const h = el("div", "mk-dh"); h.append(pic(tokenId, "sm"));
-    const nm = el("div", "mk-dn"); nm.append(el("b", "", itemName(it, lang())), el("span", `wd-rar r-${it.rarity}`, t("wd.r." + it.rarity) + " · " + t("wd.s." + it.slot))); h.append(nm); detail.append(h);
-
-    if (tab === "market") {
-      const a = as.find((q) => q.id === selA)!, over = a.endsAt > 0 && a.endsAt <= nowSec(), mine = a.seller === me();
-      detail.append(el("div", "mk-l", `${t("mk.reserve")}: ${fmtC(a.reserve)} cUSDT`), cdEl("mk-l", a.endsAt),
-        el("div", "mk-l dim", `${t("mk.bids", a.bids)} · ${a.shop ? "🏪 " + t("mk.shop") + " · " + t("mk.stock", shop.find((r) => r.tokenId === a.tokenId)?.stock ?? 0, SHOP_FULL) : mine ? t("mk.yours") : short(a.seller)}`));
-      if (a.hasBid) {
-        const k = "b" + a.id, shown = seen.get(k), msg = note.get(k), sh = el("div", "mk-l mk-sealed", msg ?? (shown !== undefined ? t("mk.myBidIs", shown) : "🔒")), b = el("button", "g sm", t("mk.myBid"));
-        if (msg?.startsWith("✗")) sh.style.color = "#ff8a8a";
-        b.disabled = busy || msg?.startsWith("⏳") === true;
-        b.onclick = () => void showMyBid(a.id);
-        detail.append(sh, b);
-      }
-      if (mine) { if (a.bids === 0) { const b = el("button", "g sm", t("mk.cancel")); b.onclick = () => run(t("mk.cancel"), () => cancelAuction(a.id)); detail.append(b); } }
-      else if (!over) {
-        const row = el("div", "mk-row"), inp = el("input"); inp.type = "text"; inp.inputMode = "decimal"; inp.placeholder = t("mk.amt"); inp.autocomplete = "off"; inp.value = bidText; inp.oninput = () => { bidText = inp.value; };
-        const b = el("button", "", "🔒 " + t("mk.bid"));
-        b.onclick = () => { const v = parseC(inp.value); if (!v) { toast(t("mk.invalid")); return; }
-          if (isIdle(a)) { run(t("mk.bid"), async () => { await placeShopBid(a.tokenId, v); bidText = ""; pendingFirst = { tokenId: a.tokenId, amount: v }; }); return; }   // món shop đứng yên: bid đầu tiên mở phiên (refresh sẽ chọn phiên mới)
-          const was = a.hasBid, prev = raw.get(a.id); run(t("mk.bid"), async () => { await placeBid(a.id, v); bidText = ""; const tot = !was ? v : prev !== undefined ? prev + v : undefined;   // bid cộng dồn: biết tổng thì hiện luôn, không cần giải mã
-          if (tot !== undefined) { raw.set(a.id, tot); seen.set("b" + a.id, fmtC(tot)); } else { raw.delete(a.id); seen.delete("b" + a.id); } note.delete("b" + a.id); }); };
-        row.append(inp, b); detail.append(row, el("div", "mk-hint", t(isIdle(a) ? "mk.idleHint" : "mk.bidHint")));
-      }
-    } else {
-      detail.append(el("div", "mk-l", t("mk.owned", inv[tokenId])));
-      const row = el("div", "mk-row"), price = el("input"), b = el("button", "", t("mk.sell"));
-      price.type = "text"; price.inputMode = "decimal"; price.placeholder = t("mk.reserve") + " (cUSDT)"; price.value = sellText; price.oninput = () => { sellText = price.value; };
-      b.onclick = () => { const v = parseC(price.value); if (!v) { toast(t("mk.invalid")); return; } run(t("mk.sell"), async () => { await listItem(tokenId, 1, v); sellText = ""; }); };
-      row.append(price, b); detail.append(row, el("div", "mk-hint", t("mk.dur") + " " + t("mk.fee")));
-    }
-    if (it.slot === "horse" || it.slot === "trail") detail.append(el("div", "mk-hint", t(it.slot === "trail" ? "wd.trailNote" : "wd.horseNote")));
   }
 
   /* ───── đồng hồ + tự chốt ───── */

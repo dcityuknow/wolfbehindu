@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { buildSoldier, defOf, PX, shade } from "../world/soldier";
-import { ELBOW_REST, curlArm } from "../world/gunpose";
+import { ELBOW_REST, curlArm, pointIndex } from "../world/gunpose";
 import { buildGun, setFlash } from "../world/guns";
 import { COLORS, SQUAD, NAMES } from "../config";
 
@@ -248,7 +248,7 @@ function pose(t: Tile, now: number) {
   const pa = t.embers.geometry.getAttribute("position") as THREE.BufferAttribute; for (let n = 0; n < pa.count; n++) { let y = pa.getY(n) + t.dt * (0.12 + (n % 5) * 0.03); if (y > 2.2) y = 0.5; pa.setY(n, y); pa.setX(n, pa.getX(n) + Math.sin(tt * 2 + n) * 0.0008); } pa.needsUpdate = true;
 }
 function setCurl(a: THREE.Object3D, mode: string) {
-  if (mode === "point") { curlArm(a, 1.35, 0.9); const f = a.userData.fingers as THREE.Group[]; f[0].rotation.z = 0; (f[0].userData.tip as THREE.Object3D).rotation.z = 0; }
+  if (mode === "point") { curlArm(a, 1.35, 0.9); pointIndex(a); }
   else if (mode === "open") curlArm(a, 0.12, 0.1); else if (mode === "fist") curlArm(a, 1.45, 0.95); else curlArm(a, 0.9, 0.5);
 }
 function arms(t: Tile, emo: Emo, tt: number, sp: number) {

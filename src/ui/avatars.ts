@@ -2,6 +2,8 @@ import * as THREE from "three";
 import { renderer } from "../world/scene";
 import { buildSoldier, defOf } from "../world/soldier";
 import { COLORS, SQUAD } from "../config";
+import { LOOK, setLook } from "../world/soldier";
+import type { LookData } from "../profile/look";
 
 /**
  * Ảnh đại diện (chân dung đầu + vai) của từng người lính, dùng ở bảng họp.
@@ -12,15 +14,18 @@ const S = 128;
 const cache = new Map<string, string>();
 let rt: THREE.WebGLRenderTarget | null = null;
 
-export function avatarOf(i: number, dead = false): string {
-  const k = `${i}:${dead ? 1 : 0}`;
+/** `look` = ngoại hình của đúng người ngồi ở ghế i (PvP: mỗi người một bộ đồ). Không truyền thì dùng bộ đang áp dụng. Cache theo (quốc gia của ghế, ghế, chết?, bộ đồ). */
+export function avatarOf(i: number, dead = false, look?: LookData | null): string {
+  const k = `${SQUAD[i]}:${i}:${dead ? 1 : 0}:${look ? JSON.stringify([look.outfitNation ?? "", look.def]) : ""}`;
   let u = cache.get(k);
-  if (u === undefined) { u = render(i, dead); cache.set(k, u); }
+  if (u === undefined) { u = render(i, dead, look); cache.set(k, u); }
   return u;   // "" nếu không chụp được -> bảng họp quay về chấm màu
 }
 
-function render(i: number, dead: boolean): string {
+function render(i: number, dead: boolean, look?: LookData | null): string {
   const prev = renderer.getRenderTarget();
+  const nat = SQUAD[i], oldLook = LOOK[nat];
+  if (look) setLook(nat, look);   // tạm thời mặc bộ đồ của người này, xong khôi phục ngay
   try {
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
     const { g, head, face } = buildSoldier(defOf(SQUAD[i]), mat, COLORS[i]);
@@ -45,5 +50,5 @@ function render(i: number, dead: boolean): string {
     mat.dispose();
     return cv.toDataURL("image/png");
   } catch { return ""; }
-  finally { renderer.setRenderTarget(prev); }
+  finally { renderer.setRenderTarget(prev); if (look) setLook(nat, oldLook ?? null); }
 }

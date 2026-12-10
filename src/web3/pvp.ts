@@ -55,9 +55,18 @@ export async function quickMatch(stake: bigint): Promise<{ id: bigint; created: 
   if (best >= 0) { const id = BigInt(o.ids[best]); await joinRoom(id, stake); return { id, created: false }; }
   return { id: await createRoom(stake, true), created: true };
 }
-export async function openRooms(): Promise<{ id: bigint; stake: bigint; players: number }[]> {
-  const o = await ctx.game.getOpenRooms(0, 80);
-  return o.ids.map((id: bigint, i: number) => ({ id: BigInt(id), stake: BigInt(o.stakes[i]), players: Number(o.counts[i]) }));
+export interface OpenRoom { id: bigint; stake: bigint; players: number; host: string }
+/** One page of public lobbies (newest first) WITH each room's host wallet. Scans `scan` room ids downwards from `from` (0 = newest);
+ *  `next` = where the following page starts (0 = nothing older left), so any number of lobbies can be listed page by page. */
+export async function openRooms(from = 0n, scan = 120): Promise<{ rooms: OpenRoom[]; next: bigint }> {
+  const count = BigInt(await ctx.game.roomCount());
+  const top = from === 0n || from > count ? count : from;
+  const o = await ctx.game.getOpenRooms(top, scan);
+  const ids: bigint[] = o.ids.map((id: bigint) => BigInt(id)), hosts: string[] = [];
+  for (let i = 0; i < ids.length; i += 20) hosts.push(...(await Promise.all(ids.slice(i, i + 20).map(async (id) => String((await ctx.game.getRoom(id)).host).toLowerCase()))));
+  const rooms = ids.map((id, i) => ({ id, stake: BigInt(o.stakes[i]), players: Number(o.counts[i]), host: hosts[i] }));
+  const low = top > BigInt(scan) ? top - BigInt(scan) : 0n;
+  return { rooms, next: low };
 }
 export async function joinRoom(id: bigint, stake: bigint) {
   if (stake > 0n) await ensureOperator();
