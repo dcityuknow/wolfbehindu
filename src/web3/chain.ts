@@ -5,6 +5,7 @@ import { Contract } from "ethers";
 import { emit, txUrl, shortHash } from "./events";
 import { encrypt8, encryptMany, userDecrypt, publicDecryptPending, publicDecryptValues, errDetail } from "./fhe";
 import { toast } from "../ui/dom";
+import { fillNonce } from "./gamewallet";
 import { NAMES } from "../config";
 import { showCrypt, wantsFx } from "../ui/cryptFx";
 import { NO_TARGET } from "../config";
@@ -19,7 +20,7 @@ export function tx(label: string, fn: () => Promise<any>): Promise<any> {
     const L = retry ? lt("{0} (retry)", lt(base)) : lt(label);
     toast(L + "…"); const step = STEP[base]; if (step) emit({ kind: "tx", step, phase: "go" });
     const fx = wantsFx(base) ? showCrypt(L) : null;   // cyberpunk "FHE at work" overlay for the heavy steps
-    try { const r = await (await fn()).wait(); toast("✓ " + L, r?.hash ? { text: shortHash(String(r.hash)), href: txUrl(String(r.hash)) } : undefined); if (step) emit({ kind: "tx", step, phase: "ok", hash: String(r?.hash ?? "") }); return r; }
+    try { const r = await Promise.race([(await fn()).wait(), new Promise<never>((_, rej) => setTimeout(() => rej(new Error(lt("Transaction is stuck (not mined after 3 min). Reload the page: the game wallet will clear it automatically."))), 180_000))]); toast("✓ " + L, r?.hash ? { text: shortHash(String(r.hash)), href: txUrl(String(r.hash)) } : undefined); if (step) emit({ kind: "tx", step, phase: "ok", hash: String(r?.hash ?? "") }); return r; }
     catch (e: any) { const d = errDetail(e) || String(e?.shortMessage || e?.reason || e?.message || e); toast("✗ " + L + ": " + d); emit({ kind: "tx", step: step ?? "", phase: "fail", msg: "✗ " + L + ": " + d }); console.error("[tx] " + label, e); throw e; }
     finally { fx?.(); }
   });
@@ -109,7 +110,15 @@ async function botsVoteAsDebated(plan: number[]) {
   const w = ctx.opGame!.runner, base = await w.provider!.getTransactionCount(me, "pending");
   await tx(lt("🪖 AI soldiers vote the way they argued — {0} ballots", total), async () => {
     // all 10 are simulated + signed + broadcast IN PARALLEL with fixed consecutive nonces (sequential awaits cost ~2-3 s of FHE gas estimation each)
-    const sent = await Promise.all(bots.map((b, k) => op().castBotVote(ctx.roomId, b, e.handles[k], e.inputProof, { nonce: base + k })));
+    // allSettled + lấp lỗ nonce: nếu một phiếu lỗi (mô phỏng revert…) mà các phiếu sau đã gửi với nonce cao hơn thì chúng kẹt vô hạn chờ nonce bị bỏ trống
+    const res = await Promise.allSettled(bots.map((b, k) => op().castBotVote(ctx.roomId, b, e.handles[k], e.inputProof, { nonce: base + k })));
+    const sent: any[] = [];
+    for (let k = 0; k < res.length; k++) {
+      const r = res[k];
+      if (r.status === "fulfilled") sent.push(r.value);
+      else if (res.slice(k + 1).some((x) => x.status === "fulfilled")) { const f = await fillNonce(op().runner as any, base + k); if (f) sent.push(f); }
+    }
+    if (!sent.length) throw (res.find((x) => x.status === "rejected") as PromiseRejectedResult).reason;
     return { wait: async () => { const rs = await Promise.all(sent.map((t: any) => t.wait())); return rs[rs.length - 1]; } };
   });
 }

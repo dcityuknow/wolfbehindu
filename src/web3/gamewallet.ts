@@ -59,6 +59,7 @@ export const hasCachedKey = (account: string) => !!ss.get(kKey(account));
 type FeeSrc = () => Promise<{ base: bigint; tip: bigint } | null>;
 const liveFees: FeeSrc = async () => { const [b, f] = await Promise.all([provider.getBlock("latest"), provider.getFeeData()]); return b?.baseFeePerGas != null ? { base: b.baseFeePerGas, tip: f.maxPriorityFeePerGas ?? 1_000_000n } : null; };
 const eth3 = (v: bigint) => Number(ethers.formatEther(v)).toPrecision(3);   // số nhỏ vẫn đọc được (fmtEth chỉ 4 chữ số thập phân)
+const MIN_MAXFEE = 100_000_000n;   // sàn 0.1 gwei: Sepolia baseFee ~0.001 gwei nhưng có lúc nhảy vọt; giá quá sát baseFee thì giao dịch kẹt mempool vô thời hạn
 const MAX_AUTOFUND = ethers.parseEther("0.3"), AUTOFUND_EXTRA = ethers.parseEther("0.01");
 let funding: Promise<void> | null = null;
 const isFunds = (e: any) => /insufficient funds/i.test(String(e?.shortMessage ?? "") + String(e?.message ?? "") + String(e?.info?.error?.message ?? ""));
@@ -74,7 +75,7 @@ export function leanGas(w: ethers.Wallet, fees: FeeSrc = liveFees, fund: (to: st
       }
     } catch { /* ước lượng lỗi → giữ mức gas cũ, để mạng báo lỗi thật (nếu có) */ }
     try {
-      if (tx.maxFeePerGas == null && tx.gasPrice == null) { const f = await fees(); if (f) { const room = f.base > 1_000_000n ? f.base : 1_000_000n, tip = f.tip < room ? f.tip : room; tx = { ...tx, maxFeePerGas: (f.base * 125n) / 100n + tip, maxPriorityFeePerGas: tip }; } }
+      if (tx.maxFeePerGas == null && tx.gasPrice == null) { const f = await fees(); if (f) { const room = f.base > 1_000_000n ? f.base : 1_000_000n, tip = f.tip < room ? f.tip : room; const fl = f.base * 2n > MIN_MAXFEE ? f.base * 2n : MIN_MAXFEE; tx = { ...tx, maxFeePerGas: fl + tip, maxPriorityFeePerGas: tip }; } }
     } catch { /* không lấy được giá → để ethers tự đặt */ }
     try { return await send(tx); }
     catch (e) {
@@ -146,12 +147,40 @@ export async function withdrawAll(): Promise<string[]> {
   return out;
 }
 
+/** GỠ KẸT NONCE: nếu ví game có giao dịch treo trong mempool (nonce pending > nonce đã mined) thì thay từng giao dịch đó bằng một giao dịch 0 ETH gửi cho chính nó,
+ *  cùng nonce, phí cao (≥ 10% hơn giao dịch cũ chắc chắn, tốn < 0.0003 ETH mỗi cái). Trả về số giao dịch kẹt đã gỡ. */
+export async function unstickGameWallet(onNote: (m: string) => void = () => {}): Promise<number> {
+  const w = await unlockGameWallet();
+  const [latest, pending] = await Promise.all([provider.getTransactionCount(w.address, "latest"), provider.getTransactionCount(w.address, "pending")]);
+  if (pending <= latest) return 0;
+  onNote(lt("🧹 Clearing {0} stuck transaction(s) of the game wallet…", String(pending - latest)));
+  const b = await provider.getBlock("latest"), base = b?.baseFeePerGas ?? 1_000_000n;
+  const tip = ethers.parseUnits("3", "gwei"), maxFee = (base * 4n > ethers.parseUnits("10", "gwei") ? base * 4n : ethers.parseUnits("10", "gwei")) + tip;
+  const sent: ethers.TransactionResponse[] = [];
+  for (let n = latest; n < pending; n++) {
+    try { sent.push(await ethers.Wallet.prototype.sendTransaction.call(w, { to: w.address, value: 0n, nonce: n, gasLimit: 21000n, maxFeePerGas: maxFee, maxPriorityFeePerGas: tip })); }
+    catch (e) { console.warn("[unstick] nonce " + n, e); }
+  }
+  for (const t of sent) { try { await Promise.race([t.wait(), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 120_000))]); } catch (e) { console.warn("[unstick] wait", e); } }
+  return pending - latest;
+}
+
+/** Lấp một nonce bị bỏ trống (giao dịch song song có nonce cố định mà một cái lỗi → các nonce sau nằm chờ vô hạn) bằng giao dịch 0 ETH gửi cho chính ví. */
+export async function fillNonce(w: ethers.Wallet, nonce: number): Promise<ethers.TransactionResponse | null> {
+  try {
+    const b = await provider.getBlock("latest"), base = b?.baseFeePerGas ?? 1_000_000n, tip = ethers.parseUnits("3", "gwei");
+    const maxFee = (base * 4n > ethers.parseUnits("10", "gwei") ? base * 4n : ethers.parseUnits("10", "gwei")) + tip;
+    return await ethers.Wallet.prototype.sendTransaction.call(w, { to: w.address, value: 0n, nonce, gasLimit: 21000n, maxFeePerGas: maxFee, maxPriorityFeePerGas: tip });
+  } catch (e) { console.warn("[fillNonce] " + nonce, e); return null; }
+}
+
 /** Đảm bảo ví game đủ gas để tự ký: nếu thiếu thì ví chính chuyển FUND test-ETH (1 popup, chỉ khi ví game gần cạn), rồi chờ số dư về. */
 export async function ensureGas(onNote: (m: string) => void = () => {}) {
   const w = await unlockGameWallet();
-  if ((await provider.getBalance(w.address)) >= MIN) return;
+  if ((await provider.getBalance(w.address)) >= MIN) { await unstickGameWallet(onNote).catch((e) => console.warn("[unstick]", e)); return; }
   onNote(lt("⛽ Funding game wallet…"));
   await (await ctx.mainSigner.sendTransaction({ to: w.address, value: ethers.parseEther(FUND) })).wait();
   for (let i = 0; i < 40 && (await provider.getBalance(w.address)) < MIN; i++) await new Promise((r) => setTimeout(r, 1000));   // RPC công cộng có thể trễ
   if ((await provider.getBalance(w.address)) < MIN) throw new Error(lt("Game wallet has no gas yet"));
+  await unstickGameWallet(onNote).catch((e) => console.warn("[unstick]", e));
 }
