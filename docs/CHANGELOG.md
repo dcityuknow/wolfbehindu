@@ -1,3 +1,26 @@
+
+## Diện mạo điểm làm task + nhà trại (voxel, thay hình cũ)
+- `world/outposts.ts` (mới): bộ dựng thuần hình học (`buildStation`, `buildCabin`) dùng chung cho `map.ts`, `sanctuary.ts` và bản chụp thử. Mỗi trạm [E] là một tiền đồn nhỏ: nền bê tông 2 tầng + cọc cảnh báo vàng đen + vạch dẫn tới **bàn console có khung bao quanh màn hình** + công trình theo chủ đề: radio = hầm thu phát + cột ăng-ten giàn đỏ trắng + đĩa thu + máy phát điện; decode = bệ thờ 3 bậc, bia khắc 5×5 ký hiệu phát sáng, 2 cột trụ có lư than, vòng rune dưới sàn; fire = trạm biến áp (tháp cách điện + vòng đồng, 2 máy biến áp, hàng rào, biển cảnh báo điện, cột thu lôi); water = tấm giáp thép đóng 5 bu-lông đồng có đèn báo, ống dẫn, van, đồng hồ áp suất, bồn nước; supply = kho mái tôn trên 4 cột, kệ hòm, tủ kỹ thuật cửa mở có ma trận LED, bạt phủ, can xăng, đèn treo.
+- Nhà tranh ở trại phía Tây được thay bằng nhà gỗ (móng đá, tường ván 2 tông, cửa sổ có chớp + ánh đèn, cửa + bậc thềm, hiên, mái hai dốc có hiên đua, ống khói, đèn lồng). Làng bỏ hoang (`sanctuary.ts › ruinedHut`) dùng cùng bộ dựng ở bản đổ nát (`ruin: true`).
+- `map.ts`: `sealProp` / `hut` gọi sang outposts.ts; bỏ tấm nền và đốm sáng nổi cũ; va chạm bàn console do outposts.ts khai báo. Màn hình `m` và chùm sáng chỉ đường giữ nguyên toạ độ nên luồng task không đổi.
+- `nav.ts`: waypoint của bot tại mỗi trạm giờ là mặt trước (x, z+1.9) — luôn trống — thay vì hướng về lửa trại (phía sau/bên hông trạm giờ có công trình).
+- Chỉ đổi hình ảnh + va chạm; không đổi toạ độ station, bán kính bấm E (2 m), contract hay luật chơi. Ảnh xem trước: `docs/preview_outposts.png`.
+
+## FHE Console: task hỏi–đáp Zama/FHEVM thay 5 puzzle cũ
+- `gameplay/minigames.ts`: giữ nguyên `openMiniGame(type, onWin)`; bỏ nối dây / nhớ mã / giữ nút / van / timing, mở panel quiz cho cả 5 station. `actions.ts`, contract, `hh/` **không đổi** (thắng panel → `onWin()` → `completeTask()` như cũ).
+- `gameplay/quiz.ts` (mới): tối đa 3 câu, đúng 2 là qua (đúng–đúng qua ngay ở câu 2), sai 2 câu thì "Hiệu chỉnh lại" với bộ mới. Không timer. Câu sai hiện giải thích + nút Tiếp; xáo đáp án mỗi lần; phím 1–4 chọn, Enter = Tiếp. **Không đọc `G.role`** — spy và commando thấy panel y hệt nhau.
+- Bốc câu: mỗi station có slot tag riêng (radio→basics, decode→types, fire→kms, water→ops, supply→acl+game), độ khó tăng theo `G.tasks` (0→[★1,★1,★2], 1→[★1,★2,★2], 2→[★2,★2,★3]), không trùng trong một lần mở lẫn cả ván; tag cạn thì dùng tag dự phòng.
+- `data/quizBank.ts` (mới): 30 câu EN+VI (basics 5, types 4, ops 5, acl 5, kms 5, game 6). Ngôn ngữ khác rơi về EN. Kiểm bằng `node scripts/check-quiz.mjs`.
+- `story.ts` + `i18n`: đổi `TASKS.*.prompt/hint`; thêm khoá `qz.*` (en, vi); dịch lại hint cho `ar`, `fr`. Các khoá `mg.*` giờ không còn dùng (để lại, dọn sau).
+- `styles.css`: thêm lớp `.qz-*`. Cần bạn rà lại nội dung quiz với docs Zama theo phiên bản `@fhevm/solidity` đang dùng (đặc biệt T04, A03, A05, K05, G03–G06). Game cộng đồng, không phải sản phẩm chính thức / được audit bởi Zama.
+## Skin găng tay (9 kiểu mới, tokenId 119–127)
+- `src/world/gloveSkin.ts` (mới): lấy bàn tay gốc rồi "chế" thêm giáp / gai / móng / đá quý gắn lên từng đốt ngón (tự co theo ngón), vân phát sáng, hào quang và hạt bay. Chỉ ngoại hình.
+- 9 skin: Chiến thuật (rare), Rồng lửa, Công nghệ, Bóng đêm, Băng giá, Sấm sét (epic), Độc dược (rare), Vàng hoàng kim, Neon cầu vồng (legendary).
+- `profile/types.ts`: `GloveSkin` / `GLOVE_STYLES`; `catalog.ts`: khoá def mới `gloveSkin` (+ kiểm tra hợp lệ); `soldier.ts` / `camera.ts` gắn skin cho tay lính và MỌI tay góc nhìn thứ nhất; `lowPolyHand.ts` lộ `parts` + `mats`.
+- `itemThumb.ts`: găng có skin xòe tay, xoay nhìn vào mu bàn tay.
+- Sửa lỗi lòng bàn tay vô hình: `palmGeo()` có thứ tự đỉnh ngược nên bị cull.
+- Đưa lên chợ: `node scripts/shop.mjs new` (chỉ niêm yết món mới; giá theo độ hiếm trong bảng PRICE).
+
 ## v5.7.3 — bàn tay to đúng tỉ lệ + tay áo góc nhìn thứ nhất dày
 - `world/soldier.ts`: bàn tay lính phóng to ~55 % (lòng bàn tay ≈ 3,6 PX, khớp cẳng tay 3,9 PX) và gắn sát đầu cẳng tay → không còn bị "chìm" vào khối cẳng tay.
 - `world/camera.ts`: ống tay áo góc nhìn thứ nhất dày gấp đôi (bán kính 0,108 → 0,094 m, 8 cạnh, flatShading) cho hợp cẳng tay khối của lính; bàn tay góc 1 phóng to theo (0,058 → 0,08).
