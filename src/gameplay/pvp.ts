@@ -58,6 +58,16 @@ export function initPvp() {
     const b = (e.target as HTMLElement).closest<HTMLElement>("[data-act]");
     if (b && !b.hasAttribute("disabled")) void run(b.dataset.act!, b);
   });
+  root.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && (e.target as HTMLElement).id === "pvJoinId") root.querySelector<HTMLElement>('[data-act="join"]')?.click();
+  });
+  root.addEventListener("pointerdown", (e) => {   // ripple under the finger / cursor on lobby buttons
+    const b = (e.target as HTMLElement).closest<HTMLElement>(".pl-main button, .pl-dlg button.big");
+    if (!b || b.hasAttribute("disabled")) return;
+    const r = b.getBoundingClientRect(), d = document.createElement("i");
+    d.className = "pl-rip"; d.style.left = `${e.clientX - r.left}px`; d.style.top = `${e.clientY - r.top}px`;
+    b.appendChild(d); setTimeout(() => d.remove(), 600);
+  });
   root.addEventListener("input", (e) => {   // keep the "Entry X cUSDT" label on the staked Quick Match tile in sync
     const t = e.target as HTMLInputElement;
     if (t.id === "pvSearch") { L.q = t.value; renderLobby(true); return; }
@@ -81,11 +91,12 @@ const logBox = (keep = "") => `<div class="pv-log"><span>📡 Activity</span><di
 const MAXP = 11;
 
 /** Quick Match list state: every public lobby found so far (page by page), the wallet names of their hosts, and the search text. */
-const L = { rooms: [] as P.OpenRoom[], next: 0n, pages: 0, names: {} as Record<string, string>, q: "", loading: false, failed: false };
-const roomRow = (r: P.OpenRoom) => {
+const L = { seen: new Set<string>(), rooms: [] as P.OpenRoom[], next: 0n, pages: 0, names: {} as Record<string, string>, q: "", loading: false, failed: false };
+const roomRow = (r: P.OpenRoom, i: number) => {
   const nm = L.names[r.host], mine = r.host === ctx.account.toLowerCase();
+  const fresh = !L.seen.has(String(r.id));   // slide in only rows not shown before: the 10 s auto-refresh must not re-animate the list
   // one line per room:  zdelta-room12 | 0x1234…abcd | player name | ▮▮▯ 3/11 | Free | [Join]
-  return `<div class="pv-room lr${mine ? " mine" : ""}"><span class="rname" title="zdelta-room${r.id}">zdelta-room${r.id}</span>`
+  return `<div class="pv-room lr${mine ? " mine" : ""}${r.stake > 0n ? " staked" : ""}${r.players >= MAXP ? " full" : ""}${fresh ? " new" : ""}" style="--d:${Math.min(i, 10) * 60}ms"><span class="rname" title="zdelta-room${r.id}">zdelta-room${r.id}</span>`
     + `<span class="rwal"><code title="${r.host}">${short(r.host)}</code></span>`
     + `<span class="rpl">${nm ? `<b title="${esc(nm)}">${esc(nm)}</b>` : `<i class="dim">no name</i>`}${mine ? `<em>(you)</em>` : ""}</span>`
     + `<span class="rseat">${U.dots(r.players, MAXP)} <small class="dim pv-cnt">${r.players}/${MAXP}</small></span>`
@@ -101,6 +112,7 @@ function renderLobby(top = false) {
   el.innerHTML = L.failed && !L.rooms.length ? `<div class="pv-empty">Couldn't load lobbies. Quick Match still works.</div>`
     : rows.length ? rows.map(roomRow).join("")
     : `<div class="pv-empty${L.rooms.length ? "" : " pl-radar"}">${L.rooms.length ? "No room matches your search." : L.loading ? "Scanning…" : "No lobby yet. Be the first!"}</div>`;
+  for (const r of rows) L.seen.add(String(r.id));
   el.scrollTop = top ? 0 : keep;
   const c = document.getElementById("pvCount"); if (c) c.textContent = L.rooms.length ? (q ? `${rows.length} / ${L.rooms.length} rooms` : `${L.rooms.length} room${L.rooms.length > 1 ? "s" : ""}`) : "";
   const m = document.getElementById("pvMore") as HTMLButtonElement | null; if (m) m.hidden = L.next <= 0n;
@@ -131,7 +143,7 @@ async function home() {
   S.inRoom = false; clearInterval(S.timer); stopLobbyLink();
   if (!pvpStarted()) { restoreSquad(); peerLooks.clear(); }
   const staking = P.stakingEnabled();
-  L.rooms = []; L.next = 0n; L.pages = 1; L.q = ""; L.failed = false;
+  L.rooms = []; L.next = 0n; L.pages = 1; L.q = ""; L.failed = false; L.seen.clear();
   body().innerHTML = U.lobbyHtml(staking) + logBox();
   void loadRooms();
   S.timer = setInterval(() => { if (!S.busy && document.getElementById("pvOpen") && !document.hidden) void loadRooms(); }, 10000);   // new lobbies appear without a manual refresh
@@ -337,6 +349,8 @@ async function run(act: string, btn: HTMLElement) {
   if (act === "copycode") { await copy(String(ctx.roomId), "Room ID"); return; }
   if (act === "copylink") { await copy(`${location.origin}${location.pathname}?room=${ctx.roomId}`, "Invite link"); return; }
   if (act.startsWith("stake:")) { const i = document.getElementById("pvStake") as HTMLInputElement | null; if (i) { i.value = act.slice(6); i.dispatchEvent(new Event("input", { bubbles: true })); } return; }
+  if (act === "dlgclose") { btn.closest("dialog")?.close(); return; }
+  if (act.startsWith("dlg:")) { openDialog(act.slice(4)); return; }
   if (act === "moreRooms") { btn.setAttribute("disabled", ""); await loadRooms(true); btn.removeAttribute("disabled"); return; }
   if (act === "savename") {
     const i = document.getElementById("pvName") as HTMLInputElement | null; if (!i) return;
@@ -348,20 +362,21 @@ async function run(act: string, btn: HTMLElement) {
   if (act === "mine") { const el = document.getElementById("pvMine"); try { if (el) el.textContent = await E.myWinnings(); } catch (e: any) { toast("✗ " + String(e.shortMessage || e.message || e).slice(0, 90)); } return; }
   if (S.busy) return;
   S.busy = true; btn.setAttribute("disabled", "");
+  const lobby = document.getElementById("pvLobby");
+  if (act !== "bal") { btn.closest("dialog")?.close(); lobby?.classList.add("busy"); }   // close first: radio messages would be hidden behind a modal
   try {
     const v = S.v;
     const readStake = () => { const i = document.getElementById("pvStake") as HTMLInputElement | null; return i ? BigInt(Math.round(Number(i.value || "0") * Number(UNIT))) : 0n; };
-    const isPub = () => Boolean((document.getElementById("pvPublic") as HTMLInputElement | null)?.checked);
     if (act.startsWith("joinopen:")) {
       const [, ids, sts] = act.split(":"); const id = BigInt(ids), st = BigInt(sts);
       const rv = await P.roomView(id);
       if (!rv.wallets.includes(ctx.account.toLowerCase())) await P.joinRoom(id, st); else ctx.roomId = id;
       S.busy = false; await enter(id); S.busy = true;
     } else if (!(await E.extraAct(act, v ?? null, S.slot))) switch (act) {
-      case "create0": S.busy = false; await enter(await P.createRoom(0n, isPub())); S.busy = true; break;
-      case "create1": {
+      case "create0:pub": case "create0:priv": S.busy = false; await enter(await makeRoom(0n, act.endsWith(":pub"))); S.busy = true; break;
+      case "create1:pub": case "create1:priv": {
         const st = readStake(); if (st <= 0n) throw new Error("Enter a stake above 0");
-        S.busy = false; await enter(await P.createRoom(st, isPub())); S.busy = true; break;
+        S.busy = false; await enter(await makeRoom(st, act.endsWith(":pub"))); S.busy = true; break;
       }
       case "quick0": case "quick1": {
         const st = act === "quick1" ? readStake() : 0n; if (act === "quick1" && st <= 0n) throw new Error("Enter a stake above 0");
@@ -396,7 +411,38 @@ async function run(act: string, btn: HTMLElement) {
       case "payout": await P.claimPayout(); S.claimed = true; break;
     }
   } catch (e: any) { toast("✗ " + String(e.shortMessage || e.reason || e.message || e).slice(0, 110)); }
-  S.busy = false; await refresh();
+  S.busy = false; lobby?.classList.remove("busy");
+  if (!S.inRoom) btn.removeAttribute("disabled");   // still in the lobby (e.g. the transaction was rejected): the button must work again
+  await refresh();
+}
+
+/** The lobby I already host with this entry fee, if it is still waiting for players. */
+async function myRoom(stake: bigint, pub: boolean): Promise<bigint | null> {
+  const me = ctx.account.toLowerCase();
+  if (pub) {
+    const mine = (await P.openRooms()).rooms.filter((r) => r.host === me && r.stake === stake);
+    return mine.sort((a, b) => b.players - a.players || Number(b.id - a.id))[0]?.id ?? null;
+  }
+  let id = 0n; try { id = BigInt(localStorage.getItem(privKey(stake)) ?? "0"); } catch { /* storage blocked */ }   // private rooms are not listed: remember the last one
+  if (id <= 0n) return null;
+  try { const rv = await P.roomView(id); return rv.phase === PH.Lobby && !rv.isPublic && rv.stake === stake && rv.host.toLowerCase() === me ? id : null; } catch { return null; }
+}
+const privKey = (stake: bigint) => `li_priv_${ctx.account}_${stake}`;
+/** Create a room, or reopen the one I already have, so going back and creating again does not pile up rooms. */
+async function makeRoom(stake: bigint, pub: boolean): Promise<bigint> {
+  const old = await myRoom(stake, pub);
+  if (old !== null) { toast(`You already have room #${old}: reopening it`); ctx.roomId = old; return old; }
+  const id = await P.createRoom(stake, pub);
+  if (!pub) try { localStorage.setItem(privKey(stake), String(id)); } catch { /* storage blocked */ }
+  return id;
+}
+
+const DLG_TITLE: Record<string, string> = { stake: "Stake room", quick: "Quick Match · stake", private: "Private room" };
+function openDialog(mode: string) {
+  const d = document.getElementById(mode === "how" ? "pvHowDlg" : "pvStakeDlg") as HTMLDialogElement | null; if (!d) return;
+  if (mode !== "how") { d.dataset.mode = mode; $("#pvDlgTitle").textContent = DLG_TITLE[mode]; }
+  d.onclick = (e) => { if (e.target === d) d.close(); };   // click on the dimmed backdrop
+  d.showModal();
 }
 
 async function autoDeath() {

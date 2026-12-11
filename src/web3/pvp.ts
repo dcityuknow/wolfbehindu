@@ -1,3 +1,4 @@
+import { roomsWithPeople } from "../net/presence";
 import { Contract, ZeroHash } from "ethers";
 import deployment from "../config/deployment.json";
 import { ctx } from "./context";
@@ -45,12 +46,32 @@ export async function createRoom(stake: bigint, isPublic = false): Promise<bigin
   const id = parseEvents(r).find((e: any) => e.name === "RoomCreated").args.roomId as bigint;
   ctx.roomId = id; return id;
 }
+/** A lobby with nobody in it, this many seconds or more after being created, is hidden from every list (it stays on-chain: Join ID still works,
+ *  and it shows up again as soon as someone is back inside). */
+export const EMPTY_ROOM_TTL = 60;
+/** "Now" in seconds: the device clock, unless it is far off the chain's clock (then trust the chain). */
+async function chainNow(): Promise<number> {
+  const local = Date.now() / 1000;
+  try { const t = Number((await ctx.game.runner.provider.getBlock("latest")).timestamp); return Math.abs(local - t) < 30 ? local : t; } catch { return local; }
+}
+/** Ids (as strings) of the lobbies to hide. Nothing is hidden when presence is unknown. */
+async function emptyRooms(ids: bigint[]): Promise<Set<string>> {
+  const out = new Set<string>(), present = ids.length ? await roomsWithPeople(ids) : null;
+  if (!present) return out;
+  const now = await chainNow(), empty = ids.filter((id) => !present.has(String(id)));
+  for (let i = 0; i < empty.length; i += 20) await Promise.all(empty.slice(i, i + 20).map(async (id) => {
+    if (now - Number((await ctx.game.getRoomExtra(id)).createdAt) >= EMPTY_ROOM_TTL) out.add(String(id));
+  }));
+  return out;
+}
+
 /** Quick Match: join the fullest public lobby with this exact entry fee (0 = free), or open a new public one. */
 export async function quickMatch(stake: bigint): Promise<{ id: bigint; created: boolean }> {
   const o = await ctx.game.getOpenRooms(0, 80);
+  const hidden = await emptyRooms((o.ids as bigint[]).filter((_, i) => BigInt(o.stakes[i]) === stake).map((id) => BigInt(id)));
   let best = -1;
   for (let i = 0; i < o.ids.length; i++) {
-    if (BigInt(o.stakes[i]) !== stake) continue;
+    if (BigInt(o.stakes[i]) !== stake || hidden.has(String(o.ids[i]))) continue;
     const rv = await ctx.game.getPlayers(o.ids[i]);
     if ((rv.wallets as string[]).some((w) => w.toLowerCase() === ctx.account.toLowerCase())) { ctx.roomId = BigInt(o.ids[i]); return { id: ctx.roomId, created: false }; }
     if (best < 0 || Number(o.counts[i]) > Number(o.counts[best])) best = i;
@@ -67,7 +88,9 @@ export async function openRooms(from = 0n, scan = 120): Promise<{ rooms: OpenRoo
   const o = await ctx.game.getOpenRooms(top, scan);
   const ids: bigint[] = o.ids.map((id: bigint) => BigInt(id)), hosts: string[] = [];
   for (let i = 0; i < ids.length; i += 20) hosts.push(...(await Promise.all(ids.slice(i, i + 20).map(async (id) => String((await ctx.game.getRoom(id)).host).toLowerCase()))));
-  const rooms = ids.map((id, i) => ({ id, stake: BigInt(o.stakes[i]), players: Number(o.counts[i]), host: hosts[i] }));
+  const all = ids.map((id, i) => ({ id, stake: BigInt(o.stakes[i]), players: Number(o.counts[i]), host: hosts[i] }));
+  const hidden = await emptyRooms(ids);
+  const rooms = all.filter((r) => !hidden.has(String(r.id)));
   const low = top > BigInt(scan) ? top - BigInt(scan) : 0n;
   return { rooms, next: low };
 }

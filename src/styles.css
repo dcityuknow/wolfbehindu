@@ -29,6 +29,13 @@ button.r{background:#c0392b}button.g{background:#3b4160}#hud{position:fixed;inse
 .logo{font-size:20px;font-weight:700}
 #obSteps{display:flex;gap:6px;flex-wrap:wrap}#obSteps b{padding:6px 12px;border-radius:999px;background:#1a2252;color:#9fb0ff;cursor:pointer;font-weight:500;font-size:13px}
 #obSteps b.a{background:#3a4bd6;color:#fff}
+/* Hover: hào quang vàng + vệt sáng quét chéo (giống thẻ Solo / PvP) */
+#obSteps b,#obTop .wbtn{position:relative;overflow:hidden;border:1px solid transparent;transition:transform .2s,box-shadow .2s,border-color .2s,filter .2s}
+#obSteps b:after,#obTop .wbtn:after{content:"";position:absolute;top:-20%;bottom:-20%;left:0;width:40%;pointer-events:none;opacity:0;background:linear-gradient(100deg,transparent,rgba(255,244,190,.75),transparent);mix-blend-mode:screen;transform:translateX(-160%) skewX(-18deg)}
+#obSteps b:hover,#obSteps b:focus-visible,#obTop .wbtn:hover,#obTop .wbtn:focus-visible{border-color:#ffd84a;transform:translateY(-1px) scale(1.05);filter:brightness(1.15);box-shadow:0 0 12px rgba(255,216,74,.75),0 0 26px rgba(255,190,50,.4)}
+#obSteps b:hover:after,#obSteps b:focus-visible:after,#obTop .wbtn:hover:after,#obTop .wbtn:focus-visible:after{animation:obShine .7s cubic-bezier(.35,.1,.2,1) 1 both}
+@keyframes obShine{0%{opacity:1;transform:translateX(-160%) skewX(-18deg)}100%{opacity:1;transform:translateX(420%) skewX(-18deg)}}
+@media (prefers-reduced-motion:reduce){#obSteps b,#obTop .wbtn{transition:none}#obSteps b:hover,#obTop .wbtn:hover{transform:none}#obSteps b:hover:after,#obTop .wbtn:hover:after{animation:none}}
 #ob h2{margin:6px 0 12px}#ob section{display:none}
 #obNav{display:flex;justify-content:space-between;margin-top:14px}
 .tv{background:#0b0f2a;border:1px solid #34407a;border-radius:14px;overflow:hidden}
@@ -453,3 +460,12 @@ html[lang="ar-LB"] .rg .txt, html[lang="ar-LB"] #ed, html[lang="ar-LB"] #chat di
 .qz-end{padding:14px 0;text-align:center}.qz-end h2{margin:0 0 6px;font-size:20px}.qz-end p{margin:0;color:#cfd6ff}
 .qz-end.ok h2{color:#4be08a}.qz-end.no h2{color:#ff6b6b}.qz-end .qz-next{margin:12px auto 0}
 @media (max-width:520px){.qz-q{font-size:15px}.qz-opt{font-size:13px}}
+
+/* chợ: ảnh nhỏ từng món đang mặc thử, góc trên-trái khung nhân vật */
+#mk .mk-chips{position:absolute;top:8px;left:8px;display:flex;flex-direction:column;gap:6px;z-index:3;max-height:calc(100% - 40px);overflow:auto}
+#mk .mk-chips[hidden]{display:none}
+#mk .mk-chip{margin:0;padding:0;width:54px;height:54px;border-radius:9px;border:2px solid #fff4;background:none;cursor:pointer;overflow:hidden;position:relative;flex:none}
+#mk .mk-chip:hover{border-color:#fff;filter:brightness(1.15)}
+#mk .mk-chip .mk-pic{width:100%;height:100%;border:0;border-radius:0}#mk .mk-chip .mk-pic img{padding:3px}
+#mk .mk-chip.r-uncommon{border-color:#4ac86e}#mk .mk-chip.r-rare{border-color:#5a8cff}#mk .mk-chip.r-epic{border-color:#b064ff}#mk .mk-chip.r-legendary{border-color:#ffbe32}
+#mk .mk-chip.clr{width:54px;height:24px;background:#141b44;color:#c9d3ff;font-size:12px;border-color:#34407a}

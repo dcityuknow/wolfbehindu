@@ -1,21 +1,7 @@
 /* PvP lobby: game look. Loaded after pvp.css. */
-#pvp .pl-hero{grid-template-columns:minmax(0,4fr) minmax(0,6fr);min-height:300px;border-color:#6a7cff;box-shadow:inset 0 0 80px #5666f044,0 0 32px #5666f033}
-.pl-pitch{position:relative;z-index:2}
-#pvp .pl-pitch h2{font-size:clamp(32px,4.6vw,52px);margin-bottom:14px;text-shadow:0 0 24px #7d8dff}
-#pvp button.pl-play{margin-top:22px;font-size:21px;font-weight:900;padding:16px 38px;border-radius:16px;color:#231500;background:linear-gradient(#ffe27a,#ffb21f);box-shadow:0 6px 0 #a96a00,0 0 30px #ffc23d77;animation:plpulse 2.2s ease-in-out infinite}
-#pvp button.pl-play:hover{transform:translateY(-3px) scale(1.04)}
-.pl-fx{position:absolute;inset:0;pointer-events:none;overflow:hidden}
-.pl-fx i{position:absolute;bottom:-20px;font:600 11px ui-monospace,monospace;color:#7ff4ff;opacity:0;animation:plrise 9s linear infinite}
-.pl-stage{position:relative;height:270px;container-type:inline-size}
-.pl-table{position:absolute;left:6%;right:6%;top:112px;height:128px;border-radius:50%;background:radial-gradient(ellipse,#4a5ae0,#1a2268 70%);border:3px solid #8fa0ff;box-shadow:0 16px 0 #0d1350,0 0 40px #6a7cff99,inset 0 0 40px #000a}
-.pl-core{position:absolute;left:50%;top:150px;width:52px;height:52px;margin-left:-26px;display:grid;place-items:center;border-radius:50%;background:#0b1038;box-shadow:0 0 0 6px #7ff4ff22,0 0 34px #7ff4ff;animation:plpulse 2.2s ease-in-out infinite}
-#pvp .pl-core .pv-i{width:30px;height:30px}
-.pl-seat{position:absolute;width:17cqw;max-width:84px;transform:translateX(-50%);animation:plbob 3s ease-in-out infinite}
-.pl-seat.s0{left:11%;top:96px}.pl-seat.s1{left:28%;top:48px;animation-delay:-.6s}.pl-seat.s2{left:50%;top:28px;animation-delay:-1.2s}.pl-seat.s3{left:72%;top:48px;animation-delay:-1.8s}.pl-seat.s4{left:89%;top:96px;animation-delay:-2.4s}
 .pl-av{display:block;aspect-ratio:1;border-radius:22px;overflow:hidden;border:3px solid var(--c);box-shadow:0 0 20px var(--c),0 10px 14px #0009;background:#101750}
 .pl-av img,.pl-av svg{display:block;width:100%;height:100%}
 .pl-card{display:grid;place-items:center;width:30px;height:40px;margin:6px auto 0;border-radius:6px;background:repeating-linear-gradient(45deg,#1d2670 0 4px,#27338c 4px 8px);border:2px solid #aab6ff;box-shadow:0 0 12px #8fa0ff}
-.pl-spy{position:absolute;top:70px;left:11%;margin-left:-17px;width:34px;height:34px;display:grid;place-items:center;border-radius:50%;background:#e0343f;font:900 20px system-ui;box-shadow:0 0 18px #ff4d5a;animation:plhunt 7s ease-in-out infinite}
 /* poker chips */
 .pl-chips{display:flex;justify-content:space-between;gap:6px;margin:14px 0}
 #pvp button.pl-chip{--k:#8a93c8;width:48px;height:48px;padding:0;border-radius:50%;flex:none;font-size:13px;font-weight:900;border:5px dashed #fff;background:var(--k);box-shadow:0 0 0 3px var(--k),0 6px 0 3px #0008;transition:transform .18s,box-shadow .18s}
@@ -25,9 +11,6 @@
 .pl-vault{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:12px;background:#1c1606;border:1px solid #7a6320;color:#ffd24d}
 .pl-vault span{margin-left:auto;letter-spacing:3px;filter:blur(2px);animation:plpulse 2s infinite}
 /* tiles, cards, steps */
-#pvp button.pv-mode{align-items:center;padding:20px 12px;gap:8px;font-size:20px;transition:transform .15s,box-shadow .15s}
-#pvp button.pv-mode .pv-i{width:44px;height:44px;filter:drop-shadow(0 0 10px #ffd24d)}
-#pvp button.pv-mode:hover{transform:translateY(-5px);box-shadow:0 8px 0 #141c66,0 0 28px #7d8dffaa}
 #pvp .pv-card{transition:border-color .2s,box-shadow .2s}
 #pvp .pv-card:hover,#pvp .pv-card:focus-within{border-color:#7d8dff;box-shadow:0 0 24px #5666f044}
 .pl-radar:before{content:"";display:block;width:44px;height:44px;margin:0 auto 6px;border-radius:50%;border:2px solid #5666f0;background:conic-gradient(#7ff4ff99,transparent 30%);animation:plspin 2.4s linear infinite}
@@ -36,12 +19,7 @@
 #pvp .pv-hs{transition:transform .15s}#pvp .pv-hs:hover{transform:translateY(-5px)}
 #pvp .pv-log:has(#pvlog:empty){display:none}
 @keyframes plpulse{50%{filter:brightness(1.18)}}
-@keyframes plrise{15%,70%{opacity:.45}to{transform:translateY(-340px);opacity:0}}
-@keyframes plbob{50%{translate:0 -7px}}
 @keyframes plspin{to{rotate:360deg}}
-@keyframes plhunt{0%,12%{left:11%;top:70px}20%,32%{left:28%;top:22px}40%,52%{left:50%;top:2px}60%,72%{left:72%;top:22px}80%,92%{left:89%;top:70px}}
-@media (max-width:760px){#pvp .pl-hero{grid-template-columns:1fr}}
-@media (prefers-reduced-motion:reduce){#pvp .pl-hero *,#pvp .pl-radar:before{animation:none!important}}
 .pl-trio{display:flex;justify-content:center;align-items:center;gap:6px;height:80px}.pl-trio .pl-av{width:46px;border-radius:12px;border-width:2px}
 
 /* ── Quick Match: long, scrollable lobby list (dozens of rooms) + player-name card ── */
@@ -50,7 +28,6 @@
 #pvp .pv-search:focus{border-color:var(--acc);box-shadow:0 0 0 3px #5666f033}
 .pv-scroll{max-height:min(46vh,380px);overflow-y:auto;padding-right:4px;scrollbar-width:thin;scrollbar-color:#3a4799 transparent}
 .pv-scroll::-webkit-scrollbar{width:8px}.pv-scroll::-webkit-scrollbar-thumb{background:#3a4799;border-radius:8px}
-.pv-lobbies{margin-bottom:16px}
 .pv-scroll.pv-long{max-height:min(62vh,640px)}
 .pv-lhead,.pv-room.lr{display:grid;grid-template-columns:minmax(120px,1.1fr) minmax(112px,.9fr) minmax(0,1.3fr) minmax(112px,.8fr) minmax(76px,.5fr) 72px;align-items:center;gap:12px}
 .pv-lhead{padding:0 14px 6px 14px;margin-right:4px;font:700 11px system-ui;letter-spacing:.1em;text-transform:uppercase;color:var(--mute)}
@@ -68,11 +45,7 @@
 .pv-room .rhost em{font-style:normal;color:var(--mute)}
 .pv-room.mine{border-color:#6be39a88}
 #pvp .pv-more{width:100%;margin-top:8px;padding:9px;font-size:13px}
-.pl-name{margin-bottom:16px}
-.pl-name-row{display:flex;gap:10px}.pl-name-row input{flex:1;min-width:0}
-#pvp .pl-name-row button{flex:none;padding:11px 26px}
 #pvp .pl-hint.okc{color:var(--green)}#pvp .pl-hint.badc{color:var(--red)}
-.pl-name .pl-hint{margin-top:10px;text-align:left}
 @media (max-width:760px){
   .pv-lhead{display:none}
   .pv-room.lr{grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"n s b" "w p b" "f f f";gap:4px 10px}
@@ -82,16 +55,6 @@
 
 /* ── player name under "Player N" in every slot list ── */
 
-/* ── Quick Match buttons now live in the header of the "Open lobbies" card ── */
-.pv-g-1{grid-template-columns:minmax(0,1fr)}
-.pv-lobbies .pv-ch{flex-wrap:wrap}
-.pv-lobbies .pv-ct{flex:1 1 220px;min-width:0}
-.pl-qm{display:flex;gap:10px;flex-wrap:wrap;margin-left:auto}
-#pvp button.pl-qbtn{display:inline-flex;align-items:center;gap:8px;padding:10px 16px;font-size:14px;font-weight:800;border-radius:14px;background:linear-gradient(160deg,#2c3bc0,#1a2570);border:1px solid #5666f0;box-shadow:0 3px 0 #141c66;transition:transform .15s,box-shadow .15s}
-#pvp button.pl-qbtn.stk{background:linear-gradient(160deg,#9a6a10,#5b3d08);border-color:#d4a72c;box-shadow:0 3px 0 #3a2605}
-#pvp button.pl-qbtn:hover{transform:translateY(-2px)}
-#pvp button.pl-qbtn .pv-i{width:22px;height:22px;flex:none}
-@media (max-width:720px){.pl-qm{width:100%;margin-left:0}.pl-qm .pl-qbtn{flex:1 1 140px;justify-content:center}}
 
 /* ── name line under "Player N": own class so it no longer inherits the global .pn panel (min-width:340px, padding, border) ── */
 #pvp .pl-pname{display:block;box-sizing:border-box;width:100%;min-width:0;max-width:100%;padding:0;background:none;border:0;border-radius:0;font:700 12.5px system-ui;color:#6be39a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:1px 0 2px}
@@ -104,3 +67,102 @@
 #pvp .pl-nm{display:inline-block;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
 #pvp .pv-slot .nm .pl-nm{font-size:14px;font-weight:800;color:#6be39a}
 #pvp .pv-slot .nm{flex-wrap:nowrap;max-width:100%}
+
+/* ═══════════ lobby layout: the room list is the page, everything else is a small control ═══════════ */
+#pvp .pl-bar,#pvp .pl-main{position:relative;z-index:1}
+.pl-title{font:900 clamp(18px,2.4vw,24px)/1.2 system-ui,sans-serif;margin-left:6px!important;background:linear-gradient(90deg,#fff 30%,#7ff4ff 50%,#fff 70%) 0 0/250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:plshimmer 5s linear infinite}
+#pvp .pl-board:hover{box-shadow:0 0 18px #ffd24d88;border-color:#ffd24d}
+.pl-aurora{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:0}
+.pl-aurora i{position:absolute;width:46vmax;height:46vmax;border-radius:50%;opacity:.28;background:radial-gradient(circle,var(--a),transparent 65%);animation:pldrift 16s ease-in-out infinite alternate}
+.pl-aurora i:nth-child(1){--a:#5666f0;left:-14vmax;top:-12vmax}
+.pl-aurora i:nth-child(2){--a:#8b45d6;right:-16vmax;top:20%;animation-delay:-6s}
+.pl-aurora i:nth-child(3){--a:#1f9d9d;left:22%;bottom:-26vmax;animation-delay:-11s}
+
+/* glowing border that travels around the main card */
+@property --pla{syntax:"<angle>";initial-value:0deg;inherits:false}
+#pvp .pl-main{border:1.5px solid transparent;background:linear-gradient(180deg,var(--card2),var(--card)) padding-box,conic-gradient(from var(--pla),#2c3878 0 60%,#7ff4ff 72%,#c77dff 82%,#2c3878 94%) border-box;animation:plorbit 7s linear infinite,plpop .45s ease-out}
+#pvp .pl-main:hover,#pvp .pl-main:focus-within{box-shadow:0 0 34px #5666f044}
+#pvp .pl-main.busy .pl-tools,#pvp .pl-main.busy .pv-rooms{pointer-events:none;opacity:.55}
+.pl-main.busy:after{content:"";position:absolute;left:18px;right:18px;top:0;height:3px;border-radius:3px;background:linear-gradient(90deg,transparent,#7ff4ff,transparent) 0 0/40% 100% no-repeat;animation:plload 1.1s linear infinite}
+
+/* ── toolbar ── */
+.pl-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding-bottom:16px;margin-bottom:16px;border-bottom:1px solid var(--line)}
+.pl-lbl{font:800 11px system-ui;letter-spacing:.12em;text-transform:uppercase;color:var(--mute);margin:0 2px}
+.pl-lbl~.pl-lbl{margin-left:12px}
+#pvp .pl-main button,#pvp .pl-dlg button.big{position:relative;overflow:hidden}
+#pvp button.pl-tb{display:inline-flex;align-items:center;gap:7px;padding:9px 13px;font-size:13px;font-weight:700;background:#1c2563;border-color:var(--line2);box-shadow:0 3px 0 #0d1350;transition:transform .15s,box-shadow .2s,filter .15s}
+#pvp button.pl-tb .pv-i{width:17px;height:17px;transition:transform .2s}
+#pvp button.pl-tb:hover:not(:disabled){transform:translateY(-3px);box-shadow:0 6px 0 #0d1350,0 0 20px #7d8dffaa}
+#pvp button.pl-tb:hover .pv-i{transform:scale(1.3) rotate(-10deg)}
+#pvp button.pl-tb.free{color:#06210f;background:linear-gradient(180deg,#52e89a,#22a863);border-color:#6be39a;box-shadow:0 3px 0 #136b3f}
+#pvp button.pl-tb.stk{color:#2a1a00;background:linear-gradient(180deg,#ffe27a,#f0a81a);border-color:#ffd24d;box-shadow:0 3px 0 #8a5a00}
+#pvp button.pl-tb.free .pv-i,#pvp button.pl-tb.stk .pv-i{filter:brightness(.35)}
+#pvp button.pl-tb.free:hover:not(:disabled){box-shadow:0 6px 0 #136b3f,0 0 24px #6be39acc}
+#pvp button.pl-tb.stk:hover:not(:disabled){box-shadow:0 6px 0 #8a5a00,0 0 24px #ffd24dcc}
+/* light sweep across the two main create buttons */
+#pvp button.pl-tb.free:after,#pvp button.pl-tb.stk:after{content:"";position:absolute;top:0;bottom:0;left:-60%;width:40%;background:linear-gradient(100deg,transparent,#fff9,transparent);transform:skewX(-20deg);animation:plsweep 3.6s ease-in-out infinite}
+#pvp button.pl-tb.stk:after{animation-delay:-1.8s}
+.pl-joinid{display:flex;gap:8px;margin-left:auto}
+#pvp .pl-joinid input{width:130px;padding:8px 12px;font-size:13px}
+#pvp .pl-joinid button{padding:8px 13px;font-size:13px;white-space:nowrap}
+.pl-rip{position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#fff;pointer-events:none;animation:plrip .6s ease-out forwards}
+
+/* ── list header + rows ── */
+.pl-head{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.pl-head .pv-ct h3{font-size:17px}
+.pl-head .pv-count{margin-left:6px}
+.pl-live{width:9px;height:9px;border-radius:50%;background:var(--green);box-shadow:0 0 0 0 #6be39a;animation:plping 1.8s ease-out infinite}
+.pv-rooms.pv-scroll{min-height:180px;padding-top:4px;overflow-x:hidden}
+.pv-room.lr{position:relative;overflow:hidden;flex:none;transition:transform .18s,border-color .18s,box-shadow .18s,background .18s}
+.pv-room.lr.new{animation:plslide .45s ease-out var(--d) both}
+.pv-room.lr:before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--green);opacity:.7}
+.pv-room.lr.staked:before{background:var(--gold)}
+.pv-room.lr:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(100deg,transparent 35%,#7d8dff2e 50%,transparent 65%);translate:-100% 0}
+.pv-room.lr:hover{transform:translateY(-2px);border-color:#7d8dff;background:#111a55;box-shadow:0 6px 18px #0008,0 0 18px #5666f055}
+.pv-room.lr:hover:after{translate:100% 0;transition:translate .7s ease}
+.pv-room.lr.full .pv-cnt{color:var(--red)}.pv-room.lr.full .pv-dots i.on{background:var(--red);border-color:var(--red)}
+.pv-room.lr .pv-dots{gap:2px}.pv-room.lr .pv-dots i{width:5px;height:12px;border-radius:2px}
+.pv-room.lr.staked .fee{text-shadow:0 0 10px #ffd24daa}
+#pvp .pv-room.lr button:hover:not(:disabled){transform:scale(1.07);box-shadow:0 0 20px #7d8dff}
+
+/* ── player name, one line under the list ── */
+.pl-name{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.pl-name label{display:inline-flex;align-items:center;gap:6px;font:800 11px system-ui;letter-spacing:.12em;text-transform:uppercase;color:var(--mute)}
+#pvp .pl-name input{width:240px;max-width:100%;padding:8px 12px;font-size:13px}
+#pvp .pl-name button{padding:8px 16px;font-size:13px}
+#pvp .pl-name .pl-hint{flex:1 1 260px;margin:0;font-size:12px;text-align:right}
+
+/* ── dialogs ── */
+#pvp .pl-dlg{width:min(380px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:20px;color:var(--ink);border:1px solid var(--line2);border-radius:20px;background:linear-gradient(180deg,#18226a,#0d1344);box-shadow:0 24px 70px #000c,0 0 40px #5666f066}
+#pvp .pl-dlg.wide{width:min(860px,calc(100vw - 24px))}
+#pvp .pl-dlg[open]{animation:plpop .28s cubic-bezier(.2,1.4,.4,1)}
+.pl-dlg::backdrop{background:#03061acc;backdrop-filter:blur(4px)}
+#pvp .pl-dlg h3{font-size:18px;margin-bottom:14px}
+#pvp .pl-dlg button.pl-x{position:absolute;right:12px;top:12px;padding:6px 10px;font-size:13px}
+#pvp .pl-dlg button.big{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:14px}
+#pvp .pl-dlg button.big b{margin:0 -3px}
+.pl-or{text-align:center;color:var(--mute);font-size:12px;margin:12px 0 10px!important}
+#pvp .pl-dlg:not([data-mode=stake]) .pl-only.stake,#pvp .pl-dlg:not([data-mode=quick]) .pl-only.quick,#pvp .pl-dlg:not([data-mode=private]) .pl-only.private{display:none}
+#pvp button.pl-chip.c100{--k:#c77d12}
+#pvp .pl-dlg .pv-how{border:0;background:none;box-shadow:none;padding:6px 0 0}
+
+@keyframes plshimmer{to{background-position:-250% 0}}
+@keyframes pldrift{to{transform:translate(8vmax,6vmax) scale(1.25)}}
+@keyframes plorbit{to{--pla:360deg}}
+@keyframes plpop{from{opacity:0;transform:translateY(14px) scale(.97)}}
+@keyframes plslide{from{opacity:0;transform:translateX(-28px)}}
+@keyframes plsweep{0%,55%{left:-60%}85%,100%{left:130%}}
+@keyframes plrip{from{opacity:.55}to{transform:scale(14);opacity:0}}
+@keyframes plping{70%,100%{box-shadow:0 0 0 8px #6be39a00}}
+@keyframes plload{from{background-position:-70% 0}to{background-position:170% 0}}
+
+@media (max-width:760px){
+  .pl-title{order:3;width:100%;margin:0!important}
+  .pl-tools .pl-lbl{width:100%;margin:2px 0 0}
+  #pvp button.pl-tb{flex:1 1 140px;justify-content:center}
+  .pl-joinid{width:100%;margin:4px 0 0}#pvp .pl-joinid input{flex:1;width:auto;min-width:0}
+  #pvp .pl-name input{flex:1;width:auto;min-width:0}#pvp .pl-name .pl-hint{text-align:left}
+  .pl-name label{width:100%}
+}
+@media (prefers-reduced-motion:reduce){#pvp *,#pvp *:before,#pvp *:after{animation:none!important}#pvp .pv-room.lr:after{display:none}}
+@media (max-width:760px){#pvp .pv-room.lr .pv-cnt{display:inline}}
