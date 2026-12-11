@@ -1,4 +1,4 @@
-import type { HatCtx, ItemModule, OutfitCtx } from "./types";
+import type { FaceCtx, HatCtx, ItemModule, OutfitCtx } from "./types";
 /* ═══ DANH SÁCH MÓN RIÊNG TỪNG TỆP — thêm món mới = thêm 1 dòng import + 1 tên vào ITEM_MODULES ═══ */
 // Giáng Sinh
 import * as xmasSanta from "./xmas/santa-fatigue";
@@ -27,6 +27,16 @@ import * as medBarbuta from "./medieval/barbuta-helm";
 import * as medKettle from "./medieval/kettle-hat";
 import * as medVisored from "./medieval/visored-barbute";
 
+// Kính (slot face) — mỗi mẫu một hình riêng
+import * as faceFire from "./face/fire";
+import * as faceCyber from "./face/cyber";
+import * as faceGhost from "./face/ghost";
+import * as faceSteam from "./face/steampunk";
+import * as faceHypno from "./face/hypno";
+import * as faceMatrix from "./face/matrix";
+import * as faceSnake from "./face/snake";
+import * as facePrism from "./face/prism";
+
 // Ngựa trọn bộ có giáp + hào quang (slot horse)
 import * as horseLava from "./horse/lava";
 import * as horseFrost from "./horse/frost";
@@ -40,9 +50,11 @@ import * as horseStorm from "./horse/storm";
 export const ITEM_MODULES: ItemModule[] = [
   xmasSanta, xmasElf, xmasCamo, xmasSnow, xmasReindeer, xmasDress, xmasBeret, xmasBoonie, xmasUshanka, xmasElves, xmasCap, xmasCapDx,
   medRoyal, medPaladin, medCrusader, medVanguard, medDread, medTunic, medKnight, medSallet, medBascinet, medBarbuta, medKettle, medVisored,
+  faceFire, faceCyber, faceGhost, faceSteam, faceHypno, faceMatrix, faceSnake, facePrism,
   horseLava, horseFrost, horseRoyal, horseVenom, horseVoid, horseSteel, horseReindeer, horseStorm,
 ];
 /** id món → hàm dựng (robloxHead.ts gọi cho mũ, soldier.ts gọi cho áo). */
 export const HAT_MODELS: Record<string, (c: HatCtx) => void> = {};
 export const OUTFIT_MODELS: Record<string, (c: OutfitCtx) => void> = {};
-for (const m of ITEM_MODULES) { if (m.meta.slot === "head") HAT_MODELS[m.meta.id] = m.build as (c: HatCtx) => void; else if (m.meta.slot === "outfit") OUTFIT_MODELS[m.meta.id] = m.build as (c: OutfitCtx) => void; }
+export const FACE_MODELS: Record<string, (c: FaceCtx) => void> = {};
+for (const m of ITEM_MODULES) { if (m.meta.slot === "head") HAT_MODELS[m.meta.id] = m.build as (c: HatCtx) => void; else if (m.meta.slot === "outfit") OUTFIT_MODELS[m.meta.id] = m.build as (c: OutfitCtx) => void; else if (m.meta.slot === "face") FACE_MODELS[m.meta.id] = m.build as (c: FaceCtx) => void; }

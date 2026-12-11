@@ -34,7 +34,19 @@ export interface OutfitCtx {
   g: THREE.Group; hip: THREE.Group; armL: THREE.Group; armR: THREE.Group; legL: THREE.Group; legR: THREE.Group;
   def: any; part: (parent: THREE.Object3D) => OutfitPart; shade: (hex: number, f: number) => number;
 }
+/**
+ * Dữ liệu cho build() của KÍNH (slot face, look.def.face = { kind: "item", id, c }). Toạ độ PX trong hệ đầu như mũ: mắt ở y ≈ yE (2.75), hai mắt x = ±1.6, mặt nhìn +z.
+ * Bốn "bộ dựng" cho bốn kiểu vật liệu:  M = vật liệu thường (khung, gọng — sáng tối theo ánh sáng cảnh) · G = bóng kim loại · GL = KÍNH TRONG SUỐT (mờ ~38%) · E = TỰ PHÁT SÁNG (không bị tối khi vào bóng: lửa, neon, mã Matrix…).
+ * surf(y, psi, off) = điểm trên mặt đầu (psi 0 = chính diện, + sang +x) · surfZ(x, y) = độ sâu mặt trước đầu tại (x, y).
+ */
+export interface FaceCtx {
+  M: SB; G: SB; GL: SB; E: SB;
+  V: (x: number, y: number, z: number) => THREE.Vector3;
+  surf: (y: number, psi: number, off?: number) => THREE.Vector3;
+  surfZ: (x: number, y: number) => number;
+  yE: number; f: any;
+}
 export interface ItemModule {
   meta: ItemMeta; look: Look;
-  build?: ((c: HatCtx) => void) | ((c: OutfitCtx) => void);   // món ngựa (slot horse) không có hình dựng riêng — giáp dựng trong world/horseGear.ts
+  build?: ((c: HatCtx) => void) | ((c: OutfitCtx) => void) | ((c: FaceCtx) => void);   // món ngựa (slot horse) không có hình dựng riêng — giáp dựng trong world/horseGear.ts
 }
