@@ -32,7 +32,8 @@ export const NETH = {
   onExtra: (_m: Msg) => {},
   onShot: (_by: number, _o: THREE.Vector3, _e: THREE.Vector3) => {},   // master: a human fired (bots nearby look for him)
   onSay: (_m: Msg) => {},                                               // master: a bot said something
-  onWanted: (_on: boolean) => {},                                       // master: show / hide my WANTED sign
+  onWanted: (_on: boolean) => {},
+  onMaster: () => {},                                                   // I just became the bot master (the old one left): resume what it was directing                                       // master: show / hide my WANTED sign
 };
 
 interface Tgt { x: number; y: number; z: number; r: number; l: number; b: number; p: number; a: number; k: number; e: number; h: number; g: number; q: number; u: number; d: number }
@@ -61,7 +62,8 @@ function electMaster() {
   for (let j = 0; j < NET.humanCount; j++) { if (j === G.slot) continue; if (!NET.gone.has(j) && j < best) best = j; }
   if (best !== NET.master) {
     const was = NET.master; NET.master = best;
-    if (best === G.slot && was !== G.slot) for (const e of entities) if (e.i !== G.slot && !isHuman(e.i)) { e.tx = e.x; e.tz = e.z; e.wait = 0; }   // I just became the bot master: continue from where each bot stands
+    if (best === G.slot && was !== G.slot) for (const e of entities) if (e.i !== G.slot && !isHuman(e.i)) { e.tx = e.x; e.tz = e.z; e.wait = 0; }
+    if (best === G.slot && was !== G.slot) NETH.onMaster();   // I just became the bot master: continue from where each bot stands
   }
 }
 

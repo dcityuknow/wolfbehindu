@@ -64,6 +64,10 @@ export async function fetchStatuses(slots: number[]): Promise<number[]> {
 }
 /** Chạy lượt Bot theo lô (contract giới hạn BOTS_PER_TX Bot/tx để không vượt ngân sách FHE). Tuần tự hoá để không gọi trùng. */
 let botLock: Promise<unknown> = Promise.resolve();
+/** PvP: người chơi KHÔNG phải master tạm thời đóng vai master (mở họp / kiểm phiếu / chạy bot) khi master im lặng (ví kẹt, treo máy…). Hợp đồng cho phép bất kỳ thành viên nào gọi các hàm này. */
+let backup = false;
+export async function asBackupMaster<T>(fn: () => Promise<T>): Promise<T> { backup = true; try { return await fn(); } finally { backup = false; } }
+const drives = () => !NET.on || isMaster() || backup;
 const serial = <T,>(f: () => Promise<T>): Promise<T> => (botLock = botLock.then(f, f)) as Promise<T>;
 /** The soldiers are NOT wallets: they are slots the contract plays itself (BOTS_PER_TX per tx, to stay inside the FHE budget), so there is nothing
  *  to "sign per bot". What made it slow was waiting for each batch to be mined (~1 block each). Now ALL the batches needed are sent back-to-back
@@ -78,7 +82,7 @@ async function sendBatches(n: number, label: (left: number) => string, send: () 
   });
 }
 export const botsCatchUp = () => serial(async () => {
-  if (NET.on && !isMaster()) return;   // PvP: only the bot master drives the on-chain bot turns
+  if (!drives()) return;   // PvP: only the bot master drives the on-chain bot turns
   for (let k = 0; k < 3; k++) {   // normally one round is enough; the loop re-checks in case a batch was skipped
     const n = Number(await ctx.game.pendingBotTurns(ctx.roomId)); if (!n) return;
     await sendBatches(n, (left) => lt("🪖 AI soldiers take their turn on-chain (tasks / hidden moves) — {0} to move", left), () => op().runBotTurns(ctx.roomId));
@@ -123,7 +127,7 @@ async function botsVoteAsDebated(plan: number[]) {
   });
 }
 export const botsVote = () => serial(async () => {
-  if (NET.on && !isMaster()) return;
+  if (!drives()) return;
   if (botPlan && ctx.opGame && (await canBiasedVotes())) {   // only with the session wallet: otherwise it would be 10 wallet popups
     try { await botsVoteAsDebated(botPlan); } catch (e: any) { toast(lt("↻ Bot ballots: falling back to random ({0})", String(e.shortMessage || e.reason || e.message || "").slice(0, 60))); }
   }
@@ -148,6 +152,11 @@ export async function castVote(target: number) {
 export async function tallyAndFinalize() {
   await botsVote();
   await tx("Tally votes", () => op().tallyVotes(ctx.roomId));
+  const d = await publicDecryptPending();
+  return tx("Submit decryption proof", () => op().finalizeTally(ctx.roomId, d.abiEncodedClearValues, d.decryptionProof));
+}
+/** Tally đã được yêu cầu (phase Tallying) nhưng người gọi mất tích: chỉ cần giải mã công khai + nộp bằng chứng. */
+export async function finalizeTallyOnly() {
   const d = await publicDecryptPending();
   return tx("Submit decryption proof", () => op().finalizeTally(ctx.roomId, d.abiEncodedClearValues, d.decryptionProof));
 }

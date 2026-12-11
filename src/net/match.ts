@@ -4,7 +4,7 @@ import { G } from "../state";
 import { ctx } from "../web3/context";
 import { applyLooks } from "../profile/apply";
 import { rebuildForMatch } from "../profile/start";
-import { fetchMyRole, fetchStatuses, getRoom, callMeeting, proveDeath, blockNow, roomEventsSince } from "../web3/chain";
+import { fetchMyRole, fetchStatuses, getRoom, callMeeting, proveDeath, blockNow, roomEventsSince, asBackupMaster, tallyAndFinalize, finalizeTallyOnly } from "../web3/chain";
 import { showHud, setRoleLabel, roleSplash } from "../ui/hud";
 import { spawnAll, markDead, entities } from "../world/characters";
 import { clearBlood } from "../world/fx";
@@ -16,9 +16,9 @@ import { resetHorses } from "../world/horses";
 import { seedSquad } from "../config";
 import { startNet, NETH, netSend } from "./net";
 import { NET, isMaster, isHuman } from "./state";
-import { openCall, pvpChatLine } from "../gameplay/meeting";
+import { openCall, pvpChatLine, remoteCallCancel, cancelCallByShot } from "../gameplay/meeting";
 import { debateRemote } from "../gameplay/debate";
-import { hurtPlayer, onPlayerShot, remoteSay, showWanted, brandHuman, resetBrands } from "../gameplay/hostile";
+import { hurtPlayer, onPlayerShot, remoteSay, showWanted, brandHuman, resetBrands, clearSweep, resumeSweep } from "../gameplay/hostile";
 import { netHurtBot, netExplode } from "../gameplay/combat";
 
 /**
@@ -47,9 +47,10 @@ NETH.onShot = (by, o, e) => {   // a human on another machine fired: I run the b
 };
 NETH.onSay = (m) => remoteSay(Number(m.i), String(m.x ?? ""), !!m.sh, typeof m.v === "string" ? m.v : Number(m.v) || 0);
 NETH.onWanted = (on) => showWanted(on);
+NETH.onMaster = () => resumeSweep();
 NETH.onGrenade = (m) => netExplode(Number(m.x), Number(m.y), Number(m.z), !!m.w, !!m.b);
 NETH.onPeer = (slot, up) => { if (!up && slot < NET.humanCount && slot !== G.slot && G.phase !== "end") toast("⚠ Player " + (slot + 1) + " left — the AI takes over their soldier"); };
-NETH.onExtra = (m) => { if (m.t === "acted" && typeof m.s === "number") acted.add(m.s); else if (m.t === "brand" && m.s === NET.master && Number(m.v) === G.slot) brandHuman(G.slot); else if ((m.t === "ds" || m.t === "dsc") && m.s === NET.master) debateRemote(m); };   // the master directs the meeting argument; everybody else performs it
+NETH.onExtra = (m) => { if (m.t === "acted" && typeof m.s === "number") acted.add(m.s); else if (m.t === "brand" && m.s === NET.master && Number(m.v) === G.slot) brandHuman(G.slot); else if (m.t === "cshot" && isMaster() && typeof m.s === "number" && entities[Number(m.v)] && entities[m.s]) cancelCallByShot(entities[Number(m.v)], entities[m.s]); else if (m.t === "ccancel" && m.s === NET.master && m.s !== G.slot) remoteCallCancel(Number(m.v), Number(m.by)); else if (m.t === "cend" && m.s === NET.master) clearSweep(); else if ((m.t === "ds" || m.t === "dsc") && m.s === NET.master) debateRemote(m); };   // the master directs the meeting argument; everybody else performs it
 
 export interface MatchOpts { roomId: bigint; slot: number; humanCount: number; offline?: boolean; role?: 0 | 1 }
 export async function startPvpMatch(o: MatchOpts) {
@@ -111,10 +112,15 @@ export async function pvpOpenMeeting() {
     while (waiting() && Date.now() - t0 < 25000) await sleep(400);
     if (Number((await getRoom()).phase) !== 2) await callMeeting();
   } else {
-    const t0 = Date.now();
+    const t0 = Date.now(); let lastTry = 0;
     for (;;) {
       if (Number((await getRoom()).phase) === 2) break;
-      if (isMaster() && Date.now() - t0 > 30000) { await callMeeting(); break; }   // the old master is gone: I took over
+      // the master is silent (wallet stuck, frozen tab, gone…): after a delay staggered by slot, ANY player opens the meeting (the contract allows every member to)
+      if (Date.now() - t0 > backupDelay(30000) && Date.now() - lastTry > 30000) {
+        lastTry = Date.now(); toast("⚠ The host is not answering — I open the meeting myself");
+        try { await asBackupMaster(() => callMeeting()); } catch { /* somebody else opened it first */ }
+        continue;
+      }
       if (Date.now() - t0 > 150000) throw new Error("meeting was not opened");
       await sleep(1500);
     }
@@ -127,14 +133,20 @@ export async function pvpOpenMeeting() {
 export async function pvpMeetingResult(tally: (() => Promise<any>) | null): Promise<{ name: string; args: any }[]> {
   if (NET.offline) { await sleep(800); return []; }
   if (tally) { await tally(); return roomEventsSince(meetBlock - 2); }
-  const t0 = Date.now();
+  const t0 = Date.now(); let lastTry = 0;
   for (;;) {
     const ph = Number((await getRoom()).phase);
     if (ph !== 2 && ph !== 3) break;
-    if (isMaster() && Date.now() - t0 > 20000) { try { await tallyFallback(); } catch { /* somebody else did it */ } }
+    if (Date.now() - t0 > backupDelay(20000) && Date.now() - lastTry > 40000) { lastTry = Date.now(); try { await tallyFallback(); } catch { /* somebody else did it / the vote is still open */ } }
     if (Date.now() - t0 > 240000) throw new Error("the vote was not counted");
     await sleep(2000);
   }
   return roomEventsSince(meetBlock - 2);
 }
-async function tallyFallback() { const { tallyAndFinalize } = await import("../web3/chain"); await tallyAndFinalize(); }
+/** Backup for a silent master: phase Voting -> bots vote + tally + finalize; phase Tallying (the master died after tallyVotes) -> only finalize. Later slots wait longer, so one player acts, not all at once. */
+const backupDelay = (ms: number) => ms + Math.max(0, G.slot) * 4000;
+async function tallyFallback() {
+  const ph = Number((await getRoom()).phase);
+  if (ph === 3) await asBackupMaster(() => finalizeTallyOnly());
+  else if (ph === 2) await asBackupMaster(() => tallyAndFinalize());
+}

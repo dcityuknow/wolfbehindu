@@ -140,4 +140,17 @@ export const EN: Dict = {
   "mk.won": "🏆 You won — the item is in your inventory", "mk.lost": "You did not win", "mk.sold": "Sold to {0}", "mk.noSale": "Nobody reached the starting price — item returned to the seller", "mk.closed": "Round closed, waiting to settle", "mk.cancelled": "Cancelled", "mk.refunded": "✓ Refund claimed",
   "mk.dPick": "Pick an item on the right to try it on the character and bid.", "mk.dResults": "Results of the auctions you took part in.", "mk.view": "View", "mk.shopOld": "The market contract in use is an OLD version (no system shop), so the market is empty. Close the game and start it again with CHAY.bat (or `npm start -- --fresh`) to deploy the new contract.", "mk.shopEmpty": "The shop has not been stocked yet. Run `node scripts/shop.mjs` with the wallet that deployed the market (or redeploy with CHAY.bat), then reopen the market.", "mk.cat.all": "All", "mk.shop": "Shop", "mk.stock": "Stock {0}/{1}", "mk.emptyCat": "No auctions in this category yet.", "mk.shopOpening": "The shop is opening its auctions… (a few items per transaction, please wait)", "mk.noSaleShop": "Nobody reached the starting price — the copy went back to the shop stock",
   "mk.invalid": "Invalid number", "mk.done": "Done", "mk.legal": "This is a TEST network (Sepolia, test cUSDT, no real money). On a real network, trading items for tokens may be regulated depending on the country.",
+
+  /* ── FHE Console (gameplay/quiz.ts) ── */
+  "qz.sub": "SEAL-CORE TERMINAL · ciphertext link OK", "qz.q": "Question {0}/{1}", "qz.right": "CORRECT", "qz.wrong": "WRONG — the seal loosens",
+  "qz.next": "Next", "qz.retry": "Recalibrate", "qz.pass": "SEAL UNLOCKED", "qz.fail": "SEAL SLIPPED",
+  "qz.brief.radio": "The detonation pulse arrives encrypted — nobody can read it, yet it can still be worked on. Show you understand FHE to jam it.",
+  "qz.brief.decode": "The altar glyphs are types: each one says what a sealed value is. Read them right and the lock turns.",
+  "qz.brief.fire": "The feed's key is split among many hands — no single one can open it. Show you know how the key-holders work.",
+  "qz.brief.water": "Tighten all five bolts without peeking at which one is loose: make every move, then select the result.",
+  "qz.brief.supply": "The backup codes sit in a cabinet with an access list. Only allowed addresses open it — just like this game guards its secrets.",
+  "qz.win.radio": "Pulse scrambled. The trigger is deaf.", "qz.win.decode": "Glyphs aligned. The lock turns.", "qz.win.fire": "Feed cut. The statue goes dark.",
+  "qz.win.water": "Bolts locked. The seal holds.", "qz.win.supply": "Cabinet open. Codes secured.",
+  "qz.lose.radio": "Signal slips through — recalibrate.", "qz.lose.decode": "Glyph unreadable — try new carvings.", "qz.lose.fire": "Current surges back — try again.",
+  "qz.lose.water": "A bolt slips — start the sequence again.", "qz.lose.supply": "Access denied — request again.",
 };

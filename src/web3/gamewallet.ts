@@ -184,3 +184,12 @@ export async function ensureGas(onNote: (m: string) => void = () => {}) {
   if ((await provider.getBalance(w.address)) < MIN) throw new Error(lt("Game wallet has no gas yet"));
   await unstickGameWallet(onNote).catch((e) => console.warn("[unstick]", e));
 }
+
+/** Cổng vào PvP: ví game phải đủ gas VÀ không còn giao dịch kẹt (nonce pending == nonce đã mined). Nếu chưa sạch thì CHẶN (ném lỗi) — vào phòng với ví kẹt
+ *  thì không vote / không chứng minh cái chết được và có thể làm cả phòng chờ. */
+export async function ensureReady(onNote: (m: string) => void = () => {}): Promise<void> {
+  await ensureGas(onNote);
+  const w = await unlockGameWallet();
+  const [latest, pending] = await Promise.all([provider.getTransactionCount(w.address, "latest"), provider.getTransactionCount(w.address, "pending")]);
+  if (pending > latest) throw new Error(lt("Your game wallet still has {0} stuck transaction(s) that are being replaced. Wait a minute and try again.", String(pending - latest)));
+}

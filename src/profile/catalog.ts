@@ -1,4 +1,4 @@
-import type { EyeLook, GunSkin, Item, Look, Rarity, Slot } from "./types";
+import { GLOVE_STYLES, type EyeLook, type GloveSkin, type GunSkin, type Item, type Look, type Rarity, type Slot } from "./types";
 import { ITEM_MODULES } from "../items";
 
 /** Danh mục vật phẩm. Thêm món mới = thêm 1 dòng cuối mảng với tokenId mới (không bao giờ đổi / tái dùng tokenId cũ). */
@@ -19,6 +19,8 @@ function previewOf(l: Look): string {
 const hat = (kind: string, c: number | "uni", extra: Record<string, unknown> = {}): Look => ({ t: "def", def: { hat: { kind, c, ...extra } } });
 const uni = (pal: number[], kind: string, seed: number, extra: Record<string, unknown> = {}): Look => ({ t: "def", def: { uni: { pal, kind, seed }, ...extra } });
 const eye = (e: EyeLook): Look => ({ t: "eyes", eyes: e });
+/** Găng có skin (giáp / hào quang / hiệu ứng): gloveColor = màu nền (các chỗ cũ vẫn đọc được), gloveSkin = kiểu dáng + bảng màu (world/gloveSkin.ts). */
+const glove = (g: GloveSkin): Look => ({ t: "def", def: { gloveColor: g.c1, gloveSkin: { ...g } } });
 const gun = (g: "pistol" | "rifle" | "sniper", skin: GunSkin): Look => ({ t: "gun", gun: g, skin });
 /** Ngựa nguyên con: màu lông + (tuỳ chọn) bộ yên riêng. */
 const coat = (body: number, mane: number, light: number, hoof: number, muzzle: number, saddle?: [number, number, number]): Look =>
@@ -52,6 +54,16 @@ export const ITEMS: Item[] = [
   I("gloves.tan", "gloves", 21, "uncommon", "Găng cát", "Tan gloves", { t: "def", def: { gloveColor: 0x9a8458 } }, { unlock: "ach.firstKill" }),
   I("gloves.red", "gloves", 22, "rare", "Găng đỏ", "Red gloves", { t: "def", def: { gloveColor: 0x9a2424 } }),
   I("gloves.blue", "gloves", 23, "rare", "Găng xanh", "Blue gloves", { t: "def", def: { gloveColor: 0x2a4c8a } }),
+  /* ── găng có skin: giáp + hiệu ứng (tokenId 119+; kiểu dáng dựng ở world/gloveSkin.ts) ── */
+  I("gloves.tactical", "gloves", 119, "rare", "Găng chiến thuật", "Tactical gloves", glove({ style: "tactical", c1: 0x8f7f52, c2: 0x1b1c1e, c3: 0x4d4a31 })),
+  I("gloves.dragon", "gloves", 120, "epic", "Găng rồng lửa", "Dragonfire gauntlets", glove({ style: "dragon", c1: 0x5c0f06, c2: 0x1c0905, c3: 0xff7a1a, glow: 0xff5a14 })),
+  I("gloves.tech", "gloves", 121, "epic", "Găng công nghệ", "Cyber-tech gloves", glove({ style: "tech", c1: 0x30475f, c2: 0x0d141c, c3: 0x2ee6ff })),
+  I("gloves.gold", "gloves", 122, "legendary", "Găng vàng hoàng kim", "Imperial gold gauntlets", glove({ style: "gold", c1: 0xd9a41e, c2: 0x6e4a0a, c3: 0xe0213f, glow: 0xffd24a })),
+  I("gloves.shadow", "gloves", 123, "epic", "Găng bóng đêm", "Nightshade gloves", glove({ style: "shadow", c1: 0x241a31, c2: 0x0b0812, c3: 0xa550ff })),
+  I("gloves.ice", "gloves", 124, "epic", "Găng băng giá", "Frostbite gauntlets", glove({ style: "ice", c1: 0x8fd0ec, c2: 0x3b82b2, c3: 0xe9fbff, glow: 0x7fe3ff })),
+  I("gloves.venom", "gloves", 125, "rare", "Găng độc dược", "Venom gloves", glove({ style: "venom", c1: 0x24521a, c2: 0x0b1807, c3: 0x8dff2e })),
+  I("gloves.thunder", "gloves", 126, "epic", "Găng sấm sét", "Thunder gauntlets", glove({ style: "thunder", c1: 0x2b3658, c2: 0x10162b, c3: 0xffe840, glow: 0x7cc4ff })),
+  I("gloves.neon", "gloves", 127, "legendary", "Găng neon cầu vồng", "Rainbow neon gloves", glove({ style: "neon", c1: 0x15151f, c2: 0x07070b, c3: 0xff3df0 })),
   /* ── ba lô (back): kích thước cố định 7×8×2 px, chỉ đổi màu ── */
   I("back.pack.olive", "back", 24, "common", "Ba lô ô-liu", "Olive pack", { t: "def", def: { pack: 0x5a6a3a } }, { free: true }),
   I("back.pack.tan", "back", 25, "uncommon", "Ba lô cát", "Tan pack", { t: "def", def: { pack: 0x9a8458 } }),
@@ -134,7 +146,7 @@ export const SLOT_ICON: Record<Slot, string> = { outfit: "🪖", head: "🎩", f
 export const itemName = (it: Item, lang: string) => (lang === "vi" ? it.name.vi : it.name.en);
 
 /** Khoá được phép ghi đè vào định nghĩa lính (soldier.ts). Không có khoá nào ngoài danh sách này — nên vật phẩm KHÔNG thể đổi kích thước / hitbox / tầm nhìn. */
-export const DEF_KEYS = ["uni", "vest", "pouch", "tabs", "boots", "belt", "knee", "hat", "gloveColor", "pack", "face", "eyes", "outfitItem"] as const;
+export const DEF_KEYS = ["uni", "vest", "pouch", "tabs", "boots", "belt", "knee", "hat", "gloveColor", "gloveSkin", "pack", "face", "eyes", "outfitItem"] as const;
 export const HAT_KINDS = ["pith", "beret", "cap", "boonie", "ushanka", "helmet", "item", "none"] as const;
 export const FACE_KINDS = ["glasses", "shades"] as const;
 
@@ -150,6 +162,7 @@ export function validateCatalog(items: Item[] = ITEMS): string[] {
       for (const k of Object.keys(it.look.def)) if (!(DEF_KEYS as readonly string[]).includes(k)) err.push(`${it.id}: khoá cấm ${k}`);
       const h = (it.look.def as any).hat; if (h && !(HAT_KINDS as readonly string[]).includes(h.kind)) err.push(`${it.id}: kiểu mũ lạ ${h.kind}`);
       const f = (it.look.def as any).face; if (f && !(FACE_KINDS as readonly string[]).includes(f.kind)) err.push(`${it.id}: kiểu kính lạ ${f.kind}`);
+      const gs = (it.look.def as any).gloveSkin; if (gs && !(GLOVE_STYLES as readonly string[]).includes(gs.style)) err.push(`${it.id}: kiểu găng lạ ${gs.style}`);
     }
   }
   if (items.length < 30) err.push("ít hơn 30 món");

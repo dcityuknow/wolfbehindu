@@ -2,6 +2,8 @@ import { Contract, ZeroHash } from "ethers";
 import deployment from "../config/deployment.json";
 import { ctx } from "./context";
 import { tx, parseEvents } from "./chain";
+import { ensureReady } from "./gamewallet";
+import { toast } from "../ui/dom";
 import { kms, userDecryptAt } from "./fhe";
 import { hasVault, vaultAddress, vaultC } from "./modules";
 
@@ -34,6 +36,7 @@ export async function myTokenBalance(): Promise<bigint | null> {
 
 /** stake = 0 -> free room. isPublic -> listed in Quick Match. */
 export async function createRoom(stake: bigint, isPublic = false): Promise<bigint> {
+  await ensureReady((m) => toast(m));   // ví game sạch (không kẹt nonce) mới được mở phòng
   if (stake > 0n) await ensureOperator();
   let r: any;
   if (isPublic) r = await tx(stake > 0n ? "Create public staked room (encrypted stake)" : "Create public room", () => ctx.game.createOpenRoom(stake, { gasLimit: FHE_GAS }));
@@ -69,11 +72,12 @@ export async function openRooms(from = 0n, scan = 120): Promise<{ rooms: OpenRoo
   return { rooms, next: low };
 }
 export async function joinRoom(id: bigint, stake: bigint) {
+  await ensureReady((m) => toast(m));   // ví game sạch mới được vào phòng: ví kẹt sẽ làm cả phòng phải chờ
   if (stake > 0n) await ensureOperator();
   await tx(stake > 0n ? "Join room (encrypted stake)" : "Join room", () => ctx.game.joinRoom(id, { gasLimit: FHE_GAS }));
   ctx.roomId = id;
 }
-export const startRoom = () => tx("Deal encrypted roles (FHE)", () => ctx.game.startGame(ctx.roomId, { gasLimit: FHE_GAS }));
+export const startRoom = async () => { await ensureReady((m) => toast(m)); return tx("Deal encrypted roles (FHE)", () => ctx.game.startGame(ctx.roomId, { gasLimit: FHE_GAS })); };
 export const cancelRoom = () => tx("Cancel room", () => ctx.game.cancelRoom(ctx.roomId));
 export const abortStalled = () => tx("Abort stalled game", () => ctx.game.abortStalled(ctx.roomId));
 export const claimRefund = () => tx("Claim refund (encrypted)", () => vaultC().claimRefund(ctx.roomId, { gasLimit: FHE_GAS }));

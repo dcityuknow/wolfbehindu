@@ -12,6 +12,12 @@ export interface GunSkin { furniture?: number; accent?: number; body?: number; s
 export interface HorseCoatLook { body: number; mane: number; light: number; hoof: number; muzzle: number; legs?: number }
 export interface SaddleLook { pad: number; leather: number; dark: number }
 
+/** SKIN GĂNG TAY (slot gloves): kiểu dáng + bảng màu. Dữ liệu thuần — phần dựng hình (giáp, gai, móng, vân phát sáng, hào quang, hạt) nằm ở world/gloveSkin.ts.
+ *  c1 = màu nền găng · c2 = màu tối (khớp, viền, giáp phụ) · c3 = màu nhấn / vân phát sáng / đá quý · glow = màu hào quang (bỏ trống = lấy c3). Chỉ ngoại hình. */
+export const GLOVE_STYLES = ["tactical", "dragon", "tech", "gold", "shadow", "ice", "venom", "thunder", "neon"] as const;
+export type GloveStyle = (typeof GLOVE_STYLES)[number];
+export interface GloveSkin { style: GloveStyle; c1: number; c2: number; c3: number; glow?: number }
+
 /** MẮT ANIME (slot eyes): màu tròng (rìa → tâm), đồng tử, mi, phấn mắt, má hồng, hào quang phát sáng, sao lấp lánh. Chỉ ngoại hình — vẽ ở world/eyeTex.ts + eyeRig.ts. */
 export type EyePupil = "round" | "slit" | "star" | "heart" | "cross" | "ring" | "swirl" | "none";
 export type EyeSparkle = "none" | "stars" | "gems" | "hearts" | "snow";
