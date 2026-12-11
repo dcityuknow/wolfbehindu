@@ -12,7 +12,7 @@ for (const a of ACHIEVEMENTS) assert.equal(BY_ID[a.reward].unlock, a.id, a.id); 
 // vật phẩm không thể đổi chiến đấu: kết quả look chỉ có các khoá ngoại hình
 const all = Object.fromEntries(ITEMS.map((i) => [i.slot, i.id])) as any;
 const L = lookOf(all, () => true);
-const allowed = new Set(["uni", "vest", "pouch", "tabs", "boots", "belt", "knee", "hat", "gloveColor", "pack", "face", "eyes", "outfitItem"]);
+const allowed = new Set(["uni", "vest", "pouch", "tabs", "boots", "belt", "knee", "hat", "gloveColor", "gloveSkin", "pack", "face", "eyes", "outfitItem"]);
 for (const k of Object.keys(L.def)) assert(allowed.has(k), k); ok("look chỉ chứa khoá ngoại hình");
 assert.deepEqual(Object.keys(lookOf({ outfit: "outfit.cn" }, () => false).def), []); ok("món không sở hữu bị bỏ qua");
 assert.equal(lookOf({}, () => false, { slot: "head", id: "head.cap.gold" }).def.hat !== undefined, true); ok("xem thử món chưa sở hữu");
