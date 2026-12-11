@@ -3,6 +3,7 @@ import { $ } from "./dom";
 import { GUNS } from "../config";
 import { W, MV } from "../weaponState";
 import { G } from "../state";
+import { me } from "../world/characters";
 
 /** HUD vũ khí GỌN (góc dưới phải, phía trên nút bấm — không che khung radio/thông báo ở góc dưới trái): ô chọn súng 1-4, tên súng + đạn + lựu đạn trên một dòng, thanh máu/nạp đạn mỏng + dấu trúng đạn giữa màn hình. */
 const hud = $("#hud");
@@ -16,7 +17,7 @@ const el = { name: $("#wpName"), mag: $("#wpMag"), res: $("#wpRes"), gren: $("#w
 let last = "";
 
 export function updateWeaponHud() {
-  const show = G.phase === "play" && !G.ghost && !G.mini, d = show ? "block" : "none";
+  const show = G.phase === "play" && !G.ghost && !G.mini && me().seat < 0, d = show ? "block" : "none";
   if (wp.style.display !== d) wp.style.display = d;
   if (!show) return;
   const g = GUNS[W.cur], key = [W.cur, W.ammo[W.cur], W.reserve[W.cur], W.grenades, W.nade].join("|");

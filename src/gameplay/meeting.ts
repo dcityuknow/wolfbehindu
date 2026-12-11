@@ -7,7 +7,7 @@ import { G } from "../state";
 import { entities, bodies, markDead, me, setAlerts } from "../world/characters";
 import type { Entity } from "../types";
 import { nearestFreeSeat, sit, standAll } from "./seats";
-import { brandSpy, brandHuman, isBranded } from "./hostile";
+import { brandSpy, brandHuman, isBranded, beginSweep, armSweep } from "./hostile";
 import { NAMES, NO_TARGET, CALL_SECONDS, CAMP_REACH, MEET_SECONDS } from "../config";
 import { beginTribunal } from "./tribunal";
 import { locale } from "../i18n";
@@ -45,6 +45,25 @@ export function openCall(why: string, caller: number, remote = false) {
   void botsCatchUp().catch(() => {});
   if (G.role === 0) void ensureActed();
 }
+/** Dọn trạng thái "đang chờ họp" khi cuộc họp bị hủy: tắt thanh đếm ngược, mọi người đứng dậy khỏi ghế, quay lại tự do. */
+function dropCall(victim: number) {
+  G.call = null; $("#callbar").style.display = "none"; setAlerts(() => false, 0);
+  G.reporting = false; G.reporter = -1; standAll(); scheduleDummyAct();
+  toast(UI.callShotCancel(NAMES[victim]));
+}
+/** Có người bắn trúng một bot khi đang chờ họp (đếm ngược 30 s): chỉ GIÁN ĐIỆP mới giết người → cuộc họp HỦY ngay. Cả đội đứng dậy, quét mắt nhìn quanh tìm người bắn
+ *  (hostile.ts › beginSweep), rồi quy phát súng cho người đó: bị coi là gián điệp, cả đội truy sát. Trả về true nếu đã hủy họp (để combat.ts bỏ qua phản ứng "bị bắn" thường).
+ *  PvP: bot chỉ bị trúng đạn trên máy master → master quyết định và báo "ccancel" cho các máy còn lại. */
+export function cancelCallByShot(victim: Entity, by: Entity): boolean {
+  if (!G.call || G.phase !== "play") return false;
+  if (NET.on && !isMaster()) return false;
+  dropCall(victim.i);
+  if (NET.on) netSend({ t: "ccancel", v: victim.i, by: by.i });
+  beginSweep(by.i);
+  return true;
+}
+/** PvP: master báo cuộc họp đã bị hủy vì có người bắn bot — máy này chỉ dọn trạng thái chờ họp (việc quy kết do master lo). */
+export function remoteCallCancel(victim: number, by: number) { armSweep(by); if (G.call && G.phase === "play") dropCall(victim); }
 /** Người chơi (E) gần lửa trại: ngồi vào ghế trống gần nhất; nếu chưa có cuộc họp thì chính việc ngồi này gọi họp. */
 export function trySit() {
   const m = me(); if (G.ghost || m.seat >= 0 || G.phase !== "play") return false;

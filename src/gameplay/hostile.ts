@@ -1,4 +1,4 @@
-import { NET, aiHere, isMaster } from "../net/state";
+import { NET, aiHere, isMaster, isHuman } from "../net/state";
 import { netSend } from "../net/net";
 import { hitPlayer } from "../world/hitreact";
 import { emit } from "../events";
@@ -35,7 +35,7 @@ import type { Entity } from "../types";
  *  If an accusation is already out and an investigator arrives and sees you, the witnesses' word is enough and they turn hostile too.
  * Combat itself is client-side; only the final death/game-over is written on-chain (a teammate's real death still only comes from the spy via the contract).
  */
-interface M { mood: 0 | 1 | 2 | 3 | 4; ix: number; iz: number; t: number; since: number; q: number; cd: number; burst: number; rest: number; react: number; say: number; nades: number; nc: number; sw: number; mv: number; mvT: number; sd: number; cov: [number, number] | null; am: Record<string, number>; rl: number; rlOn: boolean; swt: number; st: number; spot: number; hint: number; hp: number; base: number; hurt: boolean }
+interface M { mood: 0 | 1 | 2 | 3 | 4 | 5; ix: number; iz: number; t: number; since: number; q: number; cd: number; burst: number; rest: number; react: number; say: number; nades: number; nc: number; sw: number; mv: number; mvT: number; sd: number; cov: [number, number] | null; am: Record<string, number>; rl: number; rlOn: boolean; swt: number; st: number; spot: number; hint: number; hp: number; base: number; hurt: boolean }
 const ms: M[] = entities.map(() => ({ mood: 0, ix: 0, iz: 0, t: 0, since: 0, q: 0, cd: 0, burst: 0, rest: 0, react: 0, say: 0, nades: 3, nc: 0, sw: 0, mv: 0, mvT: 0, sd: 1, cov: null, am: { pistol: 12, rifle: 30, sniper: 5 }, rl: 0, rlOn: false, swt: 0, st: 0, spot: 0, hint: NaN, hp: 0, base: 0, hurt: false }));
 /** mood 4 = TÌM KIẾM: bị bắn / thấy đường đạn lướt qua → nhìn ngay về hướng đạn bay tới, rồi quét xung quanh từ XA (ngước lên đỉnh/chân trời) tới GẦN (hạ mắt xuống chân), thấy người bắn thì bắn trả. */
 let clock = 0, strikes = 0, lastStrike = -99, exposed = false, lastNade = -99;
@@ -139,7 +139,7 @@ const angDiff = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a
 /** Bot `e` chuyển sang tìm kiếm. hurt = chính nó bị bắn trúng / đạn sượt qua (→ thấy người bắn là bắn trả ngay). */
 function alertBot(e: Entity, hurt: boolean) {
   const m = ms[e.i]; if (e.dead || e.out || e.stun > 0 || !aiHere(e.i) || G.call) return;
-  if (m.mood === 2) return;                       // đang đánh nhau rồi
+  if (m.mood === 2 || m.mood === 5) return;       // đang đánh nhau rồi / đang quét quanh
   if (m.mood === 1) { if (hurt) m.hurt = true; return; }   // đang chĩa súng cảnh cáo: đã nhìn thẳng người chơi
   const fresh = clock - shotT < SEARCH.hintWindow;
   if (m.mood !== 4) { m.mood = 4; m.st = 0; m.spot = 0; m.base = e.rot; m.t = 0; if (hurt || Math.random() < 0.5) say(e.i, pick(SRCH), true, false); }
@@ -151,6 +151,7 @@ function alertBot(e: Entity, hurt: boolean) {
 export function onPlayerShot(O: THREE.Vector3, D: THREE.Vector3, len: number, by: Entity = me()) {
   if (G.phase !== "play" || (by.i === G.slot ? G.ghost : G.dead.has(by.i))) return;
   if (NET.on) threat = by.i;
+  if (sweep && by.i === sweep.by) { endSweep(); return; }   // vừa bị quét mà còn bắn tiếp: lộ ngay
   const h = Math.hypot(D.x, D.z);
   lastFire = clock; shotT = clock; shotYaw = h > 0.05 ? Math.atan2(-D.x, -D.z) : NaN; shotPitch = Math.atan2(D.y, h);   // nhìn ngược chiều đạn: bắn từ trên cao xuống → ngước lên
   for (const e of entities) {
@@ -197,6 +198,7 @@ function spotted(e: Entity, m: M, P: Entity) {
 export function onFriendlyHit(e: Entity, by: Entity = me()) {
   if (!aiHere(e.i) || e.dead || e.out || (by.i === G.slot ? G.ghost : G.dead.has(by.i)) || G.phase !== "play") return;
   if (NET.on) threat = by.i;
+  if (sweep) { endSweep(); return; }   // bị bắn thêm khi đang quét quanh: thủ phạm lộ ngay
   const wit = witnesses(-1, by), isW = (x: Entity) => wit.includes(x);
   if (wit.length === 0) {   // nobody saw who did it: no accusation, only confusion + people running over to ask
     if (ms[e.i].mood <= 1 || ms[e.i].mood === 3) { say(e.i, pick(OUCH), true, true); alertBot(e, true); } else if (ms[e.i].mood === 4) alertBot(e, true);
@@ -234,10 +236,57 @@ function expose(first: Entity, wit: Entity[], by: Entity = me()) {
   for (const o of entities) if (!wit.includes(o) && aiHere(o.i) && !o.dead && !o.out && Math.hypot(o.x - first.x, o.z - first.z) < WIT.hear) investigate(o, first.x, first.z);   // the rest run over to hear it from the witnesses
 }
 
+/* ───────────── Họp bị HỦY vì có người bị bắn: cả đội quét mắt nhìn quanh, rồi quy phát súng cho người bắn ───────────── */
+/** mood 5 = QUÉT QUANH: ai cũng xoay người nhìn một vòng (ngước xa → cúi gần) để tìm người bắn. Hết SWEEP_SECONDS (hoặc người đó bắn thêm) thì xác định được thủ phạm → bị coi là GIÁN ĐIỆP, cả đội truy sát. */
+const SWEEP_SECONDS = 2.8;
+let sweep: { t: number; by: number } | null = null;
+export const sweeping = () => sweep !== null;
+/** Mọi máy PvP nhớ "đang quét tìm ai" (master báo qua ccancel) để nếu master rớt mạng giữa chừng thì master mới quét + quy kết tiếp, không bỏ dở. */
+let pendingSweep: number | null = null;
+export const armSweep = (by: number) => { pendingSweep = by; };
+export const clearSweep = () => { pendingSweep = null; };
+export function resumeSweep() { if (NET.on && isMaster() && pendingSweep !== null && !sweep && G.phase === "play") beginSweep(pendingSweep); }
+/** Gọi sau khi cuộc họp đã bị hủy: `by` = slot người vừa bắn trúng bot. Chỉ máy đang chạy AI (solo / master PvP) mới điều khiển bot. */
+export function beginSweep(by: number) {
+  if (sweep) return;
+  sweep = { t: 0, by }; pendingSweep = by;
+  let first = true;
+  for (const e of entities) {
+    if (!aiHere(e.i) || e.dead || e.out || e.stun > 0) continue;
+    const m = ms[e.i]; m.mood = 5; m.t = 0; m.st = 0; m.base = e.rot; m.hurt = false; m.hint = NaN; m.spot = 0; m.sw = 0; m.burst = 0;
+    if (first) { first = false; say(e.i, UI.callShotWho, true, "Who fired?! Everybody look around!"); }
+  }
+  if (first) endSweep();   // không còn bot nào để quét: quy kết ngay
+}
+/** Mỗi frame: bot đang quét xoay đầu một vòng, mắt đi từ xa (ngẩng) tới gần (cúi), mỗi bot lệch pha một chút cho tự nhiên. */
+function sweepBot(e: Entity, m: M, dt: number) {
+  m.st += dt;
+  const u = Math.min(1, m.st / SWEEP_SECONDS), dir = e.i % 2 ? 1 : -1;
+  e.aim += (0.55 - e.aim) * Math.min(1, dt * 6);
+  const ty = m.base + dir * (u * Math.PI * 2 + Math.sin(m.st * 3 + e.i) * 0.25), step = 7 * dt;   // quay đủ 360° trong thời gian quét
+  e.rot += Math.max(-step, Math.min(step, angDiff(ty, e.rot)));
+  e.pitch += ((-0.3 + 0.75 * u) - e.pitch) * Math.min(1, dt * 5);
+}
+function endSweep() {
+  if (!sweep) return;
+  const by = sweep.by; sweep = null; pendingSweep = null;
+  if (NET.on && isMaster()) netSend({ t: "cend" });   // các máy khác hết cần chờ tiếp quản
+  const lead = [...entities].reverse().find((e) => aiHere(e.i) && !e.dead && !e.out && ms[e.i].mood === 5);   // người khác với bot hô "WHO FIRED" lúc đầu
+  if (lead) say(lead.i, UI.callShotIt, true, "Only the spy kills! It was HIM!");
+  if (NET.on) {   // PvP: chỉ master quyết định (một nguồn sự thật) → các máy khác được báo qua tin "brand"
+    if (!isMaster()) return;
+    if (isHuman(by) && !G.dead.has(by)) { brandHuman(by); if (by !== G.slot) { netSend({ t: "brand", v: by }); } huntPlayer(); }
+    else for (const e of entities) if (aiHere(e.i) && ms[e.i].mood === 5) ms[e.i].mood = 0;
+    return;
+  }
+  if (G.ghost) { for (const e of entities) if (ms[e.i].mood === 5) ms[e.i].mood = 0; return; }
+  toast(UI.callShotBrand); brandSpy();
+}
+
 /** Họp khẩn / sang lượt: mọi người hoà giải, quên hết. */
 export function hostileReset() {
   lastFire = shotT = lastNade = -99; shotYaw = NaN;
-  strikes = 0; lastStrike = -99; exposed = false; threat = -1; wanted.style.display = branded ? "block" : "none";
+  sweep = null; pendingSweep = null; strikes = 0; lastStrike = -99; exposed = false; threat = -1; wanted.style.display = branded ? "block" : "none";
   for (const m of ms) { m.mood = 0; m.say = 0; m.burst = 0; m.hurt = false; m.spot = 0; m.hint = NaN; m.nades = 3; m.nc = 0; m.sw = 0; m.mv = 0; m.mvT = 0; m.cov = null; m.am = { pistol: 12, rifle: 30, sniper: 5 }; m.rl = 0; m.rlOn = false; m.swt = 0; }
   for (const b of bubs) b.style.display = "none";
   try { window.speechSynthesis?.cancel(); } catch { /* */ }
@@ -326,6 +375,7 @@ function botShot(e: Entity, g: GunDef, d: number, P: Entity, acc = 1) {
 
 export function updateHostile(dt: number) {
   clock += dt; updateBubbles(dt);
+  if (sweep && G.phase === "play") { sweep.t += dt; if (sweep.t >= SWEEP_SECONDS) endSweep(); }
   if (NET.on ? !isMaster() || G.phase !== "play" : G.ghost || G.phase !== "play") return;   // PvP: only the master runs the bots (the others receive their poses)
   const hostile: { e: Entity; d: number; P: Entity }[] = [];
   for (const e of entities) {
@@ -336,6 +386,7 @@ export function updateHostile(dt: number) {
     e.kick = Math.max(0, e.kick - dt * 7);
     if (m.mood === 0) { e.aim += (0 - e.aim) * Math.min(1, dt * 6); continue; }
     if (e.stun > 0) continue;
+    if (m.mood === 5) { sweepBot(e, m, dt); continue; }
     if (m.mood === 4) { searchBot(e, m, P, dt); continue; }
     if (m.mood === 3) {   // investigating: run to the spot, ask around, go back to normal (or join in if an accusation is out and they see the culprit)
       e.aim += (0 - e.aim) * Math.min(1, dt * 6); m.t += dt;

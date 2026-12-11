@@ -60,7 +60,9 @@ function buildItem(it: Item): { g: THREE.Object3D; yaw: number; k: number; frame
   const s = buildSoldier(def, vmat(), COLORS[0]);
   if (it.slot === "gloves") {   // một chiếc găng, bàn tay mở, ngón hướng lên
     const hand = s.armR.userData.hand as THREE.Object3D; hand.removeFromParent(); hand.position.set(0, 0, 0); hand.rotation.set(0, 0, 0);
-    const g = new THREE.Group(); g.add(hand); g.rotation.set(-0.15, 0, Math.PI); return { g, yaw: 0.25, k: 0.62 };
+    const skin = !!(def as any).gloveSkin;   // găng có skin: xòe bàn tay + xoay nhìn vào MU bàn tay (giáp, vân, tinh thể nằm ở mu) — găng trơn giữ nguyên góc cũ
+    if (skin) (s.armR.userData.lph as { curl(a: number, b: number): void }).curl(0.08, 0.1);
+    const g = new THREE.Group(); g.add(hand); g.rotation.set(-0.15, 0, Math.PI); return { g, yaw: skin ? 1.1 : 0.25, k: 0.62 };
   }
   s.head.removeFromParent();   // quân phục: chỉ thân + tay + chân (không đầu, không súng)
   return { g: s.g, yaw: 0.5, k: 0.64 };

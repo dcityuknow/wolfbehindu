@@ -11,6 +11,7 @@ import { poseFull, e3, cl } from "../world/gunpose";
 import { setFlash, type GunRig } from "../world/guns";
 import type { Entity } from "../types";
 import { makeHorseLive, horseRigReady, type HorseLive } from "../world/horses";
+import type { ExprOpt } from "../world/robloxHead";
 
 /**
  * Nhân vật 3D dùng chung cho PHÒNG THAY ĐỒ và CHỢ: xoay bằng chuột, mặc đồ đang trang bị + món đang xem thử.
@@ -114,6 +115,42 @@ function stepLive(v: Live, dt: number, t: number, paused: boolean): number {
   }
   return jy;
 }
+
+/* ───── MẶT SỐNG khi xem thử MẮT (chợ / phòng thay đồ): chớp mắt tự nhiên (thỉnh thoảng chớp đôi), mắt đảo nhìn quanh, đầu hơi nghiêng theo ánh nhìn,
+ * và luân phiên các cảm xúc (vui · ngạc nhiên · giận · buồn · tinh nghịch · buồn ngủ · sợ · cười híp mắt). Chuyển cảm xúc mượt (nội suy), bấm vào nhân vật để đổi ngay cảm xúc kế tiếp. ───── */
+const EMOTIONS: { name: string; o: ExprOpt; hold: number }[] = [
+  { name: "neutral", o: {}, hold: 2.4 },
+  { name: "happy", o: { eo: 0.82, bl: 0.5, br: 0.5, curve: 0.95, open: 0.3, w: 2.6, teeth: 1 }, hold: 2.6 },
+  { name: "surprised", o: { eo: 1.42, bl: 1, br: 1, open: 0.9, w: 1.3, curve: 0, pupil: 0.8, ba: -0.2 }, hold: 2.0 },
+  { name: "angry", o: { eo: 0.72, ba: 0.85, curve: -0.5, open: 0.18, teeth: 1, w: 2.2, vein: 0.8 }, hold: 2.4 },
+  { name: "sad", o: { eo: 0.74, ba: -0.75, curve: -0.75, w: 1.5, tear: 0.9, gy: -0.5 }, hold: 2.8 },
+  { name: "smug", o: { eo: 0.66, bl: 0.9, br: -0.1, skew: 0.9, curve: 0.7, w: 2.1 }, hold: 2.4 },
+  { name: "sleepy", o: { eo: 0.3, curve: 0.05, open: 0.55, w: 1.6, gy: -0.3 }, hold: 2.8 },
+  { name: "scared", o: { eo: 1.36, ba: -0.85, sweat: 0.95, open: 0.5, curve: -0.35, w: 1.7, pupil: 0.62 }, hold: 2.2 },
+  { name: "laugh", o: { eo: 0.34, bl: 0.4, br: 0.4, open: 1, curve: 1, w: 3.1, teeth: 1 }, hold: 2.4 },
+];
+const EXPR_KEYS: (keyof ExprOpt)[] = ["eo", "gx", "gy", "bl", "br", "ba", "open", "w", "curve", "skew", "teeth", "sweat", "tear", "vein", "pupil"];
+const EXPR_NEUTRAL: Record<string, number> = { eo: 1, gx: 0, gy: 0, bl: 0, br: 0, ba: 0, open: 0, w: 1.7, curve: 0.2, skew: 0, teeth: 0, sweat: 0, tear: 0, vein: 0, pupil: 1 };
+interface FaceAnim { cur: Record<string, number>; idx: number; hold: number; blinkIn: number; blinkT: number; again: boolean; gazeIn: number; gx: number; gy: number; t: number }
+function newFaceAnim(): FaceAnim { return { cur: { ...EXPR_NEUTRAL }, idx: 0, hold: EMOTIONS[0].hold, blinkIn: rnd(1.2, 2.6), blinkT: -1, again: false, gazeIn: rnd(0.6, 1.6), gx: 0, gy: 0, t: 0 }; }
+function stepFace(f: FaceAnim, s: ReturnType<typeof buildSoldier>, dt: number) {
+  f.t += dt; f.hold -= dt;
+  if (f.hold <= 0) { f.idx = (f.idx + 1) % EMOTIONS.length; f.hold = EMOTIONS[f.idx].hold; }
+  const em = EMOTIONS[f.idx].o, k = Math.min(1, dt * 7);
+  // ánh nhìn: thỉnh thoảng đảo sang điểm mới (saccade), cảm xúc nào có hướng nhìn riêng (buồn → nhìn xuống) thì theo cảm xúc đó
+  f.gazeIn -= dt; if (f.gazeIn <= 0) { f.gazeIn = rnd(0.7, 2.2); f.gx = rnd(-0.85, 0.85); f.gy = rnd(-0.35, 0.4); }
+  for (const key of EXPR_KEYS) {
+    let tg = (em as Record<string, number | undefined>)[key] ?? EXPR_NEUTRAL[key];
+    if (key === "gx") tg = f.gx; else if (key === "gy" && em.gy === undefined) tg = f.gy;
+    f.cur[key] += (tg - f.cur[key]) * (key === "gx" || key === "gy" ? Math.min(1, dt * 14) : k);
+  }
+  // chớp mắt: ~0,17 s khép–mở, cách nhau 1,8–4,5 s, 22% chớp đôi
+  f.blinkIn -= dt; if (f.blinkIn <= 0 && f.blinkT < 0) { f.blinkT = 0; f.again = Math.random() < 0.22; }
+  let bl = 0; if (f.blinkT >= 0) { f.blinkT += dt; const u = f.blinkT / 0.17; bl = u >= 1 ? 0 : Math.sin(Math.PI * u); if (u >= 1) { f.blinkT = -1; f.blinkIn = f.again ? 0.12 : rnd(1.8, 4.5); f.again = false; } }
+  const c = f.cur, breathe = Math.sin(f.t * 1.6) * 0.012;
+  s.expr?.({ eo: Math.max(0.06, c.eo * (1 - 0.96 * bl) + breathe), gx: c.gx, gy: c.gy, pupil: c.pupil, bl: c.bl, br: c.br, ba: c.ba, open: Math.max(0, c.open + (c.open > 0.4 ? Math.sin(f.t * 9) * 0.03 : 0)), w: c.w, curve: c.curve, skew: c.skew, teeth: c.teeth, sweat: c.sweat, tear: c.tear, vein: c.vein, t: f.t });
+  const hd = s.head; if (hd) { hd.rotation.y += (c.gx * 0.16 + Math.sin(f.t * 0.7) * 0.05 - hd.rotation.y) * Math.min(1, dt * 4); hd.rotation.x += (-c.gy * 0.1 + (c.ba < -0.3 ? 0.07 : 0) + Math.sin(f.t * 1.1) * 0.025 - hd.rotation.x) * Math.min(1, dt * 4); hd.rotation.z += (Math.sin(f.t * 0.5) * 0.03 + c.skew * 0.05 - hd.rotation.z) * Math.min(1, dt * 3); }
+}
 export function disposeGroup(g: THREE.Object3D) { g.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); }); }
 
 export interface AvatarView { /** mặc thử `sel` (null = chỉ đồ đang trang bị); `slot` quyết định loại súng cầm trên tay */ show(sel: Item | null, slot: Slot): void; dispose(): void }
@@ -155,7 +192,7 @@ export function createAvatarView(view: HTMLElement, cv: HTMLCanvasElement): Avat
       p.v.y -= 4.5 * dt; p.m.position.addScaledVector(p.v, dt); p.m.scale.setScalar(p.s * (0.4 + 0.6 * p.t / p.t0)); (p.m.material as THREE.MeshBasicMaterial).opacity = Math.min(1, p.t / p.t0 * 1.6); }
   };
 
-  let mountedNow = false, seq = 0, closeUp = false;   // closeUp: xem thử MẮT → camera cận mặt, nhân vật đứng yên
+  let mountedNow = false, seq = 0, closeUp = false, faceAnim: FaceAnim | null = null;   // closeUp: xem thử MẮT → camera cận mặt, nhân vật đứng yên
   /** Khung hình theo chế độ: đứng (chỉ người) hay cưỡi ngựa (ngựa + người → camera lùi xa hơn, sàn rộng hơn). Đổi chế độ thì đặt lại góc xoay cho thấy rõ cả ngựa lẫn người. */
   const frame = (mounted: boolean) => {
     floor.visible = shadow.visible = !closeUp;
@@ -165,7 +202,7 @@ export function createAvatarView(view: HTMLElement, cv: HTMLCanvasElement): Avat
     if (mounted !== mountedNow) { mountedNow = mounted; yaw = mounted ? 1.05 : 0.5; }
   };
   const show = (sel: Item | null, slot: Slot) => {
-    const my = ++seq; closeUp = slot === "eyes";
+    const my = ++seq; closeUp = slot === "eyes"; faceAnim = closeUp ? newFaceAnim() : null;
     const L = lookOf(profile().equipped, owns, sel ? { slot: sel.slot, id: sel.id } : null);   // món chưa sở hữu: chỉ XEM THỬ, không ghi vào hồ sơ
     const put = (g: THREE.Group, mounted: boolean, lv: Live | null = null, hl: HorseLive | null = null) => { live = lv; horse?.dispose(); horse = hl; shadow.position.z = mounted ? 0.35 : 0; if (avatar) { pivot.remove(avatar); disposeGroup(avatar); } avatar = g; pivot.add(g); frame(mounted); };
     const standing = () => { const lv = makeLive(L, GUN_OF[slot] ?? "rifle"); put(lv.g, false, lv); };   // người đứng: dáng + hoạt ảnh góc thứ ba như trong ván
@@ -180,7 +217,7 @@ export function createAvatarView(view: HTMLElement, cv: HTMLCanvasElement): Avat
   };
   const size = () => { const r = view.getBoundingClientRect(); renderer.setSize(r.width, r.height, false); cam.aspect = r.width / Math.max(1, r.height); cam.updateProjectionMatrix(); };
   const ro = new ResizeObserver(size); ro.observe(view); size();
-  cv.addEventListener("pointerdown", (e) => { drag = e.clientX; cv.setPointerCapture(e.pointerId); idle = 0; vel = 0; paused = true; clearTimeout(resumeTimer); });   // click → nhân vật dừng lại
+  cv.addEventListener("pointerdown", (e) => { if (faceAnim) { faceAnim.idx = (faceAnim.idx + 1) % EMOTIONS.length; faceAnim.hold = EMOTIONS[faceAnim.idx].hold; faceAnim.blinkIn = Math.min(faceAnim.blinkIn, 0.15); } drag = e.clientX; cv.setPointerCapture(e.pointerId); idle = 0; vel = 0; paused = true; clearTimeout(resumeTimer); });   // click → nhân vật dừng lại
   cv.addEventListener("pointermove", (e) => { if (drag >= 0) { vel = (e.clientX - drag) * 0.012; yaw += vel; drag = e.clientX; idle = 0; } });
   const resume = () => { paused = false; idle = 0; };
   const outside = (e: PointerEvent) => { const r = cv.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; };
@@ -192,6 +229,7 @@ export function createAvatarView(view: HTMLElement, cv: HTMLCanvasElement): Avat
       const jy = stepLive(live, dt, now / 1e3, paused || closeUp), k = 1 - Math.min(0.45, jy * 0.7);
       if (horse && avatar) { live.g.position.y += horse.step(dt, now / 1e3, live.spd, live.jumping, live.vy); avatar.position.y = jy; shadow.scale.set(1.7 * k, 3.6 * k, 1); }   // ngựa theo nhịp phi / nhảy; người ngồi đúng yên
       else shadow.scale.setScalar(k);
+      if (faceAnim && closeUp) stepFace(faceAnim, live.s, dt);   // xem mắt: chớp mắt + đảo mắt + đổi cảm xúc
     }
     if (drag < 0 && Math.abs(vel) > 0.0004) { yaw += vel * dt * 60; vel *= Math.pow(0.9, dt * 60); } else if (closeUp && drag < 0) yaw = 0.3 + 0.32 * Math.sin(now / 1700);   // cận mặt: lắc nhẹ trái phải để thấy mắt ôm mặt + lấp lánh
     else if (drag < 0 && idle > 2 && !paused) yaw += dt * (live ? 0.3 : 0.5); pivot.rotation.y = yaw; if (live?.shot) { live.shot = false; shotFx(live); } stepFx(dt); renderer.render(scene, cam); };

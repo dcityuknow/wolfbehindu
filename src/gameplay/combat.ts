@@ -23,7 +23,7 @@ import { toast } from "../ui/dom";
 import { hitMark } from "../ui/weaponHud";
 import { keys } from "../input";
 import { onFriendlyHit, hostileReset, hurtPlayer, onPlayerShot } from "./hostile";
-import { NET, netDriven, isHuman, aiHere } from "../net/state";
+import { NET, netDriven, isHuman, aiHere, isMaster } from "../net/state";
 import { netFire, netSend } from "../net/net";
 import { classifyHit, classifyBlast, reactHit, type HitInfo } from "../world/hitreact";
 import { horseRay, hitHorse, blastHorses } from "../world/horses";
@@ -34,12 +34,12 @@ import type { Entity } from "../types";
  * Rules: a teammate who runs out of health is DEAD FOR GOOD (recorded on-chain via reportFriendlyKill) — no reviving.
  * Riêng GIÁN ĐIỆP: phát hạ gục đầu tiên mỗi lượt là ám sát thật (hooks.lethal → actions.ts → contract), dùng chung hạn mức 1 lần/lượt với phím Q.
  */
-export const hooks = { lethal: (_e: Entity) => {}, friendlyKill: (_e: Entity) => {}, shake: (_v: number) => {} };   // main.ts gán (tránh import vòng với actions.ts)
+export const hooks = { lethal: (_e: Entity) => {}, friendlyKill: (_e: Entity) => {}, shake: (_v: number) => {}, callShot: (_victim: Entity, _by: Entity): boolean => false };   // main.ts gán (tránh import vòng với actions.ts)
 
 const O = new THREE.Vector3(), D = new THREE.Vector3(), MZ = new THREE.Vector3(), P = new THREE.Vector3(), T = new THREE.Vector3(), U = new THREE.Vector3();
 const rc = new THREE.Raycaster();
 let relPrev = 0, wasBusy = false;
-const playing = () => G.phase === "play" && !G.mini && !G.ghost && me().stun <= 0;
+const playing = () => G.phase === "play" && !G.mini && !G.ghost && me().stun <= 0 && me().seat < 0;   // ngồi họp quanh lửa: tay không, không bắn / nạp / đổi súng / ném lựu đạn
 const canAim = () => rig.locked;
 /** Hai tay bận: đang lăn hoặc đang bơi (di chuyển) thì không bắn / nạp / ném lựu đạn. Đứng yên trên nước vẫn bắn được. */
 const busy = () => MV.roll > 0 || MV.swimming;
@@ -90,6 +90,7 @@ function trace(range: number): Hit {
 /** PvP: hạ gục tạm thời (choáng) — chỉ gián điệp mới giết thật (on-chain). `remoteShooter`: sát thương do người khác bắn tới (máy chủ bot áp dụng) nên không bao giờ là ám sát. */
 function pvpDamage(e: Entity, dmg: number, head: boolean, hit: HitInfo | null) {
   e.flash = 0.18; sfx.hit();
+  if (isHuman(e.i) && G.call && G.phase === "play") { if (isMaster()) hooks.callShot(e, me()); else netSend({ t: "cshot", v: e.i }); }   // bắn trúng NGƯỜI CHƠI khác lúc đang chờ họp → master hủy họp + quy gián điệp (bot thì applyHit lo)
   if (netDriven(e.i)) {   // soldier simulated elsewhere: tell its owner (human victim, or the bot master)
     hitMark(head ? 2 : 1);
     e.g.userData.face?.(1); e.g.userData.painT = 0.8; if (hit) reactHit(e, hit);   // PvP: I see the soldier flinch right away (the owner machine runs the real reaction)
@@ -103,7 +104,8 @@ function pvpDamage(e: Entity, dmg: number, head: boolean, hit: HitInfo | null) {
 export function applyHit(e: Entity, dmg: number, head: boolean, hit: HitInfo | null, mine: boolean, shooter: Entity = me()) {
   if (e.stun > 0 || e.dead || e.out) return;
   e.hp -= dmg; e.flash = 0.18; e.g.userData.painT = 0.8; if (hit) e.g.userData.lastHit = { info: hit, at: performance.now() };
-  if (e.hp > 0) { e.g.userData.face?.(1); if (hit) reactHit(e, hit); if (aiHere(e.i)) onFriendlyHit(e, shooter); return; }   // PvP: same reaction as solo — flinch, "WHY YOU SHOT ME??", aim back / hunt the shooter
+  const callCut = hooks.callShot(e, shooter);   // PvP: bot bị bắn lúc đang chờ họp → hủy họp (master quyết định, báo cho các máy khác)
+  if (e.hp > 0) { e.g.userData.face?.(1); if (hit) reactHit(e, hit); if (aiHere(e.i) && !callCut) onFriendlyHit(e, shooter); return; }   // PvP: same reaction as solo — flinch, "WHY YOU SHOT ME??", aim back / hunt the shooter
   hitMark(3);
   if (mine && G.role === 1 && !G.killUsed && !G.ghost && G.phase === "play") { hooks.lethal(e); return; }
   e.hp = 0;
@@ -120,8 +122,9 @@ function damageEntity(e: Entity, dmg: number, head: boolean, hit: HitInfo | null
   if (e.stun > 0 || e.dead || e.out) return;
   if (NET.on) return pvpDamage(e, dmg, head, hit);
   e.hp -= dmg; e.flash = 0.18; sfx.hit();
+  const callCut = hooks.callShot(e, me());   // đang chờ họp mà bắn bot → hủy họp, cả đội quét quanh tìm người bắn (xem meeting.ts)
   if (hit) e.g.userData.lastHit = { info: hit, at: performance.now() };   // markDead đọc để chọn kiểu gục ngã theo vùng trúng / hướng đạn
-  if (e.hp > 0) { hitMark(head ? 2 : 1); e.g.userData.face?.(1); e.g.userData.painT = 0.8; if (hit) reactHit(e, hit); onFriendlyHit(e); return; }   // trúng đạn: nhăn mặt + phản ứng theo vùng (tay / vai / chân / đầu…)   // trúng đạn: nhăn mặt nhắm mắt                  // trúng đạn: đồng đội hét lên, chất vấn, chĩa súng lại
+  if (e.hp > 0) { hitMark(head ? 2 : 1); e.g.userData.face?.(1); e.g.userData.painT = 0.8; if (hit) reactHit(e, hit); if (!callCut) onFriendlyHit(e); return; }   // trúng đạn: nhăn mặt + phản ứng theo vùng (tay / vai / chân / đầu…)   // trúng đạn: nhăn mặt nhắm mắt                  // trúng đạn: đồng đội hét lên, chất vấn, chĩa súng lại
   hitMark(3);
   if (G.role === 1 && !G.killUsed && !G.ghost && G.phase === "play") hooks.lethal(e);   // gián điệp: hạ gục thật (on-chain), 1 lần/lượt
   else { e.hp = 0; hooks.friendlyKill(e); }                                          // anyone else: the victim is dead for good (on-chain)
@@ -281,6 +284,10 @@ function explode(p: THREE.Vector3, water = false, bot = false, remote = false) {
       U.copy(T).sub(p).normalize(); rc.set(p, U); rc.far = d; if (intersectWalls(rc).length) dmg *= 0.25;
       hooks.shake(0.5); hurtPlayer(dmg, p, true);
     }
+  }
+  if (NET.on && !bot && !remote && G.call && G.phase === "play") {   // PvP: lựu đạn của MÌNH nổ trúng người chơi khác lúc đang chờ họp → hủy họp (người đó tự tính sát thương trên máy họ)
+    const hv = entities.find((e) => e.i !== G.slot && isHuman(e.i) && !e.dead && !e.out && T.set(e.x, e.y + 0.9, e.z).distanceTo(p) < GRENADE.radius);
+    if (hv) { if (isMaster()) hooks.callShot(hv, me()); else netSend({ t: "cshot", v: hv.i }); }
   }
   if (!bot && !remote) for (const e of entities) {   // lựu đạn của bot không làm đồng đội bị thương
     if (e.i === G.slot || e.dead || e.out || e.stun > 0 || (NET.on && isHuman(e.i))) continue;   // PvP: người chơi khác tự tính sát thương lựu đạn trên máy họ
