@@ -1,4 +1,4 @@
-import { buildLowPolyHand, frameHand } from "./lowPolyHand";
+import { buildLowPolyHand, frameHand, type LowPolyHand } from "./lowPolyHand";
 import { applyGloveSkin } from "./gloveSkin";
 import { t } from "../i18n";
 import * as THREE from "three";
@@ -85,6 +85,9 @@ export const swimArms: THREE.Group[] = [];   // hai tay quạt nước ở góc 
 export let viewNade: THREE.Group;            // tay phải cầm lựu đạn (góc thứ nhất)
 let fpHandL: THREE.Group;                    // tay trái: nắm băng đạn / kéo thanh trượt / giật chốt lựu đạn
 let fpNadeHand: THREE.Group;                 // bàn tay phải khi cầm lựu đạn
+/** Ngón cái tay cầm lựu đạn: nằm ngang qua THÂN quả ở mặt gần người chơi (giữa thân, từ lòng bàn tay sang mép trái), đối diện bốn ngón đang ôm mặt trước. Số liệu (hệ bàn tay chuẩn, lowPolyHand.ts) giải từ kích thước thân quả trong buildGrenade() (guns.ts). */
+let nadeThumb: { sock: THREE.Group; t1: THREE.Group; t2: THREE.Group; p0: THREE.Vector3; r0: THREE.Euler; k: number } | null = null;
+const NT = { p: [-0.150, 0.537, 0.362], sock: [0.173, 0.550, 1.547], t1: [0.532, 1.438, 0.652], t2x: 0.398 } as const;
 const fpHandsR: THREE.Group[] = [];           // rig bàn tay phải gắn với từng viewmodel súng
 {
   const d0 = defOf(SQUAD[G.slot]), sleeve = d0.uni.pal[Math.min(1, d0.uni.pal.length - 1)] as number, glove = (d0.gloveColor ?? d0.glove ?? d0.skin) as number;
@@ -149,6 +152,7 @@ const fpHandsR: THREE.Group[] = [];           // rig bàn tay phải gắn với
   fpNadeHand = makeHandArm(); fpNadeHand.position.set(0.095, 0.01, 0.06);
   aimArm(fpNadeHand, new THREE.Vector3(0.25, -0.5, 0.83).normalize(), new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, -1, 0), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1))));
   viewNade.add(fpNadeHand);
+  { const th = (fpNadeHand.userData.lph as LowPolyHand).parts.thumb, sock = th[0].pivot.parent as THREE.Group; nadeThumb = { sock, t1: th[0].pivot, t2: th[1].pivot, p0: sock.position.clone(), r0: sock.rotation.clone(), k: 0 }; }
   viewNade.visible = false; camera.add(viewNade);
   for (const o of [...viewGuns, viewNade, fpHandL, fpNadeHand, ...swimArms, ...fpHandsR]) o.traverse((c: THREE.Object3D) => c.layers.set(1));   // viewmodel ở layer 1: camera chính thấy, camera kính ngắm (layer 0) không thấy
   scene.add(camera);
@@ -272,6 +276,13 @@ function fpNade(hide: boolean, moving: boolean) {
   g.visible = !hide && W.gDrawT > -0.05;
   fpNadeHand.visible = g.visible;
   (fpNadeHand.userData.setGrip as (curl:number,thumb:number,trig?:number)=>void)(throwing && W.gThrown ? 0.12 : 0.55, throwing && W.gThrown ? 0.2 : 0.8, 1);   // ôm hông quả lựu đạn · vừa ném đi thì xòe tay ra
+  if (nadeThumb) {           // ngón cái áp vào thân quả · vừa ném đi thì thả lỏng (k về 0)
+    const n = nadeThumb, to = throwing && W.gThrown ? 0 : 1; n.k += (to - n.k) * 0.3; const k = n.k, L = THREE.MathUtils.lerp;
+    n.sock.position.set(L(n.p0.x, NT.p[0], k), L(n.p0.y, NT.p[1], k), L(n.p0.z, NT.p[2], k));
+    n.sock.rotation.set(L(n.r0.x, NT.sock[0], k), L(n.r0.y, NT.sock[1], k), L(n.r0.z, NT.sock[2], k));
+    n.t1.rotation.set(L(n.t1.rotation.x, NT.t1[0], k), L(0, NT.t1[1], k), L(n.t1.rotation.z, NT.t1[2], k));
+    n.t2.rotation.x = L(n.t2.rotation.x, NT.t2x, k);
+  }
   if (!g.visible) return;
   if (left) {                // tay trái với tới chốt → giật ra → dang ra giữ thăng bằng
     const u = Math.min(1, W.gHoldT / PT);

@@ -62,45 +62,50 @@ const card = (x: number, y: number, r: number, gold = false) =>
   <rect x="${x + 9}" y="${y + 17}" width="10" height="9" rx="2" fill="${gold ? "#ffd24d" : "#9fb0ff"}"/><path d="M${x + 11} ${y + 17}v-3a3 3 0 016 0v3" fill="none" stroke="${gold ? "#ffd24d" : "#9fb0ff"}" stroke-width="2"/></g>`;
 const sold = (x: number, y: number, s: number, c: string) => `<svg x="${x}" y="${y}" width="${s}" height="${Math.round((s * 56) / 48)}" viewBox="0 0 48 56">${soldierSvg(c).replace(/^<svg[^>]*>|<\/svg>$/g, "")}</svg>`;
 
-/** Hero: real voxel soldiers around an encrypted table. The red "?" hops between seats: anyone could be the spy. */
-export const heroArt = (): string => `<div class="pl-stage" aria-hidden="true"><i class="pl-table"></i><i class="pl-core">${iconSvg("lock")}</i>
-  ${[0, 1, 2, 3, 4].map((i) => `<div class="pl-seat s${i}">${avatar(i, false, "pl-av")}<i class="pl-card">${iconSvg("lock")}</i></div>`).join("")}<b class="pl-spy">?</b></div>`;
-const cipher = () => Array.from({ length: 16 }, (_, i) => `<i style="left:${(i * 37) % 100}%;animation-delay:-${(i * 1.3) % 9}s">${["0x9f", "▒▒", "🔒", "a7c1"][i % 4]}</i>`).join("");
-
-/** Whole PvP lobby screen. IDs and data-act values are what gameplay/pvp.ts listens for. */
+/** Whole PvP lobby screen: the room list is the main view; creating a room happens through small toolbar buttons.
+ *  IDs and data-act values are what gameplay/pvp.ts listens for. */
 export function lobbyHtml(staking: boolean): string {
-  const head = (n: IconName, tone: string, t: string) => cardHead(ico(n, tone), t);
-  const stake = staking
-    ? `<section class="pv-card pl-stake">${head("coins", "#ffd24d", "Stake")}
-      <div class="pv-stakein"><input id="pvStake" type="number" min="0" step="any" value="1" aria-label="Entry stake in cUSDT"><span>cUSDT</span></div>
-      <div class="pl-chips">${[0, 1, 5, 10, 50].map((n) => `<button class="pl-chip c${n}${n === 1 ? " on" : ""}" data-act="stake:${n}">${n || "Free"}</button>`).join("")}</div>
-      <div class="pl-vault" title="ERC-7984 encrypted transfers: nobody sees balances or the pot">${iconSvg("lock")}<b>Hidden pot</b><span>••••••</span></div>
-      <div class="pv-bal"><button class="g" data-act="bal">👁 My balance</button><span id="pvBal" class="dim"></span></div></section>`
-    : `<section class="pv-card pv-off">${head("coins", "#7c89d6", "Stake")}<div class="pv-note">${iconSvg("lock")}<span>Free rooms only</span></div></section>`;
-  return `<div class="pv-top"><button class="g" data-act="close">← Menu</button><span class="sp"></span><button class="g" data-act="board">🏆 Leaderboard</button></div>
-  <section class="pv-hero pl-hero"><div class="pl-fx" aria-hidden="true">${cipher()}</div>
-    <div class="pl-pitch"><h2>Who is the spy?</h2><div class="pv-chips">${chip(`${iconSvg("users")} 3–7`)}${chip(`${iconSvg("lock")} Hidden roles`)}${chip(`${iconSvg("ballot")} Secret votes`)}</div>
-    <button class="pl-play" data-act="quick0">▶ Play free</button></div>${heroArt()}</section>
-  <div class="pv-grid pv-g-1">${stake}</div>
-  <section class="pv-card pl-name">${head("users", "#6be39a", "Player name")}
-    <div class="pl-name-row"><input id="pvName" type="text" maxlength="16" placeholder="Pick a unique name (3-16 characters)" aria-label="Player name" autocomplete="off" spellcheck="false">
-      <button class="go" data-act="savename">Save</button></div>
-    <p id="pvNameMsg" class="dim pl-hint">Saved on-chain and tied to your game wallet. It is shown next to your room in Quick Match, and nobody else can take it.</p></section>
-  <section class="pv-card pv-lobbies"><div class="pv-ch">${ico("users", "#6be39a")}<div class="pv-ct"><h3>Open lobbies <span id="pvCount" class="pv-count"></span></h3><p>Pick a room and press <b>Join</b>, or let Quick Match pick one for you</p></div>
-      <div class="pv-cr pl-qm"><button class="pl-qbtn" data-act="quick0" title="Join the fullest free lobby, or open a new one">${iconSvg("bolt")}<span>Quick Match · Free</span></button>${staking ? `<button class="pl-qbtn stk" data-act="quick1" title="Join a lobby with this exact stake, or open a new one">${iconSvg("coins")}<span>Quick Match · <b data-stakelbl>1</b> cUSDT</span></button>` : ""}</div></div>
+  const tool = (act: string, cls: string, icon: IconName, label: string, tip: string) =>
+    `<button class="pl-tb ${cls}" data-act="${act}" title="${tip}">${iconSvg(icon)}<span>${label}</span></button>`;
+  return `<div class="pl-aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+  <div class="pv-top pl-bar"><button class="g" data-act="close">← Menu</button><h2 class="pl-title">PvP · Open rooms</h2><span class="sp"></span>
+    <button class="g" data-act="dlg:how" title="How to play">❓</button><button class="g pl-board" data-act="board">🏆 Leaderboard</button></div>
+  <section id="pvLobby" class="pv-card pl-main">
+    <div class="pl-tools"><span class="pl-lbl">Create</span>
+      ${tool("create0:pub", "free", "users", "Free room", "Open a public room with no entry fee")}
+      ${staking ? tool("dlg:stake", "stk", "coins", "Stake room (cUSDT)", "Open a public room with an entry stake") : ""}
+      ${tool(staking ? "dlg:private" : "create0:priv", "prv", "lock", "Private room", "Not listed: friends join with the room ID")}
+      <span class="pl-lbl">Quick</span>
+      ${tool("quick0", "qk", "bolt", "Quick Match", "Join the fullest free lobby, or open a new one")}
+      ${staking ? tool("dlg:quick", "qk", "bolt", "Quick Match · stake", "Join a lobby with your stake, or open a new one") : ""}
+      <div class="pl-joinid"><input id="pvJoinId" type="number" min="1" placeholder="Room ID" aria-label="Room ID"><button class="g" data-act="join">Join ID ▶</button></div></div>
+    <div class="pl-head">${ico("users", "#6be39a")}<div class="pv-ct"><h3><i class="pl-live"></i>Open lobbies <span id="pvCount" class="pv-count"></span></h3><p>Pick a room and press <b>Join</b></p></div></div>
     <input id="pvSearch" class="pv-search" type="search" placeholder="Search room number, wallet or player name…" aria-label="Search lobbies" autocomplete="off">
     <div class="pv-lhead" aria-hidden="true"><span>Room</span><span>Host wallet</span><span>Player</span><span>Seats</span><span>Entry</span><span></span></div>
     <div id="pvOpen" class="pv-rooms pv-scroll pv-long"><div class="pv-empty pl-radar">Scanning…</div></div>
-    <button id="pvMore" class="g pv-more" data-act="moreRooms" hidden>Load older rooms</button></section>
-  <div class="pv-grid pv-g-2"><section class="pv-card">${head("key", "#9fb0ff", "Private room")}
-      <label class="pv-switch"><input id="pvPublic" type="checkbox"><i></i><span>Public</span></label>
-      <div class="pv-btnrow"><button class="big" data-act="create0">＋ Free</button>${staking ? `<button class="big go" data-act="create1">＋ Staked</button>` : ""}</div></section>
-    <section class="pv-card">${head("ticket", "#6be39a", "Join friends")}
-      <input id="pvJoinId" type="number" min="1" placeholder="Room ID" aria-label="Room ID">
-      <div class="pv-btnrow col"><button class="big" data-act="join">Join ▶</button></div>
-      ${staking ? `<p class="dim pl-hint">🔐 Staked rooms need a wallet approval</p>` : ""}</section></div>
-  ${howItWorks()}`;
+    <button id="pvMore" class="g pv-more" data-act="moreRooms" hidden>Load older rooms</button>
+    <div class="pl-name"><label for="pvName">${iconSvg("users")} Name</label>
+      <input id="pvName" type="text" maxlength="16" placeholder="Unique name (3-16 characters)" autocomplete="off" spellcheck="false">
+      <button class="g" data-act="savename">Save</button>
+      <p id="pvNameMsg" class="dim pl-hint">Saved on-chain, tied to your game wallet and shown next to your rooms.</p></div></section>
+  ${staking ? stakeDialog() : ""}
+  <dialog id="pvHowDlg" class="pl-dlg wide"><button class="g pl-x" data-act="dlgclose" aria-label="Close">✕</button>${howItWorks()}</dialog>`;
 }
+
+/** One dialog for the three actions that need a stake; data-mode (stake | quick | private) picks which buttons show. */
+const stakeDialog = (): string =>
+  `<dialog id="pvStakeDlg" class="pl-dlg" data-mode="stake" aria-labelledby="pvDlgTitle"><button class="g pl-x" data-act="dlgclose" aria-label="Close">✕</button>
+    <h3 id="pvDlgTitle"></h3>
+    <button class="big pl-only private" data-act="create0:priv">${iconSvg("lock")} Free private room</button>
+    <p class="pl-or pl-only private">or with a stake</p>
+    <div class="pv-stakein"><input id="pvStake" type="number" min="0" step="any" value="1" aria-label="Entry stake in cUSDT"><span>cUSDT</span></div>
+    <div class="pl-chips">${[1, 5, 10, 50, 100].map((n) => `<button class="pl-chip c${n}${n === 1 ? " on" : ""}" data-act="stake:${n}">${n}</button>`).join("")}</div>
+    <div class="pl-vault" title="ERC-7984 encrypted transfers: nobody sees balances or the pot">${iconSvg("lock")}<b>Hidden pot</b><span>••••••</span></div>
+    <div class="pv-bal"><button class="g" data-act="bal">👁 My balance</button><span id="pvBal" class="dim"></span></div>
+    <button class="big go pl-only stake" data-act="create1:pub">Create room · <b data-stakelbl>1</b> cUSDT</button>
+    <button class="big go pl-only quick" data-act="quick1">⚡ Quick Match · <b data-stakelbl>1</b> cUSDT</button>
+    <button class="big go pl-only private" data-act="create1:priv">Private room · <b data-stakelbl>1</b> cUSDT</button>
+    <p class="dim pl-hint">🔐 Staked rooms need a wallet approval</p></dialog>`;
 
 /** Face-down / revealed role card. */
 export const roleCard = (role: 0 | 1 | null): string => {

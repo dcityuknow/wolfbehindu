@@ -75,8 +75,21 @@ export async function openMarket() {
 
   let av: AvatarView | null = null;
   try { av = createAvatarView(view, cv); } catch (e) { console.warn("[market] 3D preview unavailable", e); view.style.display = "none"; }
-  /** Mặc thử món đang chọn lên nhân vật (món chưa sở hữu chỉ xem thử, không ghi vào hồ sơ). */
-  const tryOn = (tokenId: number) => { const it = tokenId ? BY_TOKEN[tokenId] : null; av?.show(it ?? null, it?.slot ?? "outfit"); };
+  /** Mặc thử: GIỮ mọi món đã chọn ở các mục khác nhau (mỗi slot một món) — chọn áo rồi sang vũ khí thì áo vẫn còn trên người. Món chưa sở hữu chỉ xem thử, không ghi vào hồ sơ. */
+  const tried = new Map<Slot, Item>(); let focus: Slot = "outfit";   // focus = mục đang xem (quyết định súng cầm tay / cận mặt khi xem mắt)
+  const chips = el("div", "mk-chips"); view.append(chips);   // ảnh nhỏ từng món đang mặc thử, nằm ở góc khung nhân vật
+  const renderChips = () => {
+    const vi = lang() === "vi";
+    chips.hidden = !tried.size;
+    chips.replaceChildren(...[...tried.values()].map((it) => {
+      const b = el("button", "mk-chip r-" + it.rarity), pc = pic(it.tokenId, "sm");
+      b.title = itemName(it, lang()) + (vi ? " — bấm để bỏ mặc thử" : " — click to remove from preview");
+      b.onclick = (ev) => { ev.stopPropagation(); tried.delete(it.slot); showAv(); }; b.append(pc); return b;
+    }));
+    if (tried.size > 1) { const r = el("button", "mk-chip clr", "✕"); r.title = vi ? "Bỏ hết, về nhân vật gốc" : "Clear all"; r.onclick = (ev) => { ev.stopPropagation(); tried.clear(); showAv(); }; chips.append(r); }
+  };
+  const showAv = () => { av?.show([...tried.values()], focus); renderChips(); };
+  const tryOn = (tokenId: number) => { const it = tokenId ? BY_TOKEN[tokenId] : null; if (it) { tried.set(it.slot, it); focus = it.slot; showAv(); } };
 
   const run = async (label: string, fn: () => Promise<unknown>) => {
     if (busy) return; busy = true; render();
@@ -146,11 +159,10 @@ export async function openMarket() {
     void run(t("mk.bid"), async () => { await placeBid(a.id, v); bidText = ""; openBid = 0; const tot = !was ? v : prev !== undefined ? prev + v : undefined;   // bid cộng dồn: biết tổng thì hiện luôn, không cần giải mã
       if (tot !== undefined) { raw.set(a.id, tot); seen.set("b" + a.id, fmtC(tot)); } else { raw.delete(a.id); seen.delete("b" + a.id); } note.delete("b" + a.id); });
   }
-  /** Chuyển tab / mục: bỏ chọn món không còn hợp lệ rồi mặc thử món đang chọn của tab mới. */
+  /** Chuyển tab: bỏ chọn món không còn hợp lệ; nhân vật GIỮ NGUYÊN các món đã mặc thử. */
   function syncSel() {
     if (selA && !as.some((a) => a.id === selA && a.state === St.Open)) selA = 0;
     if (selT && !inv[selT]) selT = 0;
-    tryOn(tab === "market" ? (as.find((a) => a.id === selA)?.tokenId ?? 0) : tab === "mine" ? selT : 0);
   }
 
   /** Thanh phân loại theo slot (như phòng thay đồ): "Tất cả" + mỗi slot có món, kèm số phiên đang mở (tab Chợ) / số món bạn có (tab Kho). */
@@ -164,7 +176,7 @@ export async function openMarket() {
     const mk = (k: "all" | Slot, label: string) => {
       const b = el("button", "mk-cat" + (k === cat ? " on" : ""), label), n = count(k);
       b.append(el("small", "", String(n))); if (!n && k !== "all") b.classList.add("zero");
-      b.onclick = () => { cat = k; render(); }; return b;
+      b.onclick = () => { cat = k; if (k !== "all") focus = k; showAv(); render(); }; return b;
     };
     cats.replaceChildren(mk("all", "🛒 " + t("mk.cat.all")), ...slots.map((sl) => mk(sl, `${SLOT_ICON[sl]} ${t("wd.s." + sl)}`)));
   }

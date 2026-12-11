@@ -153,7 +153,7 @@ function stepFace(f: FaceAnim, s: ReturnType<typeof buildSoldier>, dt: number) {
 }
 export function disposeGroup(g: THREE.Object3D) { g.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); }); }
 
-export interface AvatarView { /** mặc thử `sel` (null = chỉ đồ đang trang bị); `slot` quyết định loại súng cầm trên tay */ show(sel: Item | null, slot: Slot): void; dispose(): void }
+export interface AvatarView { /** mặc thử `sel` (một món, nhiều món cùng lúc — mỗi slot một món —, hoặc null = chỉ đồ đang trang bị); `slot` = mục đang xem: quyết định loại súng cầm trên tay + chế độ cận mặt */ show(sel: Item | Item[] | null, slot: Slot): void; dispose(): void }
 
 /** `view` = khung chứa (đo kích thước), `cv` = canvas nằm trong đó. */
 export function createAvatarView(view: HTMLElement, cv: HTMLCanvasElement): AvatarView {
@@ -201,16 +201,20 @@ export function createAvatarView(view: HTMLElement, cv: HTMLCanvasElement): Avat
     else { cam.position.set(0, 1.3, 5.3); cam.lookAt(0, 1.1, 0); floor.scale.setScalar(1); }   // lùi xa hơn một chút để thấy cả cú nhảy / lăn
     if (mounted !== mountedNow) { mountedNow = mounted; yaw = mounted ? 1.05 : 0.5; }
   };
-  const show = (sel: Item | null, slot: Slot) => {
+  const show = (sel: Item | Item[] | null, slot: Slot) => {
     const my = ++seq; closeUp = slot === "eyes"; faceAnim = closeUp ? newFaceAnim() : null;
-    const L = lookOf(profile().equipped, owns, sel ? { slot: sel.slot, id: sel.id } : null);   // món chưa sở hữu: chỉ XEM THỬ, không ghi vào hồ sơ
+    const picks = sel ? (Array.isArray(sel) ? sel : [sel]) : [];
+    const L = lookOf(profile().equipped, owns, picks.map((i) => ({ slot: i.slot, id: i.id })));   // món chưa sở hữu: chỉ XEM THỬ, không ghi vào hồ sơ
+    // súng cầm trên tay: mục súng đang xem; không thì khẩu súng chọn thử gần nhất (để skin súng đã chọn không biến mất khi sang mục khác)
+    const heldGun: GunId = GUN_OF[slot] ?? ([...picks].reverse().map((i) => GUN_OF[i.slot]).find(Boolean) as GunId | undefined) ?? "rifle";
+    const wantHorse = !closeUp && picks.some((i) => i.slot === "horse");   // đã chọn thử ngựa thì giữ nhân vật ngồi trên ngựa khi xem mục khác
     const put = (g: THREE.Group, mounted: boolean, lv: Live | null = null, hl: HorseLive | null = null) => { live = lv; horse?.dispose(); horse = hl; shadow.position.z = mounted ? 0.35 : 0; if (avatar) { pivot.remove(avatar); disposeGroup(avatar); } avatar = g; pivot.add(g); frame(mounted); };
-    const standing = () => { const lv = makeLive(L, GUN_OF[slot] ?? "rifle"); put(lv.g, false, lv); };   // người đứng: dáng + hoạt ảnh góc thứ ba như trong ván
-    if (slot !== "horse") { standing(); return; }
+    const standing = () => { const lv = makeLive(L, heldGun); put(lv.g, false, lv); };   // người đứng: dáng + hoạt ảnh góc thứ ba như trong ván
+    if (slot !== "horse" && !wantHorse) { standing(); return; }
     // xem thử ngựa (nguyên con, kể cả bộ giáp): nhân vật NGỒI TRÊN NGỰA THẬT — ngựa phi, nhảy; người cầm súng đúng dáng góc thứ ba, vừa cưỡi vừa bắn
     const mount = (): boolean => {
       const hl = makeHorseLive(L.horse, L.saddle, L.horseSet); if (!hl) return false;
-      const lv = makeLive(L, "rifle", true), root = new THREE.Group(); root.add(hl.root, lv.g);
+      const lv = makeLive(L, heldGun, true), root = new THREE.Group(); root.add(hl.root, lv.g);
       put(root, true, lv, hl); return true;
     };
     if (!mount()) { standing(); void horseRigReady().then((ok) => { if (ok && my === seq) mount(); }); }   // mô hình ngựa chưa nạp xong: hiện tạm người đứng, nạp xong thì lên ngựa

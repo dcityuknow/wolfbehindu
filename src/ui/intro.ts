@@ -105,7 +105,7 @@ export function initIntro(onPlay: () => void, onPvp?: () => void) {
   const ob = $("#ob");
   ob.innerHTML = `
   <div id="obTop"><div class="brand"><span class="logo">🪂 Z Delta</span>${langBar()}<button id="tkBtn" aria-expanded="false">🧬 ${TK_BTN[locale.lang]}</button></div>
-   <div class="obR"><nav id="obSteps"><b data-s="0">1 · ${stripNum(t("intro.step0"))} &amp; ${stripNum(t("intro.step1"))}</b><b data-s="1">2 · ${stripNum(t("intro.step2"))}</b></nav><button id="obWardrobe" class="wbtn">👕 ${t("wd.btn")}</button><button id="obMarket" class="wbtn">🏪 ${t("mk.btn")}</button><button id="obWallet" class="wbtn" aria-expanded="false">👛 ${t("gw.tab")} ▾</button></div></div>
+   <div class="obR"><nav id="obSteps"><b data-s="0">1 · ${stripNum(t("intro.step0"))} &amp; ${stripNum(t("intro.step1"))}</b><b data-s="1">2 · ${stripNum(t("intro.step2"))}</b></nav><button id="obWardrobe" class="wbtn">3 · 👕 ${t("wd.btn")}</button><button id="obMarket" class="wbtn">4 · 🏪 ${t("mk.btn")}</button><button id="obWallet" class="wbtn" aria-expanded="false">👛 ${t("gw.tab")} ▾</button></div></div>
   <div id="gwDrop" style="display:none">${walletPanelHtml()}</div>
   <section data-s="0"><h2>${t("intro.rulesH")}</h2>${rulesHtml()}</section>
   <section data-s="1">${connectHtml()}</section>

@@ -148,7 +148,7 @@ export const itemName = (it: Item, lang: string) => (lang === "vi" ? it.name.vi 
 /** Khoá được phép ghi đè vào định nghĩa lính (soldier.ts). Không có khoá nào ngoài danh sách này — nên vật phẩm KHÔNG thể đổi kích thước / hitbox / tầm nhìn. */
 export const DEF_KEYS = ["uni", "vest", "pouch", "tabs", "boots", "belt", "knee", "hat", "gloveColor", "gloveSkin", "pack", "face", "eyes", "outfitItem"] as const;
 export const HAT_KINDS = ["pith", "beret", "cap", "boonie", "ushanka", "helmet", "item", "none"] as const;
-export const FACE_KINDS = ["glasses", "shades"] as const;
+export const FACE_KINDS = ["glasses", "shades", "item"] as const;   // "item" = kính có hình riêng từng tệp (src/items/face/*.ts)
 
 /** Kiểm tra danh mục (chạy trong kiểm thử): id / tokenId không trùng, chỉ dùng khoá cho phép, đủ số lượng. */
 export function validateCatalog(items: Item[] = ITEMS): string[] {

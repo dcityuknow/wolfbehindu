@@ -13,13 +13,14 @@ export interface LookData {
 export const emptyLook = (): LookData => ({ def: {}, guns: {} });
 
 /** `owns` = hàm kiểm tra sở hữu (món không sở hữu bị bỏ qua — chống khai gian ở hồ sơ cục bộ). `tryOn` = món xem thử (phòng thay đồ), bỏ qua kiểm tra sở hữu. */
-export function lookOf(equipped: Partial<Record<Slot, string>>, owns: (id: string) => boolean, tryOn?: { slot: Slot; id: string } | null): LookData {
+export function lookOf(equipped: Partial<Record<Slot, string>>, owns: (id: string) => boolean, tryOn?: { slot: Slot; id: string } | { slot: Slot; id: string }[] | null): LookData {
   const out = emptyLook();
   const eq: Partial<Record<Slot, string>> = { ...equipped };
-  if (tryOn && BY_ID[tryOn.id]?.slot === tryOn.slot) eq[tryOn.slot] = tryOn.id;
+  const tries = tryOn ? (Array.isArray(tryOn) ? tryOn : [tryOn]) : [], tried = new Set(tries.map((x) => x.id));   // nhiều món xem thử cùng lúc (mỗi slot một món)
+  for (const x of tries) if (BY_ID[x.id]?.slot === x.slot) eq[x.slot] = x.id;
   for (const [slot, id] of Object.entries(eq) as [Slot, string][]) {
     const it = BY_ID[id]; if (!it || it.slot !== slot) continue;
-    if (!(tryOn && tryOn.id === id) && !owns(id)) continue;
+    if (!tried.has(id) && !owns(id)) continue;
     const l = it.look;
     switch (l.t) {
       case "def": {
