@@ -1,6 +1,6 @@
 import { defineConfig, type Plugin } from "vite";
 // @ts-ignore — plain ESM script shared with `node scripts/relay.mjs`
-import { attachRelay } from "./scripts/relay.mjs";
+import { attachRelay, lobbiesHandler } from "./scripts/relay.mjs";
 // @ts-ignore — player-name registry (unique name per wallet), same server as the relay
 import { namesHandler } from "./scripts/names.mjs";
 /** COOP + COEP bật "cross-origin isolation" -> trình duyệt cho SharedArrayBuffer -> bộ mã hoá FHE (WASM) chạy ĐA LUỒNG.
@@ -10,8 +10,8 @@ const isolation = { "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-E
 /** PvP realtime relay (scripts/relay.mjs) chạy ngay trong server Vite: ws://<host>:3000/relay — bạn bè vào cùng địa chỉ là chơi được, không cần bật thêm gì. */
 const relay = (): Plugin => ({
   name: "lost-island-relay",
-  configureServer(s) { if (s.httpServer) attachRelay(s.httpServer); s.middlewares.use((req, res, next) => { if (!namesHandler(req, res)) next(); }); },
-  configurePreviewServer(s) { attachRelay(s.httpServer); s.middlewares.use((req, res, next) => { if (!namesHandler(req, res)) next(); }); },
+  configureServer(s) { if (s.httpServer) attachRelay(s.httpServer); s.middlewares.use((req, res, next) => { if (!namesHandler(req, res) && !lobbiesHandler(req, res)) next(); }); },
+  configurePreviewServer(s) { attachRelay(s.httpServer); s.middlewares.use((req, res, next) => { if (!namesHandler(req, res) && !lobbiesHandler(req, res)) next(); }); },
 });
 export default defineConfig({
   plugins: [relay()],
