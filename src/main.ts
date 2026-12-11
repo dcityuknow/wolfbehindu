@@ -23,7 +23,7 @@ import { canSee } from "./world/visibility";
 import { bindInput, keys } from "./input";
 import { updateBots } from "./gameplay/bots";
 import { interact, doKill, refreshPrompt, shake } from "./gameplay/actions";
-import { ejecting, updateCall } from "./gameplay/meeting";
+import { ejecting, updateCall, cancelCallByShot } from "./gameplay/meeting";
 import { startSolo } from "./gameplay/session";
 import { initPvp, open as openPvp } from "./gameplay/pvp";
 import { PLAYER_SPEED, LIGHT, NAMES, WATER } from "./config";
@@ -52,7 +52,7 @@ import { tribunalUpdate } from "./gameplay/tribunal";
 import { preloadVoices } from "./meetVoice";
 import { tickDeath } from "./ui/deathSeq";
 import { updateAltitude } from "./world/altitude";
-import { isBranded } from "./gameplay/hostile";
+import { isBranded, sweeping } from "./gameplay/hostile";
 import { netTick } from "./net/net";
 import { pvpSelfKilled, startPvpMatch } from "./net/match";
 import { NET, netDriven, isMaster } from "./net/state";
@@ -63,7 +63,7 @@ import { updateHorses, rideStep, horseJump } from "./world/horses";
 bindInput({ onWeapon: selectWeapon, onReload: startReload, onGrenade: throwGrenade, onInteract: interact, onKill: doKill, onView: cycleView, onJump: () => { const m = me(); if (G.phase === "play" && MV.riding) { horseJump(); return; } if (G.phase === "play" && !MV.riding && m.y <= groundAt(m.x, m.z) + 0.05 && m.seat < 0 && !swimmable(m.x, m.z)) m.vy = 5.6; } });
 initAchievements(); initIntro(startSolo, openPvp); initPvp(); initHowTo();
 $("#bKill").onclick = doKill; $("#bView").onclick = cycleView; bindMouse(); initCombat(); warmFx();
-deathHooks.selfKilled = () => (NET.on ? pvpSelfKilled() : endBecauseKilled()); hooks.lethal = lethal; hooks.friendlyKill = friendlyKill; hooks.shake = (v) => { shake.v = Math.max(shake.v, v); };
+deathHooks.selfKilled = () => (NET.on ? pvpSelfKilled() : endBecauseKilled()); hooks.lethal = lethal; hooks.friendlyKill = friendlyKill; hooks.callShot = cancelCallByShot; hooks.shake = (v) => { shake.v = Math.max(shake.v, v); };
 canvasEl.addEventListener("wheel", (e) => { if (G.phase === "play" && rig.mode === "first") cycleWeapon(Math.sign(e.deltaY)); }, { passive: true });   // lăn chuột đổi súng (góc 1 / từ trên)
 
 const TWIST_MAX = 1.35, TWIST_WALK = 1.0;   // rad: thân vặn tối đa so với chân khi đứng yên (~77°) · khi đi ngang/lùi (~57°)
@@ -145,7 +145,7 @@ function update(dt: number) {
     for (const e of entities) if (e.i !== G.slot && !e.out) e.g.visible = G.ghost || canSee(e) || G.call?.caller === e.i || G.reporter === e.i;
     for (const b of bodies) if (b.own) b.g.visible = true;
     // Bot thấy xác -> tự báo cáo
-    if (!G.reporting && !G.call && (NET.on ? isMaster() : !isBranded())) for (const b of bodies) {
+    if (!G.reporting && !G.call && !sweeping() && (NET.on ? isMaster() : !isBranded())) for (const b of bodies) {
       if (b.own || !b.g.visible) continue;
       const bot = entities.find((e) => e.i !== G.slot && !e.dead && !e.out && Math.hypot(e.x - b.x, e.z - b.z) < 3);
       if (bot) { G.reporting = true; G.reporter = bot.i; G.bodyKnown = true; sfx.siren(); toast(UI.botReport(NAMES[bot.i])); break; }   // the bot runs to the campfire and sits down to call the meeting

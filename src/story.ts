@@ -17,12 +17,12 @@ export const ROLE = {
 
 /** Tasks / mini-games. Key = TaskType (a branch in minigames.ts). */
 export const TASKS: Record<TaskType, { name: string; icon: string; prompt: string; hint: string }> = {
-  // Chủ đề: ngăn chặn / phong ấn quả bom nguyên tử giấu trong bức tượng khổng lồ ở thánh địa. Cơ chế bấm [E] giữ nguyên, chỉ "khoác áo" lại.
-  radio: { name: "Jam the remote trigger", icon: "📡", prompt: "[E] 📡 Jam the remote trigger signal", hint: "Match the wires of the same color to scramble the detonation pulse beamed from outside the island into the statue's core." },
-  decode: { name: "Decode the seal glyphs", icon: "🔐", prompt: "[E] 🔐 Decode the seal glyphs", hint: "Study the glyphs carved on the altar — the sequence vanishes after 3 seconds — then enter it to unlock the seal." },
-  fire: { name: "Cut the power feed", icon: "⚡", prompt: "[E] ⚡ Cut the power feed to the statue", hint: "Hold the button to stabilize the magnetic field and sever the feed. Let go and the current surges back." },
-  water: { name: "Tighten the seal bolts", icon: "🔩", prompt: "[E] 🔩 Tighten the seal bolts", hint: "Lock the five safety bolts in order 1 → 5. One mistake and the seal loosens — start over." },
-  supply: { name: "Fetch the safety codes", icon: "🧰", prompt: "[E] 🧰 Fetch the safety codes", hint: "Press CUT when the marker is inside the green zone — 3 times in a row — to clip the backup code from the technical cabinet." },
+  // Chủ đề: ngăn chặn / phong ấn quả bom nguyên tử giấu trong bức tượng khổng lồ ở thánh địa. Cơ chế bấm [E] giữ nguyên; bên trong là terminal hỏi–đáp Zama/FHEVM (gameplay/quiz.ts).
+  radio: { name: "Jam the remote trigger", icon: "📡", prompt: "[E] 📡 Open the jamming console", hint: "Answer 2 of 3 FHE-basics checks to scramble the trigger pulse." },
+  decode: { name: "Decode the seal glyphs", icon: "🔐", prompt: "[E] 🔐 Read the altar glyphs", hint: "Name the encrypted types carved on the altar — 2 of 3 right unlocks the seal." },
+  fire: { name: "Cut the power feed", icon: "⚡", prompt: "[E] ⚡ Open the key-ring panel", hint: "The feed is locked by a key split among many hands. Answer 2 of 3 on KMS and decryption to cut it." },
+  water: { name: "Tighten the seal bolts", icon: "🔩", prompt: "[E] 🔩 Open the bolt controller", hint: "No peeking at which bolt is loose: compute every path, then select. 2 of 3 on encrypted logic." },
+  supply: { name: "Fetch the safety codes", icon: "🧰", prompt: "[E] 🧰 Open the access cabinet", hint: "Only addresses on the access list may open the cabinet. 2 of 3 on ACL and how this game protects its secrets." },
 };
 
 /** HUD / buttons / actions */
@@ -45,6 +45,10 @@ export const UI = {
   branded: (n: string) => `🚫 ${n} did not come to the campfire in time — branded the SPY and expelled`,
   brandedYou: "🚫 You did not reach the campfire in time — the squad brands you the SPY. The meeting is off and they are hunting you down!",
   brandedNoSit: "🚫 The squad won't let you near the campfire — they think you are the spy!",
+  callShotCancel: (n: string) => `💥 ${n} was shot while the squad was gathering — the meeting is CANCELLED! Everyone, look around: who fired?!`,
+  callShotBrand: "🚫 Only a spy would shoot a teammate — the squad pinned the shots on YOU. They are hunting you down!",
+  callShotWho: "Who fired?! Everybody look around!",
+  callShotIt: "Only the spy kills! It was HIM!",
   bodyFound: "Body discovered!", callMeeting: "Emergency meeting at the campfire!",
   botReport: (n: string) => `📢 ${n} found a body!`,
   help: "❓ Briefing", check: "🏁 Check mission", checkNone: "The mission goes on — nobody has won yet.",

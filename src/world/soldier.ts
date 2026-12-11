@@ -8,6 +8,7 @@ import * as THREE from "three";
  */
 import { PX, hb, vn, sm, lp, shade, camoFn, type Fn } from "./vxutil";
 import { buildLowPolyHand, frameHand } from "./lowPolyHand";
+import { applyGloveSkin } from "./gloveSkin";
 import { OUTFIT_MODELS } from "../items";
 import { buildRobloxHead, type ExprOpt } from "./robloxHead";
 import { SB, T, rbox } from "./smooth";
@@ -39,7 +40,7 @@ export const CH: any[] = [
 ];
 const baseDef = (k: string) => CH.find((c) => c.k === k) ?? CH[0];
 /** Khoá cho phép ghi đè từ vật phẩm ngoại hình (khớp DEF_KEYS trong profile/catalog.ts). Khoá khác bị bỏ qua → vật phẩm không đổi được kích thước / hitbox. */
-const OV_KEYS = ["uni", "vest", "pouch", "tabs", "boots", "belt", "knee", "hat", "gloveColor", "pack", "face", "eyes", "outfitItem"];
+const OV_KEYS = ["uni", "vest", "pouch", "tabs", "boots", "belt", "knee", "hat", "gloveColor", "gloveSkin", "pack", "face", "eyes", "outfitItem"];
 const NATION_KEYS = ["uni", "vest", "pouch", "tabs", "boots", "belt", "knee"];
 /** Gộp định nghĩa gốc của 1 quốc gia với phần ghi đè từ hồ sơ: outfitNation (mượn nguyên bộ quân phục nước khác) rồi từng khoá riêng lẻ. */
 export function mergeDef(base: any, ov: { def?: Record<string, unknown>; outfitNation?: string } | null | undefined) {
@@ -215,6 +216,7 @@ export function buildSoldier(def: any, mat: THREE.Material, band: number) {
     const gloveMat = new THREE.MeshStandardMaterial({ color: gc ?? 0x343d2d, roughness: 0.82, metalness: 0.02, flatShading: true });
     const gloveDark = new THREE.MeshStandardMaterial({ color: gc !== undefined ? shade(gc, 0.55) : 0x1b211a, roughness: 0.9, flatShading: true });
     const lph = buildLowPolyHand({ palm: gloveMat, finger: gloveMat, joint: gloveDark, ring: gloveDark });
+    applyGloveSkin(lph, def.gloveSkin);   // skin găng có giáp / hiệu ứng (world/gloveSkin.ts); không có → giữ găng màu trơn
     frameHand(lph, new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, -1, 0), new THREE.Vector3(1, 0, 0), 2.45 * PX, inw < 0);   // ×0.74 (nhóm bàn tay) ≈ 1.8 PX/đơn vị: bề ngang lòng bàn tay ≈ 3.6 PX, khớp cẳng tay 3.9 PX   // tay còn lại = bản lật gương
     lph.root.position.y = 0.6 * PX; hand.add(lph.root);
     lph.curl(0.3, 0.3);

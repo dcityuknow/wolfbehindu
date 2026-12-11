@@ -307,6 +307,27 @@ export function canStep(fx: number, fz: number, y: number, tx: number, tz: numbe
   return groundAt(tx, tz) <= Math.max(groundAt(fx, fz), y) + STEP + 1e-3;
 }
 
+/** Đẩy điểm (x,z) ra khỏi các "vách" địa hình: ô cột cao hơn `y + step` mà khoảng cách từ điểm tới ô < r. Dùng cho người chơi / camera,
+ *  vì canStep chỉ kiểm tra MỘT điểm nên trước đây có thể đứng sát mặt vách (mắt cách vách ~0) → mặt phẳng cắt gần (near) cắt vào vách, nhìn xuyên.
+ *  out = [x, z]; trả true nếu có đẩy. Nước / bờ thấp không bị tính là vách (chỉ cột cao hơn tầm bước). */
+export function pushFromTerrainWalls(out: [number, number], y: number, r: number, step = STEP): boolean {
+  let moved = false;
+  for (let it = 0; it < 3; it++) {
+    const ix0 = Math.floor(out[0]), iz0 = Math.floor(out[1]); let any = false;
+    for (let ix = ix0 - 1; ix <= ix0 + 1; ix++) for (let iz = iz0 - 1; iz <= iz0 + 1; iz++) {
+      if (H(ix, iz) <= y + step + 1e-3) continue;
+      const nx = Math.max(ix, Math.min(out[0], ix + 1)), nz = Math.max(iz, Math.min(out[1], iz + 1));
+      let dx = out[0] - nx, dz = out[1] - nz; const l = Math.hypot(dx, dz);
+      if (l >= r) continue;
+      if (l < 1e-4) { dx = out[0] - (ix + 0.5); dz = out[1] - (iz + 0.5); const m = Math.hypot(dx, dz) || 1; out[0] += (dx / m) * r; out[1] += (dz / m) * r; }
+      else { out[0] += (dx / l) * (r - l); out[1] += (dz / l) * (r - l); }
+      any = moved = true;
+    }
+    if (!any) break;
+  }
+  return moved;
+}
+
 /* ───────────── tia cắt địa hình (đạn, tầm nhìn, camera) ───────────── */
 /** Đi dọc tia (o + d·t) tìm điểm đầu tiên nằm DƯỚI mặt đất. Trả t hoặc -1. d phải chuẩn hoá. */
 export function terrainRay(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxT: number, step = 0.4) {

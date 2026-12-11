@@ -14,8 +14,16 @@ import * as THREE from "three";
  */
 
 export interface HandMats { palm: THREE.Material; finger: THREE.Material; joint: THREE.Material; ring: THREE.Material }
+/** Một đốt ngón: `pivot` (nhóm xoay theo độ co), `len` = chiều dài đốt (trục +y), `rx` / `rz` = nửa bề ngang / nửa bề dày trung bình (mu = −z, lòng = +z). Skin găng (gloveSkin.ts) gắn phụ kiện vào pivot nên tự co theo ngón. */
+export interface HandPart { pivot: THREE.Group; len: number; rx: number; rz: number }
 export interface LowPolyHand {
   root: THREE.Group;
+  /** vật liệu đang dùng (skin găng đổi màu / phát sáng trực tiếp trên các vật liệu này) */
+  mats: HandMats;
+  /** trỏ · giữa · áp út · út, mỗi ngón 3 đốt; ngón cái 2 đốt */
+  parts: { fingers: HandPart[][]; thumb: HandPart[] };
+  /** dữ liệu skin đang gắn (gloveSkin.ts quản lý) */
+  skin?: unknown;
   /** t: độ co từng ngón (0 = duỗi, ~0.7 = nắm súng, 1 = co hết cỡ). fingers = [trỏ, giữa, áp út, út] */
   set(fingers: [number, number, number, number], thumb: number): void;
   /** co cả bàn tay: ngón trỏ/giữa/áp út/út theo `c` (út co hơn chút), ngón trỏ có thể co ít/nhiều riêng (index) */
@@ -100,18 +108,18 @@ export function buildLowPolyHand(M: HandMats): LowPolyHand {
   const ring = mesh(phalanxGeo({ wBottom: 0.50, wTop: 0.52, dBottom: 0.31, dTop: 0.32, length: 0.08, bevelBottom: 0.01, bevelTop: 0.01, chamferRatio: 0.34 }), M.ring);
   ring.position.y = -0.05; root.add(ring);   // vòng cổ tay tối màu (lọt vào trong ống tay áo)
 
-  const fingers: THREE.Group[][] = [];
+  const fingers: THREE.Group[][] = [], partsF: HandPart[][] = [];
   FINGERS.forEach((f) => {
     const rp = new THREE.Group(); rp.position.set(...f.pos); rp.rotation.set(f.baseCurlX, f.spreadY, f.splayZ); root.add(rp);
-    const piv: THREE.Group[] = []; let parent: THREE.Group = rp;
+    const piv: THREE.Group[] = [], pf: HandPart[] = []; let parent: THREE.Group = rp;
     f.lengths.forEach((len, i) => {
       const p = new THREE.Group(); if (i > 0) p.position.y = f.lengths[i - 1] + 0.045; parent.add(p);
       const tb = 1 - i * 0.08, tt = 1 - (i + 1) * 0.09, tip = i === 2;
       p.add(mesh(phalanxGeo({ wBottom: f.w * tb, wTop: f.w * tt, dBottom: f.d * tb, dTop: f.d * tt, length: len, bevelBottom: 0.055, bevelTop: tip ? 0.09 : 0.055, tipTaperZ: tip ? 0.85 : 1, chamferRatio: 0.28 }), M.finger));
       const j = mesh(jointGeo(f.w * tb * 0.65), M.joint); j.position.y = 0.01; j.castShadow = false; p.add(j);
-      piv.push(p); parent = p;
+      piv.push(p); parent = p; pf.push({ pivot: p, len, rx: f.w * (tb + tt) / 2, rz: f.d * (tb + tt) / 2 });
     });
-    fingers.push(piv);
+    fingers.push(piv); partsF.push(pf);
   });
 
   // ngón cái 2 đốt, đầu ngón hơi cong vào trong
@@ -123,6 +131,7 @@ export function buildLowPolyHand(M: HandMats): LowPolyHand {
   t2.add(mesh(phalanxGeo({ wBottom: 0.235, wTop: 0.185, dBottom: 0.225, dTop: 0.165, length: 0.58, bevelBottom: 0.05, bevelTop: 0.09, tipCurveZ: -0.09, tipTaperZ: 0.85, chamferRatio: 0.28 }), M.finger));
   const tj2 = mesh(jointGeo(0.15), M.joint); tj2.castShadow = false; t2.add(tj2);
 
+  const partsT: HandPart[] = [{ pivot: t1, len: 0.68, rx: 0.255, rz: 0.245 }, { pivot: t2, len: 0.58, rx: 0.21, rz: 0.195 }];
   const set = (ft: [number, number, number, number], th: number) => {
     for (let k = 0; k < 4; k++) {
       const t = ft[k], p = fingers[k];
@@ -134,7 +143,7 @@ export function buildLowPolyHand(M: HandMats): LowPolyHand {
   };
   const curl = (c: number, th: number, index = c) => set([index, c, c * 1.035, c * 1.07], th);
   curl(0.15, 0.15);
-  return { root, set, curl };
+  return { root, set, curl, mats: M, parts: { fingers: partsF, thumb: partsT } };
 }
 
 /**

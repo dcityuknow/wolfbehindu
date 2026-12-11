@@ -281,7 +281,7 @@ function cabinFace(o: FaceOpt, i: number, t: number, c: number) {
 import { buildParaPack, type Pack } from "./parapack";   // ba lô dù mịn kiểu ảnh mẫu
 interface Fx { g: THREE.Group; pilot: THREE.Group; bridle: THREE.Mesh; ring: THREE.Mesh; puffs: THREE.Mesh[]; drops: THREE.Mesh[]; puffM: THREE.MeshBasicMaterial; dropM: THREE.MeshBasicMaterial; ringM: THREE.MeshBasicMaterial }
 interface Rig { face: Face; rig: THREE.Group; s: ReturnType<typeof buildSoldier>; chute: THREE.Group; gun: GunRig; pack: Pack; fx: Fx }
-let knuckM: THREE.MeshStandardMaterial, photo: THREE.Group, photoTex: THREE.CanvasTexture;   // bàn tay bấu ghế trắng bệch (Echo) · tấm ảnh gia đình Foxtrot cầm trên tay
+let knuckM: THREE.MeshStandardMaterial, photo: THREE.Group, photoTex: THREE.CanvasTexture, ball: THREE.Group, scanner: THREE.Group;   // + quả bóng chày của Hotel · máy dò cầm tay của India   // bàn tay bấu ghế trắng bệch (Echo) · tấm ảnh gia đình Foxtrot cầm trên tay
 const rigs: Rig[] = [];
 /** Dù cánh (ram-air) như ảnh minh họa: tán cong hình cánh gồm nhiều ô xanh olive có gân tối màu, miệng hút gió phía trước, dây xoè hình quạt dồn về đai yên, túi dù phụ nhỏ treo giữa. */
 /** Dù phóng to CK lần cho dễ thấy logo; HANG = khoảng cách từ tán dù xuống người treo. */
@@ -347,6 +347,56 @@ function deployFx(r: Rig, ou: number, b2: number) {
   F.drops.forEach((m, k) => { const p = DROP[k], tt = ou - 0.42 - p.d; m.visible = tt > 0 && ou < 1.65; if (!m.visible) return;
     m.position.set(ox + p.x + p.vx * tt, 0.2 + p.vy * tt - 4.9 * tt * tt, oz + p.z * 0.6 + p.vz * tt); m.rotation.z = Math.atan2(p.vx, p.vy - 9.8 * tt) * 0.5; });
 }
+/** Ảnh gia đình của Foxtrot (pixel-art 100x70): bố mặc áo sơ mi + quần jeans (đồ thường, không phải đồ lính), mẹ mặc váy, bé gái váy vàng bím tóc — nắm tay nhau trước nhà, dưới nắng. */
+function drawFamilyPhoto(x: CanvasRenderingContext2D) {
+  const R = (px: number, py: number, w: number, h: number, c: string) => { x.fillStyle = c; x.fillRect(px, py, w, h); };
+  // trời (3 dải) + mặt trời + mây
+  R(0, 0, 100, 18, "#6fb4ea"); R(0, 18, 100, 14, "#8cc6ef"); R(0, 32, 100, 20, "#b4dcf5");
+  R(80, 4, 10, 10, "#ffe066"); R(82, 2, 6, 14, "#ffe066"); R(78, 6, 14, 6, "#ffe066"); R(82, 6, 6, 6, "#fff3a8");
+  for (const [cx, cy] of [[8, 8], [40, 5], [60, 14]]) { R(cx, cy, 14, 4, "#fff"); R(cx + 3, cy - 2, 8, 3, "#fff"); R(cx + 2, cy + 4, 10, 1, "#dbeaf5"); }
+  // đồi xa + cây + nhà
+  R(0, 40, 100, 12, "#6aa84f"); R(0, 36, 30, 6, "#7dbb5e"); R(55, 38, 45, 5, "#7dbb5e");
+  R(4, 24, 3, 18, "#6b4a2b"); R(0, 14, 11, 8, "#3f8f3a"); R(-2, 20, 15, 7, "#4fa646"); R(2, 10, 7, 5, "#3f8f3a"); R(3, 21, 2, 2, "#e53935"); R(8, 24, 2, 2, "#e53935");
+  R(76, 30, 20, 13, "#f1e2c2"); R(74, 24, 24, 3, "#b5432f"); R(76, 21, 20, 3, "#c0503a"); R(79, 18, 14, 3, "#b5432f"); R(84, 34, 5, 9, "#7a4e2d"); R(78, 32, 4, 4, "#9fd3f2"); R(90, 32, 4, 4, "#9fd3f2"); R(92, 14, 3, 6, "#8a5a44");
+  // đồng cỏ + lối đi + hoa
+  R(0, 48, 100, 22, "#5fa044"); R(0, 52, 100, 18, "#68ad4a"); R(0, 60, 100, 10, "#5a9a40");
+  for (let k = 0; k < 70; k++) { const px = (k * 37 + 11) % 98, py = 50 + ((k * 53) % 19), c = ["#e53935", "#ffd54f", "#fff", "#f48fb1"][k % 4]; R(px, py, 1, 1, c); }
+  R(0, 48, 100, 1, "#8bc96a");
+  const SK = "#f1c9a0", SKD = "#d9a97f";
+  // ───── BÉ GÁI (giữa, trước): váy vàng, bím tóc, đi giày đỏ
+  { const cx = 50, f = 66;
+    R(cx - 3, f - 3, 2, 3, "#c0392b"); R(cx + 1, f - 3, 2, 3, "#c0392b");                                   // giày
+    R(cx - 3, f - 7, 2, 4, SK); R(cx + 1, f - 7, 2, 4, SK);                                                     // chân
+    R(cx - 5, f - 15, 10, 8, "#ffd23f"); R(cx - 6, f - 9, 12, 2, "#ffc107"); R(cx - 2, f - 15, 4, 1, "#fff3b0");  // váy vàng + viền + cổ
+    R(cx - 7, f - 15, 2, 6, SK); R(cx + 5, f - 15, 2, 6, SK);                                                   // hai tay giơ sang nắm tay bố mẹ
+    R(cx - 4, f - 22, 8, 7, SK); R(cx - 5, f - 24, 10, 4, "#7a4a24"); R(cx - 5, f - 21, 2, 4, "#7a4a24"); R(cx + 3, f - 21, 2, 4, "#7a4a24");   // đầu + tóc
+    R(cx - 7, f - 21, 2, 5, "#7a4a24"); R(cx + 5, f - 21, 2, 5, "#7a4a24"); R(cx - 7, f - 22, 2, 2, "#e91e63"); R(cx + 5, f - 22, 2, 2, "#e91e63");   // bím tóc + nơ hồng
+    R(cx - 2, f - 19, 1, 1, "#2b1b12"); R(cx + 1, f - 19, 1, 1, "#2b1b12"); R(cx - 2, f - 17, 4, 1, "#c0392b"); R(cx - 3, f - 18, 1, 1, "#f48a8a"); R(cx + 2, f - 18, 1, 1, "#f48a8a"); }   // mắt, miệng cười, má hồng
+  // ───── BỐ (trái): sơ mi caro xanh, quần jeans, giày nâu
+  { const cx = 30, f = 62;
+    R(cx - 5, f - 3, 5, 3, "#4a3322"); R(cx + 1, f - 3, 5, 3, "#4a3322");                                         // giày
+    R(cx - 5, f - 17, 5, 14, "#2f4f86"); R(cx + 1, f - 17, 5, 14, "#2f4f86"); R(cx - 5, f - 17, 11, 2, "#27426f"); R(cx, f - 15, 1, 12, "#25406a");   // quần jeans
+    R(cx - 6, f - 31, 12, 15, "#3f7cc0"); for (let k = 0; k < 6; k++) { R(cx - 6, f - 31 + k * 3, 12, 1, "#2f63a0"); } for (let k = 0; k < 4; k++) R(cx - 6 + k * 3, f - 31, 1, 15, "#2f63a0");   // áo sơ mi caro
+    R(cx - 2, f - 31, 4, 3, "#e8f1fa"); R(cx - 1, f - 28, 2, 12, "#2f63a0");                                      // cổ áo, hàng khuy
+    R(cx - 9, f - 30, 3, 11, "#3f7cc0"); R(cx - 9, f - 19, 3, 3, SK);                                              // tay trái buông
+    R(cx + 6, f - 30, 3, 16, "#3f7cc0"); R(cx + 6, f - 14, 3, 3, SK); R(cx + 9, f - 12, 5, 2, SK);                  // tay phải nắm tay con
+    R(cx - 4, f - 39, 8, 8, SK); R(cx - 5, f - 41, 10, 4, "#4a2f1a"); R(cx - 5, f - 38, 1, 3, "#4a2f1a"); R(cx + 4, f - 38, 1, 3, "#4a2f1a");   // đầu + tóc
+    R(cx - 3, f - 36, 2, 1, "#2b1b12"); R(cx + 1, f - 36, 2, 1, "#2b1b12"); R(cx - 3, f - 33, 6, 1, "#fff"); R(cx - 2, f - 34, 4, 1, "#b0463a"); R(cx - 1, f - 35, 2, 1, SKD);   // mắt, nụ cười lộ răng, mũi
+    R(cx - 4, f - 33, 8, 1, "#6b4a30"); }                                                                           // râu mỏng
+  // ───── MẸ (phải): váy đỏ, tóc dài đen, khuyên tai
+  { const cx = 70, f = 62;
+    R(cx - 4, f - 3, 3, 3, "#7a1f2b"); R(cx + 1, f - 3, 3, 3, "#7a1f2b"); R(cx - 3, f - 9, 2, 6, SK); R(cx + 1, f - 9, 2, 6, SK);   // giày, chân
+    R(cx - 7, f - 17, 14, 8, "#d62839"); R(cx - 8, f - 11, 16, 2, "#b71c2c"); R(cx - 6, f - 17, 12, 3, "#e0414f");  // váy xoè
+    R(cx - 5, f - 29, 10, 12, "#f4e4d2"); R(cx - 5, f - 20, 10, 2, "#d62839"); R(cx - 3, f - 29, 6, 2, SK);           // áo trắng kem + thắt lưng + cổ áo
+    R(cx - 8, f - 28, 3, 13, "#f4e4d2"); R(cx - 8, f - 15, 3, 3, SK); R(cx - 15, f - 12, 8, 2, SK);                    // tay trái nắm tay con
+    R(cx + 5, f - 28, 3, 9, "#f4e4d2"); R(cx + 5, f - 19, 3, 3, SK);                                                    // tay phải
+    R(cx - 5, f - 37, 10, 4, "#1c1410"); R(cx - 6, f - 36, 2, 15, "#1c1410"); R(cx + 4, f - 36, 2, 15, "#1c1410");     // tóc dài đen sau vai
+    R(cx - 4, f - 35, 8, 8, SK); R(cx - 4, f - 36, 8, 2, "#1c1410"); R(cx - 5, f - 35, 1, 4, "#1c1410"); R(cx + 4, f - 35, 1, 4, "#1c1410");   // mặt + mái
+    R(cx - 3, f - 32, 2, 1, "#2b1b12"); R(cx + 1, f - 32, 2, 1, "#2b1b12"); R(cx - 2, f - 29, 4, 1, "#c0392b"); R(cx - 4, f - 30, 1, 1, "#f48a8a"); R(cx + 3, f - 30, 1, 1, "#f48a8a");   // mắt, môi đỏ, má hồng
+    R(cx - 5, f - 29, 1, 2, "#ffd54f"); R(cx + 4, f - 29, 1, 2, "#ffd54f"); }                                           // khuyên tai
+  // viền ảnh cũ: nhoè góc + vệt sáng
+  R(0, 0, 100, 1, "rgba(0,0,0,0.12)"); R(0, 69, 100, 1, "rgba(0,0,0,0.18)"); R(0, 0, 1, 70, "rgba(0,0,0,0.12)"); R(99, 0, 1, 70, "rgba(0,0,0,0.12)");
+}
 function buildRigs() {
   if (rigs.length) return;
   for (let i = 0; i < N; i++) {
@@ -364,14 +414,23 @@ function buildRigs() {
     knuckM = new THREE.MeshStandardMaterial({ color: 0xf0c9a2, roughness: 0.9 });
     for (const arm of [rigs[4].s.armL, rigs[4].s.armR]) { const h = new THREE.Mesh(new THREE.BoxGeometry(4.6 * PX, 2.8 * PX, 4.6 * PX), knuckM); h.position.set(0, -1.3 * PX, 0); arm.userData.hand.add(h); }   // lòng bàn tay trắng bệch
     // Foxtrot (id 5): tấm ảnh nhỏ (bố + con gái dưới nắng) pixel-art
-    const cv = document.createElement("canvas"); cv.width = 20; cv.height = 14; const x = cv.getContext("2d")!;
-    x.fillStyle = "#79b8e8"; x.fillRect(0, 0, 20, 14); x.fillStyle = "#4f9a3c"; x.fillRect(0, 10, 20, 4); x.fillStyle = "#ffd84a"; x.fillRect(15, 1, 3, 3);
-    x.fillStyle = "#3a4a6a"; x.fillRect(6, 5, 3, 6); x.fillStyle = "#f0c9a2"; x.fillRect(6, 3, 3, 2); x.fillStyle = "#c0392b"; x.fillRect(11, 7, 2, 4); x.fillStyle = "#f0c9a2"; x.fillRect(11, 5, 2, 2); x.fillStyle = "#5a3a20"; x.fillRect(11, 4, 2, 1);
+    const cv = document.createElement("canvas"); cv.width = 100; cv.height = 70; const x = cv.getContext("2d")!;
+    drawFamilyPhoto(x);
     photoTex = new THREE.CanvasTexture(cv); photoTex.magFilter = THREE.NearestFilter; photoTex.minFilter = THREE.NearestFilter;
     photo = new THREE.Group(); const fr = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.15, 0.008), new THREE.MeshStandardMaterial({ color: 0xf3efe4, roughness: 0.8 })); photo.add(fr);
     const im = new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.119), new THREE.MeshBasicMaterial({ map: photoTex })); im.position.z = 0.0045; photo.add(im);
     const im2 = im.clone(); im2.position.z = -0.0045; im2.rotation.y = Math.PI; photo.add(im2);   // ảnh in hai mặt: người cầm nhìn thấy, máy quay cũng thấy
     photo.position.set(0, 1.2, 0.72); photo.rotation.x = -0.2; photo.scale.setScalar(1.5); photo.visible = false; rigs[5].s.g.add(photo);
+  }
+  { // Hotel (id 7): quả bóng chày tung lên bắt lại · India (id 8): máy dò cầm tay có ăng-ten + màn hình sáng
+    ball = new THREE.Group(); const bm = new THREE.Mesh(new THREE.IcosahedronGeometry(0.85 * PX, 1), new THREE.MeshStandardMaterial({ color: 0xf4f1e8, roughness: 0.7, flatShading: true }));
+    const seam = new THREE.Mesh(new THREE.TorusGeometry(0.62 * PX, 0.09 * PX, 4, 14), new THREE.MeshStandardMaterial({ color: 0xc0392b, roughness: 0.8 })); seam.rotation.y = Math.PI / 2; seam.scale.set(1, 1, 1.0);
+    const seam2 = seam.clone(); seam2.rotation.set(0.9, Math.PI / 2, 0); ball.add(bm, seam, seam2); ball.visible = false; ball.traverse((o) => { o.castShadow = true; }); rigs[7].s.g.add(ball);
+    scanner = new THREE.Group(); const dk2 = new THREE.MeshStandardMaterial({ color: 0x252b30, roughness: 0.6 });
+    const sb = new THREE.Mesh(new THREE.BoxGeometry(3.2 * PX, 5.6 * PX, 1.6 * PX), dk2), sc = new THREE.Mesh(new THREE.BoxGeometry(2.4 * PX, 1.9 * PX, 0.2 * PX), new THREE.MeshBasicMaterial({ color: 0x5af0ff })); sc.position.set(0, 1.0 * PX, -0.85 * PX);
+    const an = new THREE.Mesh(new THREE.BoxGeometry(0.5 * PX, 4.2 * PX, 0.5 * PX), dk2); an.position.set(1.0 * PX, 4.6 * PX, 0);
+    const an2 = new THREE.Mesh(new THREE.BoxGeometry(0.8 * PX, 0.8 * PX, 0.8 * PX), new THREE.MeshBasicMaterial({ color: 0xff3b30 })); an2.position.set(1.0 * PX, 6.9 * PX, 0);
+    scanner.add(sb, sc, an, an2); scanner.visible = false; rigs[8].s.g.add(scanner);
   }
   tabCv = document.createElement("canvas"); tabCv.width = 256; tabCv.height = 180; drawTab(0);
   const t1 = new THREE.CanvasTexture(tabCv), t2 = t1.clone(); t2.wrapS = THREE.RepeatWrapping; t2.repeat.x = -1; t2.needsUpdate = true; tabTex = [t1, t2];
@@ -643,6 +702,7 @@ function poseSoldier(i: number, ct: number, rise: number) {
   }
   // diễn xuất trong khoang (phân cảnh 0): mỗi người một kiểu biểu cảm + dáng ngồi (xem cabinFace / cabinBody); kẻ nội gián (id 6) liếc quanh rồi bấm bộ phát tín hiệu
   const inCab = S.beat === 0, tt = S.t;
+  ball.visible = ball.visible && inCab; scanner.visible = scanner.visible && inCab;
   tablet.visible = inCab; led.visible = inCab && tt > SA(6) + 4.3 && Math.sin(c * 14) > -0.2;
   if (i === 5) photo.visible = inCab;
   if (i === 1 && inCab) { const ts = tt < 0.6 ? 0 : 1 + (Math.floor(c * 2.5) % 2); if (ts !== tabState) { tabState = ts; drawTab(ts); } }
@@ -659,26 +719,63 @@ function cabinBody(i: number, r: Rig, t: number, c: number) {
   const g = r.s.g, a = SA(i), rel = t - a, k = exprK(i, t), fin = smooth(MASTER2 + 0.2, MASTER2 + 1.0, t);
   const idle = 1 - smooth(a - 0.7, a + 0.6, t);   // trước cú cận cảnh của mình: ngồi cứng đờ, cúi mặt/né ánh mắt, không dám nhìn thẳng ai
   let pitch = 0.1 * idle, yaw = fin * LOOK[i] + idle * AVERT[i], roll = 0, bob = 0, grip = 0;
+  // en = mức "vào vai" của tư thế riêng (0 = dáng ngồi chung → 1 = tư thế cá tính), mờ dần ở cuối phân cảnh để không giật khi đứng dậy
+  const en = smooth(0.25 + 0.08 * i, 1.7 + 0.08 * i, t) * (1 - smooth(CAB - 1.4, CAB - 0.3, t)), L = r.s.armL, R = r.s.armR, P = PX;
+  /** Đặt tay về tư thế [x, y(xoay dọc trục tay), z, khuỷu] — trộn từ tư thế nghỉ (tay đặt trên đùi) theo en. */
+  const REST: [number, number, number, number] = [-0.5, 0, 0.3, -0.45];
+  const armTo = (a: THREE.Object3D, side: 1 | -1, x: number, y: number, z: number, e: number, k = en) => { a.rotation.set(lerp(REST[0], x, k), lerp(REST[1], y, k), lerp(REST[2] * side, z, k)); a.userData.elbow.rotation.x = lerp(REST[3], e, k); };
   switch (i) {
     case 1: pitch += 0.1 * k; r.s.armL.rotation.x = r.s.armR.rotation.x = -0.9 - 0.04 * Math.sin(c * 21) * k; r.s.armL.userData.elbow.rotation.x = r.s.armR.userData.elbow.rotation.x = -0.9; break;                     // đội trưởng rướn người, siết máy tính bảng, tay run vì giận
-    case 3: pitch += -0.05 * k; yaw += -0.3 * k * (1 - fin); break;                                                                        // Delta ngả lưng, hơi nghiêng đầu liếc sang bên
+    case 3: pitch += -0.05 * k - 0.1 * en; yaw += -0.3 * k * (1 - fin);                                                                    // Delta ngả lưng, hai tay gối sau gáy, chân duỗi dài thư thả
+      armTo(L, 1, -2.9, 0, 0.2, -1.5); armTo(R, -1, -2.9, 0, -0.2, -1.5); curl(r, 0.45, 0.4); break;
     case 4: { const br = Math.sin(c * 10); bob = 0.012 * br * k; pitch += 0.035 * br * k; roll = 0.012 * Math.sin(c * 29) * k; grip = k;   // Echo thở dốc, run bần bật, bấu chặt ghế
       r.s.armL.rotation.set(-0.28, 0, 0.02); r.s.armR.rotation.set(-0.28, 0, -0.02); break; }   // hai bàn tay vừa chạm mép băng ghế
     case 5: pitch += 0.12 * k; yaw += 0.1 * Math.sin(c * 0.5) * k;                                                                          // Foxtrot cúi đầu, hai tay nâng tấm ảnh
       r.s.armL.rotation.set(-1.0, 0, 0.45); r.s.armR.rotation.set(-1.0, 0, -0.45); r.s.armL.userData.elbow.rotation.x = r.s.armR.userData.elbow.rotation.x = -1.0; break;
-    case 0: break;                                                                                                                         // BẠN: ngồi im như tượng
+    case 0: { const p = smooth(0.3, 0.7, 0.5 + 0.5 * Math.sin(c * 0.55)) * en;                                                          // BẠN: im lặng, thỉnh thoảng đưa tay phải lên siết dây đai ngực (đang tự trấn an)
+      armTo(R, -1, 0, -0.7, -0.2, -1.7, p); curlArm(R, lerp(0.9, 1.35, p), 0.6); break; }
     case 6: { // Golf: ngoái đầu liếc quanh rồi nhấc tay bấm bộ phát (sau khi tắt nụ cười gượng)
       const p = smooth(a + 3.2, a + 3.7, t) * (1 - smooth(a + 4.7, a + 5.2, t));
       r.s.armR.rotation.set(lerp(-0.95, -1.15, p), 0, lerp(-0.3, -0.55, p)); yaw += -0.55 * smooth(a + 1.9, a + 2.4, t) * (1 - smooth(a + 3.0, a + 3.4, t)); break; }
-    case 7: pitch += -0.04 * k; yaw += 0.2 * Math.sin(c * 1.3) * k; break;                                                              // Hotel: ngọ nguậy, quay đầu như đang tìm người để pha trò
-    case 8: pitch += 0.05 * k; roll = 0.03 * k * Math.sin(c * 0.7); break;                                                                // India: nghiêng đầu soi xét
-    case 9: break;                                                                                                                         // Juliet: ngồi bất động như tượng
+    case 7: { pitch += -0.04 * k; yaw += 0.2 * Math.sin(c * 1.3) * k;                                                                      // Hotel: ngọ nguậy, quay đầu như đang tìm người để pha trò — tay phải tung quả bóng chày lên rồi chụp lại
+      const T = 0.82, u = (c % T) / T, REL = 0.16, CAT = 0.8, rise = smooth(0, REL, u) * (1 - smooth(0.5, CAT, u));
+      armTo(R, -1, lerp(-0.8, -0.9, rise), lerp(-0.2, -0.3, rise), lerp(-0.2, -0.3, rise), lerp(-0.5, -1.0, rise));
+      const hold = new THREE.Vector3(3.0 * P, 19.0 * P, 9.8 * P), up = new THREE.Vector3(2.8 * P, 23.5 * P, 9.8 * P);
+      if (u < REL) ball.position.lerpVectors(hold, up, smooth(0, REL, u));
+      else if (u < CAT) { const w = (u - REL) / (CAT - REL); ball.position.lerpVectors(up, hold, w); ball.position.y += 0.42 * 4 * w * (1 - w); ball.rotation.set(w * 12, w * 8, 0); }
+      else { ball.position.copy(hold); ball.rotation.set(0.4, 0.3, 0); }
+      const closing = Math.max(1 - smooth(REL, REL + 0.06, u), smooth(CAT - 0.05, CAT + 0.04, u));
+      curlArm(R, lerp(0.3, 1.2, closing), 0.5); break; }
+    case 8: { pitch += 0.05 * k; roll = 0.03 * k * Math.sin(c * 0.7);                                                                     // India: nghiêng đầu soi xét — tay trái giơ máy dò, tay phải gõ phím
+      const tap = Math.max(0, Math.sin(c * 9)) * (0.4 + 0.6 * k);
+      armTo(L, 1, -0.8, 0, 0.4, -0.5); armTo(R, -1, -1.15, 0, -0.55, -0.15 - 0.1 * tap); curlArm(L, 1.2, 0.7); curlArm(R, 0.9 + 0.3 * tap, 0.2);
+      scanner.position.set(-2.1 * P, 21.4 * P, 9.6 * P); scanner.rotation.set(-0.25, 0, 0); scanner.position.y += (1 - en) * -3 * P; break; }
+    case 9: pitch += -0.07 * en; armTo(L, 1, -0.7, 0.9, 0.7, -1.1); armTo(R, -1, -0.85, -0.9, -0.7, -1.15); curl(r, 0.6, 0.4); break;    // Juliet: khoanh tay trước ngực, hơi ngửa cằm — lạnh như băng
     case 10: { bob = 0.008 * Math.sin(c * 14) * k; pitch += 0.08 * k;                                                                      // Kilo: run rẩy, hai tay đan chặt trước ngực
       r.s.armL.rotation.set(-1.0, 0, 0.3); r.s.armR.rotation.set(-1.0, 0, -0.3); r.s.armL.userData.elbow.rotation.x = r.s.armR.userData.elbow.rotation.x = -1.0; break; }
     case 2: { // Charlie: giật mình quay sang Golf khi nghe tiếng bíp, rồi quay đi quay lại gằn giọng theo từng câu
       yaw += 0.55 * smooth(a + 0.3, a + 0.7, t) * (1 - smooth(a + 1.4, a + 1.8, t)) + 0.6 * smooth(a + 1.9, a + 2.3, t) * (1 - smooth(a + 3.0, a + 3.3, t)) - 0.5 * smooth(a + 3.0, a + 3.3, t) * (1 - smooth(a + 3.9, a + 4.3, t));
-      roll = 0.01 * Math.sin(c * 17) * k; break; }
+      roll = 0.01 * Math.sin(c * 17) * k;                                                                                                 // + hai tay: tay trái xoè, tay phải nắm đấm đập vào lòng bàn tay
+      const sl = Math.pow(Math.max(0, Math.sin(c * 3.4)), 6) * (0.35 + 0.65 * k);
+      armTo(L, 1, -0.8, 0, 0.4, -0.2); armTo(R, -1, -0.9, 0, -0.4 - 0.28 * sl, -0.1); curlArm(L, 0.25, 0.3); curlArm(R, 1.5, 0.9); break; }
   }
+  // CHÂN: mỗi người một kiểu ngồi (hông, gối, độ dạng chân) — chỉ áp khi đang ngồi
+  {
+    const sitK = Math.min(1, Math.max(0, -r.s.legL.rotation.x / (Math.PI / 2))) * en, B = Math.PI / 2;
+    const LG: Record<number, [number, number, number, number, number, number]> = {   // [hông L, gối L, hông R, gối R, z L, z R]
+      3: [-0.9, 0.4, -0.9, 0.4, -0.14, 0.14],                                          // duỗi thẳng dài, dạng chân thư giãn
+      9: [-0.85, 0.3, -0.85, 0.3, 0.1, -0.1],                                          // duỗi chân, bắt chéo cổ chân
+      2: [-B, B, -B, B, -0.2, 0.2],                                                   // ngồi dạng chân hung hăng
+      4: [-1.75, 2.0, -1.75, 2.0, 0.05, -0.05],                                       // co gối sát ngực vì sợ
+      8: [-1.15, 0.95, -1.15, 0.95, 0.04, -0.04],                                     // hơi duỗi, gọn gàng
+      7: [-B, B, -B + 0.05 * Math.sin(c * 13), B - 0.1 + 0.14 * Math.abs(Math.sin(c * 6.5)), 0, 0],   // rung đùi, gõ mũi giày
+      10: [-B, B + 0.22 * Math.abs(Math.sin(c * 14)), -B, B + 0.22 * Math.abs(Math.sin(c * 14 + 1.3)), 0.06, -0.06],   // run chân, hai đầu gối khép sát
+    };
+    const lg = LG[i];
+    if (lg && sitK > 0) { const l = r.s.legL, rr = r.s.legR; l.rotation.set(lerp(l.rotation.x, lg[0], sitK), 0, lg[4] * sitK); rr.rotation.set(lerp(rr.rotation.x, lg[2], sitK), 0, lg[5] * sitK);
+      l.userData.knee.rotation.x = lerp(l.userData.knee.rotation.x, lg[1], sitK); rr.userData.knee.rotation.x = lerp(rr.userData.knee.rotation.x, lg[3], sitK); }
+  }
+  if (i === 7) ball.visible = true; if (i === 8) scanner.visible = true;
   if (i === 4) curl(r, 0.5 + 0.9 * grip, 0.4 + 0.6 * grip);                // Echo: ngón tay co quắp bấu mép ghế
   if (i === 5) curl(r, 0.9, 0.6);                                           // Foxtrot: ngón tay giữ hai mép ảnh
   if (i === 10) curl(r, 1.2, 0.8);                                          // Kilo: hai bàn tay siết vào nhau

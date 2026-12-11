@@ -1,9 +1,12 @@
 import * as THREE from "three";
 import { scene } from "./scene";
-import { PLAYERS, seatPos } from "../config";
+import { SEATS, seatListeners } from "../config";
 import { VoxelBatch, Glow, voxMat, hash, buildChunked } from "./voxel";
+import { shade } from "./vxutil";
+import { buildFlames, flameTime, makeFireDecor, type Tongue } from "./flameFx";
 import { DOCK, PADS, WATER_Y, CAMP, STATION_XZ, VENT_XZ, HUT_XZ, HAMMOCK_XZ, RUINS_XZ, RUINS_EXTRA_XZ, ROCK_XZ, ROCK_EXTRA_XZ, WRECK_XZ, VOLCANO_XZ, BEACH_XZ, SUPPLY_CRATES_XZ, SC, DOCK_E, groundAt, H, slopeAt } from "./island";
 import type { Station, TaskType } from "../types";
+import { buildStation, buildCabin, type OutpostApi } from "./outposts";
 
 /* ───────────── Dữ liệu logic (va chạm / tầm nhìn) ───────────── */
 /** Hộp va chạm [cx, cz, width, depth]. Đảo hoang không có tường: chỉ có vật cản (nhà, đá, bụi, cây, cọc…) + địa hình (island.ts). */
@@ -79,32 +82,78 @@ const mb = (p: THREE.Object3D, w: number, h: number, d: number, c: number, x: nu
 const at = (x: number, z: number, f: () => void) => { OY = groundAt(x, z); f(); OY = 0; };
 
 /* ───── Công trình & đạo cụ ───── */
+/** Mọi lưỡi lửa động (lửa trại + đuốc) gom về MỘT mesh dải tam giác (flameFx.ts) — dựng ở cuối file. */
+const FLAMES: Tongue[] = [];
+const rn = (a: number, b: number, k: number) => a + (b - a) * hash(k * 12.9898, k * 78.233, 5);   // ngẫu nhiên có hạt giống (cố định mỗi lần chạy)
 function campfire() { // đống lửa trung tâm = nơi họp khẩn
   at(CAMP[0], CAMP[1], () => {
-    for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; B.box(Math.cos(a) * 1.4, 0.22, Math.sin(a) * 1.4, 0.55, 0.44, 0.55, i % 2 ? 0x8d8a84 : 0x77746f); }
-    B.box(0, 0.2, 0, 1.7, 0.25, 0.3, 0x6b4423); B.box(0, 0.2, 0, 0.3, 0.25, 1.7, 0x5a3a1c); B.box(0, 0.42, 0, 1.2, 0.22, 0.28, 0x7a5230);
-    GL.add(0, 0.6, 0, 0.55, 0xff7a1a, 5, 0, 0.55); GL.add(0.12, 1.0, 0.05, 0.38, 0xffc83d, 7, 1, 0.4); GL.add(-0.1, 1.35, -0.05, 0.22, 0xfff0a0, 9, 2, 0.3);
-    for (let i = 0; i < 5; i++) GL.add(Math.cos(i * 1.3) * 0.5, 0.3 + (i % 2) * 0.1, Math.sin(i * 1.3) * 0.5, 0.12, 0xff5a1a, 3 + i, i, 0.3);
-    for (let i = 0; i < PLAYERS; i++) { const { x, z } = seatPos(i); B.box(x, 0.3, z, 0.8, 0.6, 0.8, 0x9a6a3a); B.box(x, 0.62, z, 0.7, 0.06, 0.7, 0xc89a60); }
-    const L = new THREE.PointLight(0xff8a2a, 9, 14, 2); L.position.set(0, 1.4 + OY, 0); scene.add(L);
-    anim.push((t) => { L.intensity = 8 + Math.sin(t * 9) * 1.6 + Math.sin(t * 5.3) * 1.2; });
+    const gy = OY;
+    // vòng đá xếp không đều (to nhỏ, cao thấp khác nhau) quanh hố lửa + lớp tro đen
+    for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2 + rn(-0.12, 0.12, i + 1), r = 1.38 + rn(-0.1, 0.12, i + 20), w = rn(0.46, 0.68, i + 40), hh = rn(0.28, 0.5, i + 60); B.box(Math.cos(a) * r, hh / 2, Math.sin(a) * r, w, hh, w * rn(0.8, 1.1, i + 80), [0x8d8a84, 0x77746f, 0x9a9690][i % 3]); }
+    B.box(0, 0.04, 0, 2.2, 0.08, 2.2, 0x2b2622, 0.1); B.box(0, 0.09, 0, 1.5, 0.06, 1.5, 0x1d1916, 0.1);
+    // 2 khúc củi nằm chéo dưới đáy + 6 thanh củi dựng nghiêng chụm lại (kiểu lều) — cháy xém ở đầu
+    B.box(0, 0.2, 0, 1.7, 0.25, 0.3, 0x5a3a1c); B.box(0, 0.2, 0, 0.3, 0.25, 1.7, 0x4a3018);
+    const logG = new THREE.Group(); logG.position.set(0, gy, 0); scene.add(logG);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + 0.3, arm = new THREE.Group(); arm.rotation.y = -a; logG.add(arm);
+      const len = 1.15 + rn(-0.1, 0.12, i + 3), lg = mb(arm, 0.17, len, 0.17, i % 2 ? 0x6b4423 : 0x5a3a1c, 0.34, 0.5, 0); lg.rotation.z = 0.5 + rn(-0.06, 0.06, i + 9);
+      mb(arm, 0.18, 0.2, 0.18, 0x1c1410, 0.34 - Math.sin(lg.rotation.z) * len * 0.5, 0.5 + Math.cos(lg.rotation.z) * len * 0.5 - 0.05, 0).rotation.z = lg.rotation.z;   // đầu củi cháy than
+    }
+    // than hồng nhấp nháy dưới đáy lửa
+    for (let i = 0; i < 9; i++) { const a = i * 2.4, r = 0.18 + (i % 3) * 0.17; GL.add(Math.cos(a) * r, 0.17 + (i % 2) * 0.05, Math.sin(a) * r, 0.14 + (i % 3) * 0.03, i % 2 ? 0xff5a1a : 0xff8a2a, 3 + i * 0.7, i * 1.3, 0.25); }
+    // LỬA ĐỘNG: lưỡi giữa cao + vòng lưỡi vừa + vài lưỡi thấp liếm ra ngoài + 2 lưỡi mảnh bốc cao (cùng shader dải lửa của ngựa lửa)
+    const F = (x: number, y: number, z: number, L: number, W: number, ph: number, sw: number, lean = 0, ang = 0, hot = 1) => FLAMES.push({ x, y: gy + y, z, L, W, ph, sw, hot, dx: Math.cos(ang) * lean, dy: 1, dz: Math.sin(ang) * lean });
+    F(0, 0.28, 0, 1.95, 0.52, 0.3, 0.16, 0.04, 1, 1.05);
+    for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2 + 0.4; F(Math.cos(a) * 0.3, 0.26, Math.sin(a) * 0.3, 1.15 + rn(0, 0.55, i + 100), 0.36 + rn(0, 0.1, i + 120), i * 1.37 + 0.9, 0.24, 0.16, a); }
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + 1.1; F(Math.cos(a) * 0.55, 0.2, Math.sin(a) * 0.55, 0.55 + rn(0, 0.3, i + 140), 0.24, i * 2.1 + 4, 0.3, 0.42, a, 0.9); }
+    F(0.08, 0.3, -0.06, 2.45, 0.2, 5.1, 0.34, 0.1, 2, 0.8); F(-0.1, 0.3, 0.08, 2.2, 0.18, 7.7, 0.38, 0.12, 4, 0.75);
+    anim.push(makeFireDecor(scene, 0, gy, 0, { size: 1, sparks: 46, groundR: 4.4, haloY: 1.15, haloR: 2.1, seed: 11 }));
+    // đèn lửa: nhấp nháy nhiều tần số + lắc nhẹ vị trí để bóng đổ (người, ghế) chập chờn
+    const L = new THREE.PointLight(0xff8a2a, 9, 15, 2); L.position.set(0, 1.4 + gy, 0); scene.add(L);
+    anim.push((t) => { const f = 0.82 + 0.12 * Math.sin(t * 9.1) + 0.08 * Math.sin(t * 23.3) + 0.06 * Math.sin(t * 4.3); L.intensity = 10 * f; L.position.x = Math.sin(t * 6.7) * 0.12; L.position.z = Math.cos(t * 5.3) * 0.12; L.position.y = 1.4 + gy + Math.sin(t * 11) * 0.07; });
     col(0, 0, 2.4, 2.4);
   });
 }
-function tiki(x: number, z: number) { // đuốc tiki
-  at(x, z, () => {
-    B.box(x, 1.1, z, 0.16, 2.2, 0.16, 0x6b4423); B.box(x, 2.25, z, 0.36, 0.2, 0.36, 0x4a3018);
-    GL.add(x, 2.5, z, 0.4, 0xff8a2a, 6, x, 0.5); GL.add(x, 2.78, z, 0.22, 0xffd24d, 8, x + 1, 0.4); col(x, z, 0.4, 0.4);
+/** GHẾ QUANH LỬA: rải ngẫu nhiên (config.ts SEATS), mỗi ghế một kiểu (gốc cây / ghế ván / khối đá / khúc gỗ nằm), cao ~0.3 m để người ngồi có đùi nằm ngang trên mặt ghế.
+ *  Trục cục bộ của ghế: +z = hướng người ngồi nhìn (về phía lửa); gốc toạ độ = hông người ngồi; mặt ghế phủ z ∈ [−0.22, 0.4] để đỡ cả hông lẫn đùi. */
+const seatGroup = new THREE.Group(); scene.add(seatGroup);
+function buildSeats() {
+  for (const c of [...seatGroup.children]) { seatGroup.remove(c); c.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } }); }
+  SEATS.forEach((s, i) => {
+    const g = new THREE.Group(); g.position.set(s.x, groundAt(s.x, s.z), s.z); g.rotation.y = s.yaw; seatGroup.add(g);
+    const h = s.h, T = (c: number) => shade(c, s.tone), put = (w: number, hh: number, d: number, c: number, x: number, y: number, z: number) => { const m = mb(g, w, hh, d, T(c), x, y, z); m.receiveShadow = true; return m; };
+    if (s.kind === 0) {          // gốc cây: thân + mặt cắt vòng tuổi + rễ bám đất
+      put(0.62, h - 0.05, 0.66, 0x6b4423, 0, (h - 0.05) / 2, 0.09); put(0.7, 0.05, 0.72, 0xc89a60, 0, h - 0.025, 0.09); put(0.42, 0.054, 0.44, 0xb08650, 0, h - 0.025, 0.09); put(0.16, 0.056, 0.17, 0x9a7240, 0.02, h - 0.025, 0.1);
+      for (const [dx, dz] of [[-0.32, 0.4], [0.33, -0.2], [0.3, 0.42]] as [number, number][]) put(0.16, 0.12, 0.2, 0x5a3a1c, dx, 0.06, dz);
+    } else if (s.kind === 1) {   // ghế ván: tấm ván trên hai chân gỗ, đinh sẫm màu
+      for (const sx of [-1, 1]) put(0.15, h - 0.06, 0.52, 0x5a3a1c, sx * 0.35, (h - 0.06) / 2, 0.09);
+      put(0.98, 0.06, 0.56, 0x9a6a3a, 0, h - 0.03, 0.09); put(0.98, 0.012, 0.18, 0xa8764a, 0, h + 0.002, 0.2); for (const sx of [-1, 1]) put(0.05, 0.02, 0.05, 0x2a1a10, sx * 0.35, h + 0.004, 0.09);
+    } else if (s.kind === 2) {   // khối đá phẳng mặt, có rêu
+      put(0.76, h - 0.12, 0.72, 0x8d8a84, 0, (h - 0.12) / 2, 0.09); put(0.64, 0.12, 0.62, 0x9e9a93, 0, h - 0.06, 0.09); put(0.26, 0.022, 0.2, 0x4f8a45, -0.14, h + 0.004, 0.16); put(0.12, 0.1, 0.12, 0x77746f, 0.46, 0.05, 0.3);
+    } else {                     // khúc gỗ nằm ngang (trục dọc theo x)
+      put(1.0, h, 0.54, 0x7a5230, 0, h / 2, 0.09); put(1.0, 0.04, 0.5, 0x8a6038, 0, h - 0.02, 0.09); for (const sx of [-1, 1]) put(0.03, h - 0.06, 0.42, 0xc89a60, sx * 0.505, h / 2, 0.09);
+      put(0.2, 0.06, 0.2, 0x5a3a1c, 0.28, h + 0.03, 0.0);   // mấu cành cụt
+    }
+    void i;
   });
 }
-function hut(x: number, z: number) { // nhà tranh
+seatListeners.push(buildSeats); buildSeats();
+function tiki(x: number, z: number) { // đuốc tiki: cột gỗ quấn dây, đầu đuốc bằng chậu than, lửa động + quầng sáng + tàn lửa
   at(x, z, () => {
-    B.box(x, 0.15, z, 3.7, 0.3, 3.7, 0x8a6238); B.box(x, 1.3, z, 3.1, 2, 3.1, 0xc9a55f);
-    for (const [dx, dz] of [[-1.55, -1.55], [1.55, -1.55], [-1.55, 1.55], [1.55, 1.55]]) B.box(x + dx, 1.4, z + dz, 0.3, 2.3, 0.3, 0x6b4423);
-    for (let k = 0; k < 4; k++) { const w = 4.5 - k * 1.05; B.box(x, 2.55 + k * 0.45, z, w, 0.45, w, k % 2 ? 0xd9b55a : 0xc9a24a); }
-    B.box(x, 1.0, z + 1.57, 0.9, 1.6, 0.06, 0x2a1a10); GL.add(x + 1.2, 1.7, z + 1.58, 0.35, 0xffd88a, 1, x, 0.6);
-    solid(x, z, 3.7, 3.7);
+    const gy = OY;
+    B.box(x, 1.1, z, 0.16, 2.2, 0.16, 0x6b4423); for (const y of [0.6, 1.05, 1.5]) B.box(x, y, z, 0.2, 0.07, 0.2, 0x8a5a2a);        // dây quấn
+    B.box(x, 2.27, z, 0.28, 0.16, 0.28, 0x4a3018); B.box(x, 2.43, z, 0.42, 0.14, 0.42, 0x2a1a10); B.box(x, 2.54, z, 0.46, 0.08, 0.46, 0x5a3a1c);   // chậu đuốc loe dần lên miệng
+    GL.add(x, 2.6, z, 0.3, 0xff5a1a, 6, x, 0.5); GL.add(x + 0.1, 2.62, z - 0.08, 0.12, 0xffb02a, 9, x + 1, 0.35);                                // than hồng ở miệng chậu
+    const F = (dx: number, dz: number, L: number, W: number, ph: number, lean: number, ang: number) => FLAMES.push({ x: x + dx, y: gy + 2.58, z: z + dz, L, W, ph: ph + x * 0.37 + z * 0.21, sw: 0.26, hot: 1, dx: Math.cos(ang) * lean, dy: 1, dz: Math.sin(ang) * lean });
+    F(0, 0, 0.95, 0.24, 0.4, 0.02, 0); F(0.1, 0.04, 0.62, 0.17, 2.1, 0.2, 0.6); F(-0.1, -0.05, 0.66, 0.18, 4.3, 0.2, 3.7); F(0, 0.1, 0.5, 0.15, 5.9, 0.22, 1.9);
+    anim.push(makeFireDecor(scene, x, gy, z, { size: 0.3, sparks: 9, groundR: 1.5, haloY: 2.85, haloR: 0.85, seed: x * 5 + z * 3 }));
+    col(x, z, 0.4, 0.4);
   });
+}
+/** Cầu nối OutpostApi (outposts.ts) → khối voxel của map.ts (tự cộng độ cao mặt đất OY khi gọi trong at()). */
+const OUT: OutpostApi = { box: (x, y, z, sx, sy, sz, c, j) => void B.box(x, y, z, sx, sy, sz, c, j), glow: (x, y, z, s, c, sp, ph, mn) => GL.add(x, y, z, s, c, sp, ph, mn), col, solid: (x, z, w, d) => solid(x, z, w, d) };
+function hut(x: number, z: number) { // nhà gỗ trại (outposts.ts: móng đá, tường ván, cửa sổ, hiên, mái hai dốc, ống khói, đèn lồng)
+  at(x, z, () => { buildCabin(OUT, x, z); solid(x, z, 3.7, 3.7); });
 }
 function bush(x: number, z: number, c = 0x3a9a48) { // bụi rậm: chắn tầm nhìn
   at(x, z, () => {
@@ -200,49 +249,20 @@ for (let x = -105; x <= 105; x += 6) for (let z = -95; z <= 105; z += 6) {
 }
 
 /** Diện mạo trạm [E] theo chủ đề ngăn chặn / phong ấn quả bom nguyên tử trong tượng (chỉ là vỏ ngoài: luồng task + checkpoint không đổi). OY đã đặt sẵn. */
-function sealProp(type: TaskType, x: number, z: number) {
-  if (type === "decode") {   // bệ thờ / bảng khắc cổ: ký hiệu niêm phong phát sáng xanh
-    B.box(x, 0.35, z, 2.4, 0.7, 1.6, 0xa8a291, 0.06); B.box(x, 0.8, z, 1.9, 0.2, 1.2, 0xbab4a5, 0.06); B.box(x, 1.9, z - 0.3, 1.5, 2.2, 0.3, 0x8f8a7a, 0.07); B.box(x, 3.05, z - 0.3, 1.8, 0.2, 0.4, 0xa8a291);
-    for (let r = 0; r < 4; r++) for (let c = -1; c <= 1; c++) if ((r + c) % 2 === 0) GL.add(x + c * 0.42, 1.3 + r * 0.45, z - 0.12, 0.1, 0x4dd8ff, 2, r + c, 0.35);
-    for (const dx of [-1, 1]) { B.box(x + dx, 0.95, z + 0.3, 0.14, 0.3, 0.14, 0xeee7cf); GL.add(x + dx, 1.2, z + 0.3, 0.12, 0xffc34d, 6 + dx, 1, 0.5); }
-  } else if (type === "fire") {   // cột dẫn năng lượng: trụ kim loại, vòng cảnh báo, đỉnh phóng điện
-    B.box(x, 0.4, z, 2.0, 0.8, 2.0, 0x4a4f48); B.box(x, 2.6, z - 0.5, 0.9, 4.4, 0.9, 0x5c625a);
-    for (let k = 0; k < 4; k++) B.box(x, 1.0 + k * 1.0, z - 0.5, 1.15, 0.28, 1.15, k % 2 ? 0x1b1b1b : 0xf2c200);
-    for (let k = 0; k < 3; k++) B.box(x, 3.2 + k * 0.5, z - 0.5, 1.5 - k * 0.3, 0.18, 1.5 - k * 0.3, 0xc98a4a);
-    GL.add(x, 5.0, z - 0.5, 0.7, 0x7fd8ff, 11, 0, 0.35); GL.add(x, 5.0, z - 0.5, 0.35, 0xffffff, 13, 1, 0.5);
-    for (let i = 0; i < 4; i++) B.box(x + 0.5 + i * 0.5, 0.1, z + 0.4 - i * 0.3, 0.5, 0.12, 0.14, 0x15120f);
-  } else if (type === "radio") {   // đài quan sát / ăng-ten: cột giàn, đĩa thu, đèn đỏ
-    B.box(x, 0.3, z, 2.0, 0.6, 2.0, 0x6e7468);
-    for (const [dx, dz] of [[-0.6, -0.6], [0.6, -0.6], [-0.6, 0.6], [0.6, 0.6]]) B.box(x + dx * 0.7, 3.3, z + dz * 0.7 - 0.4, 0.16, 6, 0.16, 0xa9afa6);
-    for (let k = 0; k < 5; k++) B.box(x, 1.0 + k * 1.2, z - 0.4, 1.1, 0.1, 1.1, 0x8d9388);
-    B.box(x, 6.4, z - 0.4, 0.2, 1.4, 0.2, 0xd8dcd2); B.box(x + 0.5, 5.4, z - 0.4, 0.2, 1.5, 1.7, 0xdfe3da); GL.add(x, 7.2, z - 0.4, 0.3, 0xff3b30, 4, 0, 0.1);
-  } else if (type === "supply") {   // hòm tiếp tế / tủ linh kiện kỹ thuật
-    B.box(x - 0.6, 0.9, z, 1.0, 1.8, 0.9, 0x5a6b45); B.box(x + 0.6, 0.9, z, 1.0, 1.8, 0.9, 0x4f5f3d); B.box(x, 2.0, z, 2.3, 0.25, 1.0, 0x3f4c31);
-    B.box(x - 0.6, 1.0, z + 0.47, 0.8, 0.12, 0.05, 0xf2c200); B.box(x + 0.6, 1.0, z + 0.47, 0.8, 0.12, 0.05, 0xf2c200);
-    GL.add(x - 0.6, 1.5, z + 0.5, 0.1, 0xff9a3a, 3, 0, 0.5); GL.add(x + 0.6, 1.5, z + 0.5, 0.1, 0x6fff9a, 5, 1, 0.5);
-    B.box(x + 1.8, 0.35, z + 0.5, 0.9, 0.7, 0.9, 0xb5833f); B.box(x - 1.7, 0.3, z + 0.7, 1.0, 0.6, 0.7, 0x3a3f55);
-  } else {   // bàn điều khiển phụ gần tượng: bàn nghiêng + 5 đèn chốt niêm phong
-    B.box(x, 0.55, z, 2.6, 1.1, 1.1, 0x40463d); B.box(x, 1.2, z - 0.15, 2.5, 0.16, 0.95, 0x2d3029);
-    for (let k = 0; k < 5; k++) GL.add(x - 1.0 + k * 0.5, 1.35, z + 0.05, 0.09, k % 2 ? 0xffb02a : 0x6fff9a, 3 + k, k, 0.35);
-    for (const dx of [-1.15, 1.15]) B.box(x + dx, 2.0, z - 0.4, 0.14, 1.8, 0.14, 0x6e7468);
-    B.box(x, 2.9, z - 0.4, 2.5, 0.3, 0.3, 0xf2c200); GL.add(x, 3.2, z - 0.4, 0.25, 0xff3b30, 4, 2, 0.1);
-  }
-}
+function sealProp(type: TaskType, x: number, z: number) { buildStation(OUT, type, x, z); }   // v5.2: dựng lại hoàn toàn trong outposts.ts (nền bê tông + bàn console có khung màn hình + công trình theo chủ đề)
 
 // Trạm nhiệm vụ (phong ấn bom): vật thể riêng theo loại (sealProp) + tấm phát sáng + tấm đá phát sáng (Mesh `m` giữ API cũ: đổi emissive khi xong) + chùm sáng chỉ đường
 const TYPES: TaskType[] = ["radio", "decode", "water", "fire", "supply"];
-const ICON: Record<TaskType, number> = { radio: 0xffd24d, decode: 0x4dc3ff, fire: 0xff7a1a, water: 0x6fe08a, supply: 0xff9ec4 };
 export const stations: Station[] = STATION_XZ.map(([x, z], i) => {
   const type = TYPES[i]; OY = groundAt(x, z);
-  sealProp(type, x, z); B.box(x, 0.06, z, 3.2, 0.12, 3.2, type === "decode" ? 0x8f8a7a : 0x6e7468, 0.05);   // "khoác áo" chủ đề phong ấn bom nguyên tử: mỗi trạm một vật thể riêng
-  GL.add(x, 3.0 + (type === "fire" ? 3.2 : type === "radio" ? 4.6 : 0), z, 0.3, ICON[type], 2, x, 0.5);
+  sealProp(type, x, z);   // mỗi trạm một công trình riêng theo chủ đề phong ấn bom nguyên tử (va chạm của bàn console do outposts.ts khai báo)
   const m = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.8, 0.14), new THREE.MeshStandardMaterial({ color: 0x1d2a2e, emissive: 0x2a1a00, roughness: 0.4 }));
   m.position.set(x, 1.3 + OY, z + 0.9); m.rotation.x = -0.35; m.castShadow = true; scene.add(m);
   const beam = new THREE.Group();
   const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 7, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xffaa33, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
   cyl.position.y = 3.5; const dia = new THREE.Mesh(new THREE.OctahedronGeometry(0.35), new THREE.MeshBasicMaterial({ color: 0xffcc55, toneMapped: false }));
   beam.add(cyl, dia); beam.position.set(x, OY, z); beam.visible = false; scene.add(beam); (m as any).userData.beam = { beam, dia, y: OY };
-  col(x, z, 1.7, 1); OY = 0;
+  OY = 0;
   return { x, z, type, m, active: false, done: false };
 });
 [...stations].sort(() => Math.random() - 0.5).slice(0, 3).forEach((s) => { s.active = true; (s.m.material as THREE.MeshStandardMaterial).emissive.setHex(0xffaa00); });
@@ -257,11 +277,11 @@ for (const [x, z] of VENTS) {
 }
 
 // Đưa vào scene
-scene.add(buildChunked(VB, 48, true, true), GLB.build());   // chia ô 48 m → frustum culling (kể cả pass đổ bóng)
+scene.add(buildChunked(VB, 48, true, true), GLB.build(), buildFlames(FLAMES));   // chia ô 48 m → frustum culling (kể cả pass đổ bóng)
 
 /** Hoạt ảnh: lửa, đốm sáng, thuyền nhấp nhô, chùm sáng trạm nhiệm vụ. */
 export function updateMap(t: number, dt: number) {
-  GLB.update(t); for (const f of anim) f(t, dt);
+  flameTime.value = t; GLB.update(t); for (const f of anim) f(t, dt);
   for (const s of stations) {
     const u = (s.m.userData.beam) as { beam: THREE.Group; dia: THREE.Mesh }, on = s.active && !s.done;
     u.beam.visible = on;

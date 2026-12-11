@@ -180,7 +180,7 @@ export function waypoints() {
   if (WP) return WP;
   const raw: [number, number][] = [];
   const near = (x: number, z: number, r = 3): [number, number] => { const a = Math.atan2(CAMP[1] - z, CAMP[0] - x); return [x + Math.cos(a) * r, z + Math.sin(a) * r]; };   // đứng phía hướng về lửa trại
-  for (const [x, z] of STATION_XZ) raw.push(near(x, z, 2.6));
+  for (const [x, z] of STATION_XZ) raw.push([x, z + 1.9]);   // v5.2: mặt trước (màn hình) của mọi trạm quay về +z và luôn trống (outposts.ts); phía sau/bên hông có công trình nên không đứng theo hướng lửa trại nữa
   for (const [x, z] of VENT_XZ) raw.push(near(x, z, 2.4));
   for (const [x, z] of HUT_XZ) raw.push([x + 3.4, z + 1]);
   raw.push(near(...HAMMOCK_XZ, 3), near(...RUINS_XZ, 4), near(...WRECK_XZ, 5), near(...VOLCANO_XZ, 5), [BEACH_XZ[0], BEACH_XZ[1] - 3], [DOCK.x, DOCK.z0 + 5], [DOCK.x, DOCK.z1 - 3]);

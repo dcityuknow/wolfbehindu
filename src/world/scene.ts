@@ -7,7 +7,7 @@ export const renderer = new THREE.WebGLRenderer({ canvas: canvasEl, antialias: t
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 export const scene = new THREE.Scene();
-export const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 700);
+export const camera = new THREE.PerspectiveCamera(70, 1, 0.04, 700);   // near 0,04 (trước 0,1): thêm một lớp an toàn khi sát vách; độ chính xác độ sâu vẫn đủ cho far 700
 camera.rotation.order = "YXZ"; camera.layers.enable(1);   // layer 1 = súng / tay góc thứ nhất
 export const torch = new THREE.PointLight(0xffe9c8, LIGHT.torch, LIGHT.torchRange, 2);
 

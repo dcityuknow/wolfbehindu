@@ -1,4 +1,5 @@
 import { buildLowPolyHand, frameHand } from "./lowPolyHand";
+import { applyGloveSkin } from "./gloveSkin";
 import { t } from "../i18n";
 import * as THREE from "three";
 import { camera, scene, canvasEl } from "./scene";
@@ -15,7 +16,7 @@ import { W, MV, HURT, ROLL_T } from "../weaponState";
 import { DEATH } from "../ui/deathSeq";
 import { PV, tickPlayerView, deathView } from "./hitreact";
 import { CINE, TRIB, BOMB } from "./cineState";
-import { groundAt, terrainRay, CAMP_Y } from "./island";
+import { groundAt, terrainRay, CAMP_Y, pushFromTerrainWalls } from "./island";
 
 /** Camera 2 chế độ: thứ ba (qua vai) · thứ nhất. Quy ước: hướng nhìn = (sin yaw, cos yaw). */
 export type ViewMode = "third" | "first";
@@ -61,7 +62,10 @@ export function refreshFpLook() {
     (fpMats[0] as THREE.MeshStandardMaterial).color.setHex(sleeve);
     (fpMats[1] as THREE.MeshStandardMaterial).color.setHex(glove); (fpMats[2] as THREE.MeshStandardMaterial).color.setHex(glove);
     if (d0.gloveColor !== undefined) { (fpMats[3] as THREE.MeshStandardMaterial).color.setHex(shade(glove, 0.6)); (fpMats[4] as THREE.MeshStandardMaterial).color.setHex(shade(glove, 1.3)); }
+    else { (fpMats[3] as THREE.MeshStandardMaterial).color.setHex(0x303a2b); (fpMats[4] as THREE.MeshStandardMaterial).color.setHex(0x596346); }   // bỏ găng có màu / skin → trả khớp + gấu cổ tay về màu gốc
   }
+  // SKIN GĂNG (world/gloveSkin.ts): gắn giáp / hào quang / hiệu ứng lên MỌI bàn tay góc thứ nhất (cầm súng, tay trái, lựu đạn, bơi); không skin → gỡ sạch
+  for (const a of [...fpHandsR, fpHandL, fpNadeHand, ...swimArms]) { const l = a?.userData.lph; if (l) applyGloveSkin(l, d0.gloveSkin); }
   const skins = skinsFor(0);
   GUNS.forEach((g, i) => {
     const sk = skins[g.id] ?? null, want = sk?.model;
@@ -168,6 +172,22 @@ export function nadeWorld(out: THREE.Vector3, pin = false) {
   if (pin) { (o.userData.pin as THREE.Object3D).getWorldPosition(out); return out; }
   return o.getWorldPosition(out);
 }
+/** Giữ camera cách vách địa hình ≥ r (cột cao hơn mắt − 0,25 m) để mặt phẳng cắt gần không bao giờ cắt vào vách → hết cảnh nhìn xuyên đồi / núi / tường đất. */
+const _cp: [number, number] = [0, 0];
+function keepCamClear(r = 0.3) {
+  _cp[0] = camera.position.x; _cp[1] = camera.position.z;
+  if (pushFromTerrainWalls(_cp, camera.position.y - 0.25, r, 0)) { camera.position.x = _cp[0]; camera.position.z = _cp[1]; }
+}
+/** Khoảng trống phía trước mắt (m, tối đa 1,6): tường / vách / đồi gần quá thì súng + tay được rút lại, không đâm xuyên vật cản. */
+let gunClear = 1.6;
+const _fw = new THREE.Vector3(), _gr = new THREE.Raycaster();
+function updateGunClear(dt: number) {
+  camera.getWorldDirection(_fw);
+  const o = camera.position; let d = 1.6;
+  _gr.set(o, _fw); _gr.far = d; const wh = intersectWalls(_gr)[0]; if (wh) d = Math.min(d, wh.distance);
+  const th = terrainRay(o.x, o.y, o.z, _fw.x, _fw.y, _fw.z, d, 0.2); if (th >= 0) d = Math.min(d, th);
+  gunClear += (d - gunClear) * Math.min(1, dt * (d < gunClear ? 18 : 7));   // rút nhanh, thả ra từ từ
+}
 const lerpN = (a: number, b: number, t: number) => a + (b - a) * t;
 const ZAX = new THREE.Vector3(0, 0, 1), _h = new THREE.Vector3(), _s = new THREE.Vector3(), _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
 /** Đặt bàn tay ở (x,y,z) (toạ độ camera); ống tay xoay + kéo dài về phía vai. handQ (tuỳ chọn) = hướng mong muốn của BÀN TAY trong toạ độ camera → cổ tay gập cho khớp (hk = mức pha trộn 0..1). */
@@ -214,6 +234,8 @@ function fpWeapons(moving: boolean, rollK: number) {
   vg.position.set(lerpN(c.p[0], c.ads[0], ads) - tl * 0.05, lerpN(c.p[1], c.ads[1], ads) - tl * 0.1 - W.swapT * 0.4 + (moving ? Math.sin(bob) * 0.012 : 0), lerpN(c.p[2], c.ads[2], ads) + W.kick * 0.07);
   vg.rotation.set(W.kick * 0.12 - tl * 0.35 - W.swapT * 0.5, Math.PI, tl * 0.45);
   vg.position.y -= 1.2 * MV.swimK + 0.8 * rollK;
+  { const pull = Math.max(0, 1 - gunClear / 1.25) * (1 - ads * 0.6);   // vật cản trong ~1,25 m trước mặt: súng lùi về + hạ nòng xuống (tay đi theo súng)
+    vg.position.z += pull * 0.55; vg.position.y -= pull * 0.1; vg.rotation.x += pull * 0.5; }
   vg.position.x += PV.vx; vg.position.y += PV.vy; vg.position.z += PV.vz; vg.rotation.x += PV.vrx; vg.rotation.z += PV.vrz;   // trúng đạn: súng khựng / tuột xuống
   vg.updateMatrix();
   const mg = vg.userData.mag as THREE.Object3D, home = vg.userData.magHome as THREE.Vector3, fore = vg.userData.fore as THREE.Vector3;
@@ -319,7 +341,8 @@ export function updateCamera(dt: number, t: number, shake: number) {
     const moving = Math.hypot(m.x - lastX, m.z - lastZ) > 0.001; bob += moving ? dt * 9 : 0;
     camera.position.set(m.x + sx - Math.sin(rig.yaw) * PV.back, m.y + 1.62 + PV.dy - 0.35 * MV.swimK - 0.6 * rollK + (moving && !MV.swimming ? Math.sin(bob) * 0.035 : 0) + (MV.inWater ? Math.sin(t * 2.1) * 0.03 : 0), m.z + sz - Math.cos(rig.yaw) * PV.back);
     camera.rotation.set(-(rig.pitch - W.recoil) - 0.5 * rollK + PV.pitch, rig.yaw + Math.PI + PV.yaw, tilt + PV.roll + Math.sin(MV.stk) * 0.03 * MV.swimK);
-    if (!G.ghost && playing) fpWeapons(moving, rollK);
+    keepCamClear(0.3); camera.updateMatrixWorld(); updateGunClear(dt);
+    if (!G.ghost && playing && m.seat < 0) fpWeapons(moving, rollK);   // đang ngồi họp: không cầm / không thấy vũ khí
     updateSwimArms();
     if (G.ghost && playing) ghostHands(t, moving);
     me().g.visible = false;
@@ -345,6 +368,7 @@ export function updateCamera(dt: number, t: number, shake: number) {
     const cx = ox - L.x * d + sx, cz = oz - L.z * d + sz;
     camera.position.set(cx, Math.max(groundAt(cx, cz) + 0.5, py - L.y * d), cz);
     camera.rotation.set(-(fin.p - W.recoil) + PV.pitch * 0.35, rig.yaw + Math.PI + PV.yaw * 0.4, tilt + PV.roll * 0.5);
+    keepCamClear(0.32);
   }
   lastX = m.x; lastZ = m.z;
   camera.updateMatrixWorld();

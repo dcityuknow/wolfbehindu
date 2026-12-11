@@ -2,11 +2,11 @@ import { t } from "../i18n";
 import * as THREE from "three";
 import { scene } from "./scene";
 import { wallsNear } from "./map";
-import { walkable, canStep, groundAt, swimmable } from "./island";
+import { walkable, canStep, groundAt, swimmable, pushFromTerrainWalls } from "./island";
 import { randomNavPoint } from "./nav";
 import { buildSoldier, defOf } from "./soldier";
 import { attachGun, type GunRig } from "./guns";
-import { poseFull, curlArm } from "./gunpose";
+import { poseFull, curlArm, reach, SH } from "./gunpose";
 import { layDown, standUp, pickPose } from "./corpse";
 import { beginDying, beginPlayerDying, tickDying, tickHit, cancelHit, defaultHit, type HitInfo } from "./hitreact";
 import { bloodPool } from "./fx";
@@ -86,6 +86,11 @@ function constrain(e: Entity) {
     else if (canStep(e.px, e.pz, ey, e.px, e.z, swim)) e.x = e.px;
     else { e.x = e.px; e.z = e.pz; }
   }
+  // NGƯỜI CHƠI: giữ khoảng cách ~0,34 m với vách địa hình (canStep chỉ xét 1 điểm) → mắt không dí sát vách, không bị nhìn xuyên (Bot giữ nguyên để A* không kẹt).
+  if (swim) {
+    const ref = Math.max(groundAt(e.x, e.z), e.y), P: [number, number] = [e.x, e.z];
+    if (pushFromTerrainWalls(P, ref, 0.34) && walkable(P[0], P[1]) && canStep(e.px, e.pz, ey, P[0], P[1], swim)) { e.x = P[0]; e.z = P[1]; }
+  }
   e.px = e.x; e.pz = e.z;
 }
 const gray = (g: THREE.Group) => { suitMat(g).color.setHex(0x8a8a8a); g.userData.tag.visible = false; };
@@ -149,6 +154,22 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 /** Gập khớp gối theo góc đùi: chân đạp ra sau thì gối gập (gót hất lên), đùi co lên ngực (lăn) thì gối gập sâu. */
 function setElbows(u: any, x: number, c: number) { for (const a of [u.armL, u.armR]) { a.userData.elbow.rotation.x = x; curlArm(a, c, 0.8); } }
 function bendKnees(u: any) { for (const l of [u.legL, u.legR]) { const a = l.rotation.x, k = l.userData.knee; if (k) k.rotation.x = Math.max(0, a) * 1.1 + (a < -0.9 ? -(a + 0.9) * 1.3 : 0) + 0.04; } }
+/** TƯ THẾ NGỒI (họp quanh lửa): hông đã được seats.ts hạ xuống mặt ghế → đùi nằm ngang về phía trước (hơi dạng), gối gập 90° cho cẳng chân buông xuống,
+ *  hai tay (KHÔNG cầm gì — súng / đồ đeo lưng ẩn hết) đặt nhẹ lên đùi, mỗi người một chút khác nhau (độ dạng chân, vị trí tay, nhịp thở) cho đỡ như tượng. */
+const _st = new THREE.Vector3();
+function sitPose(e: Entity, u: any, t: number) {
+  const v = (e.i * 0.61803) % 1, spread = 0.07 + v * 0.1, br = Math.sin(t * 1.7 + e.i * 1.9) * 0.006;
+  u.legL.rotation.set(-1.5, spread * 0.5, -spread); u.legR.rotation.set(-1.5, -spread * 0.5, spread);
+  for (const l of [u.legL, u.legR]) { const kn = l.userData.knee; if (kn) kn.rotation.x = 1.5 + 0.06; }
+  if (u.hip) { u.hip.rotation.y = 0; u.hip.rotation.z = 0; }
+  const gr = u.gunRig as GunRig | undefined; if (gr) gr.pivot.visible = gr.extra.visible = false;   // cất hết vũ khí: chỉ còn hai bàn tay không
+  const hz = 0.1 + ((v * 3) % 1) * 0.16, hx = 0.17 + ((v * 5) % 1) * 0.07;                           // tay đặt gần gối hay gần bụng tuỳ người
+  for (const [arm, sx] of [[u.armL, -1], [u.armR, 1]] as [THREE.Object3D, number][]) {
+    reach(arm, sx < 0 ? SH.l : SH.r, _st.set(sx * hx, 0.885 + br, hz));
+    const h = arm.userData.hand as THREE.Object3D | undefined; if (h) h.quaternion.identity(); arm.userData.gk = 0;
+    curlArm(arm, 0.55, 0.3);
+  }
+}
 export function animateCrew(dt: number, t: number) {
   for (const e of entities) {
     const u = e.g.userData;
@@ -164,6 +185,8 @@ export function animateCrew(dt: number, t: number) {
       u.legL.rotation.set(-1.1, 0, -0.9); u.legR.rotation.set(-1.1, 0, 0.9);
       for (const l of [u.legL, u.legR]) { const kn = l.userData.knee; if (kn) kn.rotation.x = 1.1; }
     }
+    const sat = e.seat >= 0;
+    if (sat) sitPose(e, u, t);
     // thân (e.rot) xoay theo chuột, CHÂN (hông trở xuống) giữ hướng legRot — chỉ quay theo khi di chuyển
     const tw = isMe && e.legRot !== undefined ? Math.atan2(Math.sin(e.legRot - e.rot), Math.cos(e.legRot - e.rot)) : 0;
     if (u.hip) {
@@ -176,7 +199,8 @@ export function animateCrew(dt: number, t: number) {
     let gl = 0;
     const gm = e.i === G.slot && G.ghost;   // linh hồn của chính mình: không cầm súng, hai tay buông tự nhiên đung đưa theo bước chân
     if (gm && gr) gr.pivot.visible = gr.extra.visible = false;
-    if (gr && gr.full && e.stun <= 0 && !gm) {   // người chơi: rút súng từ lưng / nạp đạn / lựu đạn — gunpose.ts
+    if (sat) { /* đang ngồi: tay do sitPose đặt, không cầm súng */ }
+    else if (gr && gr.full && e.stun <= 0 && !gm) {   // người chơi: rút súng từ lưng / nạp đạn / lựu đạn — gunpose.ts
       gr.pivot.visible = gr.extra.visible = !(G.ghost && e.i === G.slot);
       if (e.i === G.slot) gl = poseFull(e, gr, u.armL, u.armR, dt, sw);
       else {   // Bot: ép đúng khẩu súng của nó và cách ly khỏi trạng thái của người chơi (nạp đạn / lăn / bơi)

@@ -273,11 +273,19 @@ function buildFaceFx(neck: THREE.Object3D, skin: number, shades: THREE.Object3D,
     const b = new THREE.Mesh(new THREE.BoxGeometry(w * 0.78, h * 0.78, 0.5), m); b.position.set(x, y, surfZ(x, y) + 0.12 + dz); b.rotation.z = rz; b.visible = false; neck.add(b); return b;
   };
   const place = (b: THREE.Mesh, x: number, y: number, dz: number) => { b.position.set(x, y, surfZ(x, y) + 0.12 + dz); };
+  /* MIỆNG: các mảnh DẸT (dày 0,06) dán sát mặt đầu (không còn hộp dày 0,5 nhô ra thành khối lồi): khoang miệng tối nằm phẳng trong mặt, răng + lưỡi chỉ nổi hơn một chút trên nền khoang tối
+   * nên nhìn như miệng LÕM vào; polygonOffset thay cho việc đẩy ra xa để các lớp chồng nhau không bị nhấp nháy z-fight. */
+  const fm = (c: number, off: number) => new THREE.MeshStandardMaterial({ color: c, roughness: 1, polygonOffset: true, polygonOffsetFactor: off, polygonOffsetUnits: off });
+  const mLIP = fm(shade(skin, 0.34), -3), mIN = fm(0x1b0505, -3), mDK = fm(0x1c1210, -3), mTG = fm(0xb04458, -5), mTEETH = fm(0xf2eee2, -4);
+  const mpart = (m: THREE.Material, w: number, h: number, x: number, y: number, lift = 0) => {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(w * 0.78, h * 0.78, 0.06), m); b.position.set(x, y, surfZ(x, y) + 0.05 + lift); b.visible = false; neck.add(b); return b;
+  };
+  const placeM = (b: THREE.Mesh, x: number, y: number, lift = 0) => { b.position.set(x, y, surfZ(x, y) + 0.05 + lift); };
   const ex = [-1.6, 1.6], EY = HEAD.cy - 0.35;
   const lid = ex.map((x) => part(SK, 2.3, 1.5, x, EY, 0.1)), lash = ex.map((x) => part(DK, 2.1, 0.4, x, EY - 0.4, 0.3));
   const xe = ex.flatMap((x) => [part(DK, 2.7, 0.5, x, EY, 0.35, Math.PI / 4), part(DK, 2.7, 0.5, x, EY, 0.36, -Math.PI / 4)]);
   const wide = ex.map((x) => part(WH, 2.4, 2.3, x, EY + 0.2, 0.15)), pup = ex.map((x) => part(DK, 0.9, 0.9, x, EY + 0.2, 0.3)), brow = ex.flatMap((x, k) => [part(BR, 2.6, 0.55, x, EY + 2.1, 0.2, (k ? -1 : 1) * 0.18)]);
-  const mSm = part(DK, 2.0, 0.7, 0, 1.35, 0.1), mO = part(IN, 2.0, 2.2, 0, 1.15, 0.2), mBig = part(IN, 2.8, 3.0, 0, 1.0, 0.2), tongueOld = part(TG, 1.4, 1.1, 0, 0.35, 0.45);
+  const mSm = mpart(mDK, 2.0, 0.7, 0, 1.35), mO = mpart(mIN, 2.0, 2.2, 0, 1.15, 0.01), mBig = mpart(mIN, 2.8, 3.0, 0, 1.0, 0.01), tongueOld = mpart(mTG, 1.4, 1.1, 0, 0.35, 0.03);
   // mắt thường (khi không đeo kính râm): tròng trắng + con ngươi + lông mày màu tóc — cũng là mắt do expr() điều khiển
   const eyeW = ex.map((x) => part(WH, 1.55, 2.0, x, EY, 0.12)), eyeP = ex.map((x) => part(DK, 1.0, 1.5, x, EY - 0.05, 0.28)), brow0 = ex.map((x, k) => part(HR, 2.7, 0.62, x, EY + 1.75, 0.2, (k ? -1 : 1) * 0.08));
   // MẮT ANIME của vật phẩm (slot eyes): thay hẳn tròng trắng + con ngươi hộp ở trên; chớp / trợn / liếc vẫn do expr() điều khiển
@@ -285,21 +293,57 @@ function buildFaceFx(neck: THREE.Object3D, skin: number, shades: THREE.Object3D,
   const sweatM = [0, 1, 2].map((k) => part(SWT, 0.7, 1.3, 3.0 - k * 0.1, EY + 2, 0.3)), tearM = part(SWT, 0.7, 1.1, -1.6, EY - 1.2, 0.35), veinM = [part(VEIN, 1.5, 0.45, -2.5, EY + 2.5, 0.35, Math.PI / 4), part(VEIN, 1.5, 0.45, -2.5, EY + 2.5, 0.36, -Math.PI / 4)];
 
   /* ── miệng động: 21 cột hẹp chồng nhau (nét cong mịn) ── */
-  const NC = 21, CX = (i: number) => (i - 10) * 0.16;
-  const col = Array.from({ length: NC }, (_, i) => part(LIP, 0.3, 0.3, CX(i), 1.5, 0.1));
-  const teethM = part(TEETH, 1, 0.3, 0, 1.5, 0.3), tongue = part(TG, 1, 0.4, 0, 1.0, 0.25);
-  const mouthParts: THREE.Object3D[] = [...col, teethM, tongue];
-  const CLOSED_W = 1.75, BASE_Y = 1.5;
+  /* MIỆNG: MỘT mảnh lưới ôm mặt đầu (như mắt anime) dán ảnh VẼ BẰNG CANVAS mỗi khi thông số đổi — đường môi cong mịn thay cho dải hộp:
+   *  ngậm = nét cong thon hai đầu · mở = khoang miệng hình thấu kính (hai khoé khép lại), hàm răng trên liền một dải + khe răng mờ, hàm răng dưới khi há to, lưỡi hồng, viền môi hồng. */
+  const CLOSED_W = 1.75, BASE_Y = 1.5, MW = 4.6, MH = 2.8, MCY = BASE_Y - 0.55, CWP = 360, CHP = Math.round((360 * MH) / MW), PXU = CWP / MW;
+  const mcv = document.createElement("canvas"); mcv.width = CWP; mcv.height = CHP; const mctx = mcv.getContext("2d")!;
+  const mtex = new THREE.CanvasTexture(mcv); mtex.colorSpace = THREE.SRGBColorSpace; mtex.anisotropy = 4;
+  const mmat = new THREE.MeshStandardMaterial({ map: mtex, transparent: true, depthWrite: false, roughness: 0.6, metalness: 0, side: THREE.DoubleSide, emissive: 0xffffff, emissiveMap: mtex, emissiveIntensity: 0.22, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+  const mouthMesh = (() => {
+    const N = 18, pos: number[] = [], uv: number[] = [], idx: number[] = [];
+    for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) { const u = i / N, v = j / N, lx = (u - 0.5) * MW, ly = (0.5 - v) * MH; pos.push(lx, ly, surfZ(lx, MCY + ly) + 0.06); uv.push(u, 1 - v); }
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a2 = j * (N + 1) + i, b2 = a2 + 1, c2 = a2 + N + 1, d2 = c2 + 1; idx.push(a2, c2, b2, b2, c2, d2); }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, mmat); m.position.set(0, MCY, 0); m.renderOrder = 9; m.frustumCulled = false; m.visible = false; neck.add(m); return m;
+  })();
+  const mouthParts: THREE.Object3D[] = [mouthMesh];
+  const hex = (c: number) => "#" + (c & 0xffffff).toString(16).padStart(6, "0");
+  const LIPC = hex(shade(skin, 0.5)), ROSE = "rgba(168,70,84,0.95)";
+  let mKey = "";
   const mouth = (open: number, w: number, curve: number, skew: number, teeth: number) => {
-    const op = Math.max(0, Math.min(1, open)), isOpen = op > 0.08, half = Math.min(3.3, Math.max(0.8, w)) / 2, th = isOpen ? 0.3 + op * 1.0 : 0.24;
-    for (let i = 0; i < NC; i++) {
-      const x = CX(i), m = col[i], on = Math.abs(x) <= half + 0.08; m.visible = on; if (!on) continue;
-      const u = x / 1.6, cy = BASE_Y + curve * (isOpen ? 0.25 : 0.55) * u * u + skew * 0.3 * u, top = cy + (isOpen ? 0.15 : 0), tt = isOpen ? Math.max(0.3, Math.min(th, top - 0.6)) : th, yc = top - tt / 2;   // đáy miệng không tụt quá cằm
-      m.material = isOpen ? IN : LIP; m.scale.set(1, tt / 0.3, 1); place(m, x, yc, 0.1 + (isOpen ? 0.05 : 0));
+    const op = Math.max(0, Math.min(1, open)), isOpen = op > 0.08, half = Math.min(3.3, Math.max(0.8, w)) / 2;
+    const key = [op, half, curve, skew, teeth].map((v) => Math.round(v * 60)).join(",");
+    mouthMesh.visible = true; if (key === mKey) return; mKey = key;
+    const X = (x: number) => CWP / 2 + x * PXU, Y = (y: number) => CHP / 2 - (y - MCY) * PXU;
+    const U = (x: number) => { const u = x / 1.6; return BASE_Y + curve * (isOpen ? 0.3 : 0.5) * u * u + skew * 0.3 * u + (isOpen ? 0.12 : 0); };   // đường môi trên
+    const th = 0.3 + op * 1.15, H = (x: number) => (isOpen ? th * Math.pow(Math.max(0, 1 - (x / half) * (x / half)), 0.62) * (1 + 0.12 * Math.max(0, curve) * (1 - Math.abs(x) / half)) : 0);   // độ mở theo x: khép nhọn ở hai khoé
+    const SN = 28, xs = Array.from({ length: SN + 1 }, (_, i) => -half + (2 * half * i) / SN);
+    const c = mctx; c.clearRect(0, 0, CWP, CHP); c.lineCap = "round"; c.lineJoin = "round";
+    if (!isOpen) {   // ngậm miệng: nét cong thon dần ở hai đầu + chấm khoé miệng khi cười
+      c.strokeStyle = LIPC;
+      for (let i = 0; i < SN; i++) { const t = (i + 0.5) / SN; c.lineWidth = (0.045 + 0.075 * Math.sin(Math.PI * t)) * PXU; c.beginPath(); c.moveTo(X(xs[i]), Y(U(xs[i]))); c.lineTo(X(xs[i + 1]), Y(U(xs[i + 1]))); c.stroke(); }
+      if (curve > 0.35) { c.lineWidth = 0.05 * PXU; for (const sx of [-1, 1]) { const x = sx * (half + 0.02); c.beginPath(); c.arc(X(x) + sx * 0.05 * PXU, Y(U(x)) - 0.08 * PXU, 0.12 * PXU, sx > 0 ? -0.2 : Math.PI + 0.2 - 1.2, sx > 0 ? 1.0 : Math.PI + 0.2); c.stroke(); } }
+      mtex.needsUpdate = true; return;
     }
-    const showT = isOpen && (teeth > 0.5 || op > 0.3), topC = BASE_Y + 0.1;
-    teethM.visible = showT; if (showT) { teethM.scale.set(Math.max(0.2, half * 1.5), 1, 1); place(teethM, 0, topC - 0.18, 0.3); }
-    tongue.visible = isOpen && op > 0.65; if (tongue.visible) { tongue.scale.set(Math.max(0.2, half * 0.9), 1, 1); place(tongue, 0, Math.max(0.75, topC - th + 0.28), 0.25); }
+    const path = () => { c.beginPath(); xs.forEach((x, i) => (i ? c.lineTo(X(x), Y(U(x))) : c.moveTo(X(x), Y(U(x))))); for (let i = SN; i >= 0; i--) c.lineTo(X(xs[i]), Y(U(xs[i]) - H(xs[i]))); c.closePath(); };
+    // khoang miệng
+    path(); const gr = c.createLinearGradient(0, Y(BASE_Y + 0.2), 0, Y(BASE_Y - th)); gr.addColorStop(0, "#3a0a14"); gr.addColorStop(1, "#7c1f33"); c.fillStyle = gr; c.fill();
+    c.save(); path(); c.clip();
+    // lưỡi (hồng, có vệt sáng) — thấy khi há vừa trở lên
+    if (op > 0.3) { const tc = U(0) - H(0) + th * 0.2, rx = half * 0.55, ry = th * 0.4; const tg = c.createRadialGradient(X(skew * 0.1), Y(tc + ry * 0.25), 0, X(skew * 0.1), Y(tc), rx * PXU); tg.addColorStop(0, "#f08aa0"); tg.addColorStop(1, "#d65a74"); c.fillStyle = tg; c.beginPath(); c.ellipse(X(skew * 0.1), Y(tc), rx * PXU, ry * PXU, 0, 0, Math.PI * 2); c.fill(); c.strokeStyle = "rgba(255,200,215,0.55)"; c.lineWidth = 0.05 * PXU; c.beginPath(); c.moveTo(X(skew * 0.1), Y(tc + ry * 0.8)); c.lineTo(X(skew * 0.1), Y(tc + ry * 0.1)); c.stroke(); }
+    // hàm răng trên: một dải trắng liền theo đường môi + khe răng mờ
+    if (teeth > 0.5 || op > 0.25) {
+      const tt = Math.min(0.44, Math.max(0.2, th * 0.5)); c.beginPath(); xs.forEach((x, i) => (i ? c.lineTo(X(x), Y(U(x))) : c.moveTo(X(x), Y(U(x))))); for (let i = SN; i >= 0; i--) c.lineTo(X(xs[i]), Y(U(xs[i]) - Math.min(tt * (0.75 + 0.25 * Math.cos((xs[i] / half) * 1.4)), H(xs[i]) * 0.95)));
+      c.closePath(); const wg = c.createLinearGradient(0, Y(BASE_Y + 0.2), 0, Y(BASE_Y - tt)); wg.addColorStop(0, "#ffffff"); wg.addColorStop(1, "#e9e6ee"); c.fillStyle = wg; c.fill();
+      c.strokeStyle = "rgba(150,140,155,0.4)"; c.lineWidth = 0.025 * PXU; for (let k = -3; k <= 3; k++) { if (!k) continue; const x = (k * half) / 3.4; c.beginPath(); c.moveTo(X(x), Y(U(x))); c.lineTo(X(x), Y(U(x) - Math.min(tt, H(x) * 0.95))); c.stroke(); }
+    }
+    // hàm răng dưới khi há to
+    if (op > 0.65) { const tb = 0.2; c.beginPath(); for (let i = 0; i <= SN; i++) { const x = xs[i] * 0.78, yy = U(xs[i]) - H(xs[i]); (i ? c.lineTo(X(x), Y(yy + tb * Math.min(1, H(xs[i]) * 3))) : c.moveTo(X(x), Y(yy + tb * Math.min(1, H(xs[i]) * 3)))); } for (let i = SN; i >= 0; i--) c.lineTo(X(xs[i] * 0.78), Y(U(xs[i]) - H(xs[i]) - 0.05)); c.closePath(); c.fillStyle = "#f4f2f6"; c.fill(); }
+    c.restore();
+    // viền môi: hồng sẫm, dày hơn ở môi dưới
+    c.strokeStyle = ROSE; c.lineWidth = 0.055 * PXU; path(); c.stroke();
+    c.strokeStyle = "rgba(214,120,132,0.55)"; c.lineWidth = 0.05 * PXU; c.beginPath(); for (let i = 0; i <= SN; i++) { const x = xs[i] * 0.92, yy = U(xs[i]) - H(xs[i]) - 0.06; (i ? c.lineTo(X(x), Y(yy)) : c.moveTo(X(x), Y(yy))); } c.stroke();
+    mtex.needsUpdate = true;
   };
   const hideAll = () => { for (const p of [...lid, ...lash, ...xe, ...wide, ...pup, ...brow, mSm, mO, mBig, tongueOld, ...eyeW, ...eyeP, ...brow0, ...sweatM, tearM, ...veinM, ...mouthParts]) p.visible = false; eyeRig?.hide(); };
   const on = (a: THREE.Object3D[]) => a.forEach((p) => (p.visible = true));

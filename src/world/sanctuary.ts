@@ -7,6 +7,7 @@ import { mossTint, knightFlora, groundFlora } from "./knightflora";
 import { VoxelTarget, registerVoxelTarget } from "./voxhit";
 import { buildNDDoors } from "./nddoors";
 import { WALLS, TRUNKS, CANOPIES } from "./map";
+import { buildCabin } from "./outposts";
 import { buildNotreDame, ndColliders, ndPropColliders, ND_ZC } from "./nhathoparri";
 
 /**
@@ -183,15 +184,11 @@ function chapel() {
 }
 
 /* ───────── làng bỏ hoang + bến thuyền ───────── */
-function ruinedHut(x: number, z: number, seed: number) {
-  const gy = groundAt(x, z), side = R(x, z, 90) < 0.5 ? -1 : 1;
-  box(x, gy + 0.15, z, 4.2, 0.3, 4.2, 0x7a5a32, 0.06);
-  box(x, gy + 1.1, z - 1.7, 3.6, 2.2, 0.3, 0xb89852, 0.08); col(x, z - 1.7, 3.6, 0.4);
-  box(x + side * 1.7, gy + 0.9, z, 0.3, 1.8, 3.4, 0xc0a05a, 0.08); col(x + side * 1.7, z, 0.4, 3.4);
-  box(x - side * 1.7, gy + 0.4, z + 0.5, 0.3, 0.8, 2.2, 0xa88848, 0.08);
-  for (const [dx, dz] of [[-1.8, -1.8], [1.8, -1.8], [-1.8, 1.8]]) box(x + dx, gy + 1.2, z + dz, 0.3, 2.4, 0.3, BARK[1]);
-  for (let k = 0; k < 7; k++) box(x + (R(k, seed, 91) - 0.5) * 3.4, gy + 0.55 + (k % 3) * 0.28, z + (R(seed, k, 92) - 0.5) * 3.0, 1.5, 0.3, 1.1, k % 2 ? 0xd9b55a : 0xc9a24a, 0.09);   // mái rạ sập
-  box(x + side * 1.8, gy + 2.9, z - 1.2, 1.8, 0.4, 2.2, 0xc9a24a, 0.09); vine(x + side * 1.5, gy + 2.5, z + 1.6, 2.2);
+function ruinedHut(x: number, z: number, seed: number) {   // nhà gỗ đổ nát (cùng bộ dựng với nhà trại ở outposts.ts, bản `ruin`)
+  const gy = groundAt(x, z);
+  buildCabin({ box: (px, py, pz, sx, sy, sz, c, j) => void box(px, gy + py, pz, sx, sy, sz, c, j), glow: (px, py, pz, s, c, sp, ph, mn) => glow(px, gy + py, pz, s, c, sp, ph, mn), col, solid: col }, x, z, { ruin: true, seed });
+  col(x, z - 1.65, 3.6, 0.4); col(x - 1.65, z, 0.4, 3.4); col(x + 1.65, z, 0.4, 3.4); col(x - 1.15, z + 1.65, 1.3, 0.4); col(x + 1.15, z + 1.65, 1.3, 0.4);   // tường (chừa cửa phía trước)
+  vine(x + 1.5, gy + 2.6, z + 1.6, 2.2);
 }
 function village() {
   VILLAGE_XZ.forEach(([x, z], i) => ruinedHut(x, z, i));

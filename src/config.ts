@@ -10,8 +10,43 @@ export const PLAYERS = BOTS + 1;       // bạn + bot
 /** Họp: ghế quanh đống lửa (mỗi người một ghế) · thời gian chạy tới lửa trại sau khi có người gọi họp · tầm với để ngồi vào ghế. */
 export const CALL_SECONDS = 30;
 export const MEET_SECONDS = 100;   // cuộc họp ở đống lửa: đếm ngược 100 s; về 0 -> phiên tòa (tribunal.ts) chiếu trong lúc chờ giao dịch kiểm phiếu
-export const CAMP_REACH = 4.5;
-export const seatPos = (k: number) => { const a = (k / PLAYERS) * Math.PI * 2 + 0.3; return { x: Math.cos(a) * 2.5, z: Math.sin(a) * 2.5 }; };
+export const CAMP_REACH = 7.5;   // ghế nay rải rộng tới ~5,6 m quanh lửa → tầm với để ngồi cũng phải rộng theo
+
+/* ───── GHẾ QUANH LỬA TRẠI: rải ngẫu nhiên (không xếp vòng tròn), thưa hơn, mỗi ghế một kiểu / độ cao / hướng hơi lệch ─────
+ * Mỗi ván bốc một bố cục mới (theo seed lúc nạp trang). PvP: seedSquad(seed) đặt lại cùng seed ở mọi máy → mọi người thấy cùng một bố cục. */
+export interface SeatInfo { x: number; z: number; yaw: number; kind: number; h: number; tone: number }
+export const SEAT_KINDS = 4;       // 0 gốc cây · 1 ghế ván · 2 khối đá · 3 khúc gỗ nằm
+export const SIT_DROP = 0.56;      // hông người ngồi thấp hơn lúc đứng bao nhiêu mét (đùi nằm ngang trên mặt ghế) — dùng chung cho seats.ts + dựng ghế
+const SEAT_R0 = 3.0, SEAT_R1 = 6.1, SEAT_GAP = 2.1;       // bán kính trong / ngoài quanh lửa · khoảng cách tối thiểu giữa 2 ghế (m)
+const TIKI_AT: [number, number][] = [[4.6, 4.6], [-4.6, 4.6], [4.6, -4.6], [-4.6, -4.6]];   // đuốc quanh trại (map.ts) — ghế không đè lên
+export const SEATS: SeatInfo[] = [];
+export const seatListeners: (() => void)[] = [];            // map.ts đăng ký để dựng lại mô hình ghế khi bố cục đổi (PvP)
+function genSeats(seed: number) {
+  let a = (seed >>> 0) || 1; const rnd = () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const n = PLAYERS, off = rnd() * Math.PI * 2, quad = Array.from({ length: n }, (_, k) => k % 4).sort(() => rnd() - 0.5);   // mỗi góc phần tư ≥ 2 ghế (tránh dồn hết một phía), vị trí trong góc là ngẫu nhiên hoàn toàn
+  let out: { x: number; z: number; jit: number }[] = [];
+  for (let gap = SEAT_GAP; gap > 1.2 && out.length < n; gap -= 0.15) {           // rải điểm kiểu Poisson: ngẫu nhiên nhưng không chồng nhau; nếu kẹt thì nới khoảng cách tối thiểu
+    out = [];
+    for (let k = 0; k < n; k++) {
+      let ok = false;
+      for (let tr = 0; tr < 300 && !ok; tr++) {
+        const ang = off + (quad[k] + rnd()) * (Math.PI / 2), r = Math.sqrt(SEAT_R0 * SEAT_R0 + rnd() * (SEAT_R1 * SEAT_R1 - SEAT_R0 * SEAT_R0)), x = Math.cos(ang) * r, z = Math.sin(ang) * r;   // đều theo diện tích trong vành khuyên
+        if (out.some((s) => Math.hypot(s.x - x, s.z - z) < gap) || TIKI_AT.some(([tx, tz]) => Math.hypot(tx - x, tz - z) < 1.7)) continue;
+        out.push({ x, z, jit: (rnd() - 0.5) * 1.0 }); ok = true;
+      }
+      if (!ok) break;
+    }
+  }
+  for (let k = out.length; k < n; k++) { const ang = k * 2.4, r = 3.4 + (k % 3) * 0.8; out.push({ x: Math.cos(ang) * r, z: Math.sin(ang) * r, jit: 0 }); }   // (không xảy ra) dự phòng nếu kẹt hẳn
+  const seats: SeatInfo[] = out.map((s) => ({ x: s.x, z: s.z, yaw: Math.atan2(-s.x, -s.z) + s.jit, kind: Math.floor(rnd() * SEAT_KINDS), h: 0.27 + rnd() * 0.08, tone: 0.88 + rnd() * 0.24 }));
+  SEATS.splice(0, SEATS.length, ...seats);
+  for (const f of seatListeners) f();
+}
+let SEAT_HOME = (Math.random() * 4294967296) >>> 0;
+genSeats(SEAT_HOME);
+export const reseedSeats = (seed: number) => genSeats(seed);
+export const restoreSeats = () => genSeats(SEAT_HOME);
+export const seatPos = (k: number) => { const s = SEATS[k]; return { x: s.x, z: s.z }; };
 export const COLORS = [0xff4d4d, 0x4da6ff, 0x4dff88, 0xffd24d, 0xff9f43, 0xc77dff, 0x2ee6d6, 0xff7aa8, 0xb8e04d, 0xa0a8ff, 0xe8e8e8];
 /** 13 quốc gia = 13 kiểu lính = 13 ngôn ngữ (mã quân phục trong soldier.ts: vn us ru ng bd id in cn ph ua kr fr lb).
  *  Mỗi ván chỉ có 11 người (Hợp đồng: MAX_SLOTS = 11, SOLO_BOTS = 10) nên đội hình = [bạn] + 10 nước BỐC NGẪU NHIÊN trong 12 nước còn lại.
@@ -24,12 +59,13 @@ const others = shuffled(ALL_NATIONS.filter((c) => c !== locale.nation)).slice(0,
 export const SQUAD = [locale.nation, ...others];
 const SQUAD_HOME = SQUAD.slice();
 /** Leaving a PvP room: go back to the squad drawn at page load (solo / menu), instead of the room-seeded one. */
-export const restoreSquad = () => { SQUAD.splice(0, SQUAD.length, ...SQUAD_HOME); };
+export const restoreSquad = () => { SQUAD.splice(0, SQUAD.length, ...SQUAD_HOME); restoreSeats(); };
 /** PvP: every machine must show the SAME soldier (nation) in each slot, so the squad is drawn from the room id instead of Math.random. */
 export function seedSquad(seed: number) {
   let a = (seed >>> 0) || 1; const rnd = () => { a = (Math.imul(a, 1664525) + 1013904223) >>> 0; return a / 4294967296; };
   const r = ALL_NATIONS.slice(); for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [r[i], r[j]] = [r[j], r[i]]; }
   SQUAD.splice(0, SQUAD.length, ...r.slice(0, PLAYERS));
+  reseedSeats(seed ^ 0x9e3779b9);   // cùng seed phòng → mọi máy có cùng bố cục ghế quanh lửa
 }
 export { CALLSIGNS as NAMES, CHAT_LINES } from "./story";
 // Ánh sáng ngoài trời (three >= r155, đơn vị vật lý). Tối/sáng quá thì chỉnh ở đây.

@@ -306,34 +306,40 @@ export function buildGear(o: Opts): Gear {
   const _a = new THREE.Vector3(), _c = new THREE.Vector3();
   const avg = (list: number[], out: THREE.Vector3) => { out.set(0, 0, 0); for (const i of list) out.add(vpos(i, _c)); return list.length ? out.multiplyScalar(1 / list.length) : out; };
 
-  /* ───── LỬA: dải tam giác quay mặt về camera, một mesh duy nhất; gốc mỗi ngọn bám một đỉnh ngựa (uOff = độ lệch so với tư thế đứng) ───── */
-  const NR = 7, nFl = flames.length, uOff: THREE.Vector3[] = Array.from({ length: Math.max(1, nFl) }, () => new THREE.Vector3()), flAnchor = flames.map((f) => nearest(f.p));
+  /* ───── LỬA: mỗi ngọn là một ỐNG THON 3D (9 hàng × 7 cạnh) đung đưa trong không gian thật — không còn là dải phẳng xoay mặt về camera nên nhìn từ trên xuống / bên hông đều có khối; một mesh duy nhất; gốc mỗi ngọn bám một đỉnh ngựa (uOff = độ lệch so với tư thế đứng) ───── */
+  const NR = 9, NS = 7, nFl = flames.length, uOff: THREE.Vector3[] = Array.from({ length: Math.max(1, nFl) }, () => new THREE.Vector3()), flAnchor = flames.map((f) => nearest(f.p));
   if (nFl) {
-    const n = nFl * NR * 3, pos = new Float32Array(n * 3), aT = new Float32Array(n), aSide = new Float32Array(n), aBase = new Float32Array(n * 3), aDir = new Float32Array(n * 3), aP = new Float32Array(n * 4), aQ = new Float32Array(n * 2), ix: number[] = [];
+    const n = nFl * NR * NS, pos = new Float32Array(n * 3), aT = new Float32Array(n), aAng = new Float32Array(n), aBase = new Float32Array(n * 3), aDir = new Float32Array(n * 3), aP = new Float32Array(n * 4), aQ = new Float32Array(n * 2), ix: number[] = [];
     flames.forEach((f, fi) => {
-      for (let r = 0; r < NR; r++) for (let s = 0; s < 3; s++) {
-        const j = (fi * NR + r) * 3 + s; aT[j] = r / (NR - 1); aSide[j] = s - 1;
+      for (let r = 0; r < NR; r++) for (let s = 0; s < NS; s++) {
+        const j = (fi * NR + r) * NS + s; aT[j] = r / (NR - 1); aAng[j] = (s / NS) * Math.PI * 2;
         aBase.set([f.p[0], f.p[1] + ymin, f.p[2]], j * 3); pos.set([f.p[0], f.p[1] + ymin, f.p[2]], j * 3); aDir.set(f.d, j * 3); aP.set([f.L, f.W, f.ph, f.sw], j * 4); aQ.set([f.hot, fi], j * 2);
       }
-      for (let r = 0; r < NR - 1; r++) { const a = (fi * NR + r) * 3, b = a + 3; ix.push(a, a + 1, b, a + 1, b + 1, b, a + 1, a + 2, b + 1, a + 2, b + 2, b + 1); }
+      for (let r = 0; r < NR - 1; r++) for (let s = 0; s < NS; s++) { const s2 = (s + 1) % NS, a = (fi * NR + r) * NS, b = (fi * NR + r + 1) * NS; ix.push(a + s, a + s2, b + s, a + s2, b + s2, b + s); }
     });
     const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("aT", new THREE.BufferAttribute(aT, 1)); g.setAttribute("aSide", new THREE.BufferAttribute(aSide, 1)); g.setAttribute("aBase", new THREE.BufferAttribute(aBase, 3));
+    g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("aT", new THREE.BufferAttribute(aT, 1)); g.setAttribute("aAng", new THREE.BufferAttribute(aAng, 1)); g.setAttribute("aBase", new THREE.BufferAttribute(aBase, 3));
     g.setAttribute("aDir", new THREE.BufferAttribute(aDir, 3)); g.setAttribute("aP", new THREE.BufferAttribute(aP, 4)); g.setAttribute("aQ", new THREE.BufferAttribute(aQ, 2)); g.setIndex(ix);
     const fm = new THREE.ShaderMaterial({
       uniforms: { uT, uOff: { value: uOff }, uCore: { value: PAL.flame[0] }, uMid: { value: PAL.flame[1] }, uTip: { value: PAL.flame[2] } },
-      vertexShader: `uniform float uT; uniform vec3 uOff[${nFl}]; attribute float aT, aSide; attribute vec3 aBase, aDir; attribute vec4 aP; attribute vec2 aQ; varying float vK, vE, vHot;
+      vertexShader: `uniform float uT; uniform vec3 uOff[${nFl}]; attribute float aT, aAng; attribute vec3 aBase, aDir; attribute vec4 aP; attribute vec2 aQ; varying float vK, vF, vHot;
         void main() {
-          float k = aT, L = aP.x * (0.92 + 0.14 * sin(uT * 7.0 + aP.z)), ph = aP.z + uT * 2.2;
-          vec3 p = aBase + uOff[int(aQ.y + 0.5)] + aDir * L * k; p.y += L * 0.12 * k * k;
-          float sw = sin(ph + k * 5.0) * aP.w * L * k, w = aP.y * 1.5 * pow(max(1.0 - k, 0.0), 0.6) * (1.0 + 0.12 * sin(ph * 2.0 + k * 9.0)) + 0.6;
-          vec4 mv = modelViewMatrix * vec4(p, 1.0); mv.x += (sw + aSide * w * 0.5) * length(modelViewMatrix[0].xyz);
-          gl_Position = projectionMatrix * mv; vK = k; vE = aSide == 0.0 ? 1.0 : 0.12; vHot = aQ.x;
+          float k = aT, L = aP.x * (0.9 + 0.1 * sin(uT * 7.0 + aP.z) + 0.07 * sin(uT * 12.3 + aP.z * 1.9) + 0.03), ph = aP.z + uT * 2.2;
+          vec3 d = normalize(aDir), h = abs(d.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0), a = normalize(cross(d, h)), b = cross(d, a);        // hệ trục vuông góc với thân lửa
+          vec3 p = aBase + uOff[int(aQ.y + 0.5)] + d * L * k; p.y += L * 0.12 * k * k;
+          float sw = aP.w * L * k;
+          p += a * sin(ph + k * 5.0) * sw + b * (cos(ph * 0.83 + k * 4.1 + 1.3) + 0.35 * sin(ph * 1.7 + k * 7.0)) * sw * 0.8;                              // đung đưa thật trong không gian 3D
+          float w = aP.y * 1.5 * pow(max(1.0 - k, 0.0), 0.6) * (1.0 + 0.12 * sin(ph * 2.0 + k * 9.0)) * (0.55 + 0.45 * smoothstep(0.0, 0.2, k)) + 0.6;
+          vec3 n = a * cos(aAng) + b * sin(aAng);
+          vec4 mv = modelViewMatrix * vec4(p + n * w * 0.5, 1.0);
+          vec3 vN = normalize(mat3(modelViewMatrix) * n); vF = abs(dot(vN, normalize(-mv.xyz)));
+          gl_Position = projectionMatrix * mv; vK = k; vHot = aQ.x;
         }`,
-      fragmentShader: `uniform vec3 uCore, uMid, uTip; varying float vK, vE, vHot;
+      fragmentShader: `uniform vec3 uCore, uMid, uTip; varying float vK, vF, vHot;
         void main() {
           float a = pow(1.0 - vK, 1.2) * vHot, b = max(0.0, 1.0 - abs(2.0 * vK - 0.8)) * 0.5 * vHot, c = vK * 0.55 * vHot;
-          vec3 col = (uCore * a + uMid * b + uTip * c) * 1.7 * (1.0 - 0.5 * vK) * vE; col = 1.0 - exp(-col * 1.15);
+          float edge = 0.18 + 0.82 * pow(vF, 0.8), hot = pow(vF, 3.0) * (1.0 - 0.6 * vK) * vHot;
+          vec3 col = (uCore * (a * 0.75 + hot * 0.7) + uMid * b + uTip * c) * 1.55 * (1.0 - 0.5 * vK) * edge; col = 1.0 - exp(-col * 1.15);
           gl_FragColor = vec4(col, clamp(max(col.r, max(col.g, col.b)), 0.0, 1.0));
         }`,
       transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor, fog: false,
