@@ -13,6 +13,21 @@ const MAX_BYTES = 16 * 1024;  // one message
 const RATE = 90;              // messages per second per socket (state ~15/s + bots ~10/s + events), excess is dropped
 const rooms = new Map();      // roomKey -> Set<ws>
 
+const started = Date.now(), emptied = new Map();   // lobby room key -> when its last player disconnected
+const GONE_AFTER = 15_000;   // a reload / short network drop does not count as leaving
+
+/** GET …/lobbies?ids=1,2,3 -> {"present":[…]}: which of these waiting rooms have somebody connected. Returns false if the request is for something else. */
+export function lobbiesHandler(req, res) {
+  let u; try { u = new URL(req.url, "http://x"); } catch { return false; }
+  if (!u.pathname.endsWith("/lobbies")) return false;
+  const now = Date.now(), here = (id) => rooms.has("lobby-" + id) || now - (emptied.get("lobby-" + id) ?? 0) < GONE_AFTER;
+  // right after a restart nobody has reconnected yet: answer "unknown" so that no room gets hidden by mistake
+  const present = now - started < GONE_AFTER ? null : (u.searchParams.get("ids") || "").split(",").filter((id) => /^\d{1,20}$/.test(id)).slice(0, 100).filter(here);
+  res.writeHead(200, { "content-type": "application/json", "access-control-allow-origin": "*", "cache-control": "no-store" });
+  res.end(JSON.stringify({ present }));
+  return true;
+}
+
 /** Attach the relay to an existing http(s) server (Vite dev / preview, or the standalone server below). */
 export function attachRelay(server, path = "/relay") {
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_BYTES });
@@ -44,7 +59,7 @@ export function attachRelay(server, path = "/relay") {
     ws.on("close", () => {
       if (!set.delete(ws)) return;   // already replaced by a reconnect
       for (const o of set) send(o, JSON.stringify({ t: "-", s: slot }));
-      if (!set.size) rooms.delete(room);
+      if (!set.size) { rooms.delete(room); if (room.startsWith("lobby-")) emptied.set(room, Date.now()); }
     });
     ws.on("error", () => {});
   });
@@ -57,7 +72,7 @@ export const relayStats = () => ({ rooms: rooms.size, sockets: [...rooms.values(
 // Standalone:  node scripts/relay.mjs
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const port = Number(process.env.PORT || 8787);
-  const server = http.createServer((req, res) => { if (namesHandler(req, res)) return; res.writeHead(200, { "content-type": "text/plain" }); res.end("Lost Island relay OK " + JSON.stringify(relayStats()) + "\n"); });
+  const server = http.createServer((req, res) => { if (namesHandler(req, res) || lobbiesHandler(req, res)) return; res.writeHead(200, { "content-type": "text/plain" }); res.end("Lost Island relay OK " + JSON.stringify(relayStats()) + "\n"); });
   attachRelay(server);
   server.listen(port, () => console.log(`✓ Lost Island relay listening on ws://0.0.0.0:${port}/relay`));
 }
