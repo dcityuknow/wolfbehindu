@@ -9,6 +9,7 @@ import { buildSoldier, defOf, PX } from "../world/soldier";
 import { buildGun, setFlash } from "../world/guns";
 import { reach, SH, curlArm } from "../world/gunpose";
 import { tracer, burst, bloodPool, clearBlood } from "../world/fx";
+import { ropeBand } from "../world/ropeFx";
 import { sfx } from "../audio";
 import { COLORS, NAMES, SQUAD, GUNS } from "../config";
 import { W } from "../weaponState";
@@ -138,9 +139,9 @@ function makeBare(e: Entity) {
   scene.add(s.g); return s;
 }
 
-/** Cây xử bắn (thân + tán lá bằng khối voxel). */
-function makeTree(x: number, z: number) {
-  const gy = groundAt(x, z), g = group(x, gy, z);
+/** Cây xử bắn (thân + tán lá bằng khối voxel). `yaw` xoay cả cây để mặt phẳng thân cây vuông góc với người bị trói (dây quấn khít, góc cây không đâm vào lưng). */
+function makeTree(x: number, z: number, yaw = 0) {
+  const gy = groundAt(x, z), g = group(x, gy, z); g.rotation.y = yaw;
   for (let k = 0; k < 4; k++) box(0.9 - k * 0.04, 2.1, 0.9 - k * 0.04, k % 2 ? 0x6b4a2b : 0x5d4026, 0, 1.05 + k * 2.1, 0, g);
   for (const [dx, dz] of [[0.6, 0.2], [-0.5, 0.45], [0.1, -0.6], [-0.35, -0.4]]) box(0.45, 0.4, 0.45, 0x5d4026, dx, 0.2, dz, g);   // rễ nổi
   box(5.6, 1.5, 5.6, 0x2f6b2f, 0, 8.6, 0, g); box(4.4, 1.5, 4.4, 0x3a7a35, 0, 9.9, 0, g); box(3.0, 1.4, 3.0, 0x2f6b2f, 0, 11.1, 0, g); box(4.4, 1.3, 1.6, 0x3a7a35, 0, 8.1, 1.8, g);
@@ -277,6 +278,10 @@ function victimPose(dt: number) {
 }
 
 /* ───────────── chọn chỗ đặt cây xử bắn ───────────── */
+/** Tâm người bị trói cách tâm thân cây (m): nửa thân cây 0,45 + nửa độ dày thân người 0,11 + chừa chút khe cho dây. */
+const TREE_OFF = 0.62;
+/** Các băng dây quấn cả cây lẫn người: [độ cao so với chân, nửa bề ngang cơ thể, số vòng] — gối, hông/cổ tay (tay bị vặn ra sau lưng), ngực (ôm luôn hai cánh tay). */
+const ROPE_BANDS: [number, number, number][] = [[0.46, 0.23, 2], [0.78, 0.28, 2], [1.13, 0.5, 3]];
 function blocked(x: number, z: number, m: number) { if (!walkable(x, z)) return true; for (const [cx, cz, w, d] of WALLS) if (Math.abs(x - cx) < w / 2 + m && Math.abs(z - cz) < d / 2 + m) return true; return false; }
 function pickTreeSpot() {
   let best: { x: number; z: number; ux: number; uz: number; score: number } | null = null;
@@ -370,9 +375,9 @@ export function beginTribunal(): Tribunal {
   /* ───── 3) XỬ BẮN ───── */
   async function execution(victim: Entity, cmd: Entity, spy: boolean) {
     standAll(); S.ents.forEach((e) => { e.y = e.seat >= 0 ? e.y : groundAt(e.x, e.z); });
-    const others = S.ents.filter((e) => e !== victim), tree = pickTreeSpot(), spot = { x: tree.x + tree.ux * 0.68, z: tree.z + tree.uz * 0.68 };
-    const treeG = makeTree(tree.x, tree.z); void treeG;
+    const others = S.ents.filter((e) => e !== victim), tree = pickTreeSpot(), spot = { x: tree.x + tree.ux * TREE_OFF, z: tree.z + tree.uz * TREE_OFF };
     const ux = tree.ux, uz = tree.uz, vx = -uz, vz = ux, yaw = Math.atan2(ux, uz);   // yaw: hướng nhìn của người bị trói (về phía lửa / xạ thủ)
+    makeTree(tree.x, tree.z, yaw);
 
     // a) cả nhóm xúm lại quanh người bị loại
     S.emo.set(cmd.i, "rage"); S.look.clear(); others.forEach((e) => S.look.set(e.i, victim.i));
@@ -409,10 +414,12 @@ export function beginTribunal(): Tribunal {
     esc.forEach((e, k) => { walk(e, spot.x + ux * 1.1 + vx * (k ? 0.8 : -0.8), spot.z + uz * 1.1 + vz * (k ? 0.8 : -0.8), 2.4, yaw + Math.PI); });
     shotFace(victim, 2.0, 0.9, 0.1); cut({ pos: () => V3(spot.x + ux * 2.2 + vx * 1.2, victim.y + 1.55, spot.z + uz * 2.2 + vz * 1.2), look: () => V3(spot.x, victim.y + 1.3, spot.z), k: 3 });
     esc.forEach((e) => S.grab.add(e.i));
-    for (let k = 0; k < 3; k++) {
-      await wait(0.7); const y = [0.55, 1.1, 1.58][k], rope = group(spot.x + ux * 0.22, victim.y + y, spot.z + uz * 0.22); rope.rotation.y = yaw;
-      for (const [w, d, x, z] of [[0.04, 1.5, 0.5, 0], [0.04, 1.5, -0.5, 0], [1.04, 0.04, 0, 0.73], [1.04, 0.04, 0, -0.73]] as number[][]) box(w, 0.07, d, 0x8a6a3a, x, 0, z, rope);
-      sfx.pin(); S.ropes++;
+    const ropeG = group(tree.x, victim.y, tree.z); ropeG.rotation.y = yaw;   // hệ toạ độ cục bộ: gốc ở tâm cây, +z hướng ra phía người bị trói
+    for (const [ry, rbx, turns] of ROPE_BANDS) {
+      await wait(0.25);
+      const band = ropeBand({ y: ry, bx: rbx, zFront: TREE_OFF + 2 * PX + 0.02, turns }); ropeG.add(band.g);
+      for (let f = 1; f <= 14; f++) { band.reveal(f / 14); await wait(0.04); }   // dây quấn dần quanh cây + người
+      band.tie(); sfx.pin(); S.ropes++;
     }
     esc.forEach((e) => S.grab.delete(e.i)); await walkWait(esc, 4); S.emo.set(victim.i, "plead");
     await say(victim, TXT(LINES.begging[0], "begging0"), { hold: 0.5 });

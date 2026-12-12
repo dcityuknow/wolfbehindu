@@ -19,7 +19,7 @@ import { NET, isMaster, isHuman } from "./state";
 import { openCall, pvpChatLine, remoteCallCancel, cancelCallByShot } from "../gameplay/meeting";
 import { debateRemote } from "../gameplay/debate";
 import { hurtPlayer, onPlayerShot, remoteSay, showWanted, brandHuman, resetBrands, clearSweep, resumeSweep } from "../gameplay/hostile";
-import { netHurtBot, netExplode } from "../gameplay/combat";
+import { netHurtBot, netExplode, netBotGrenade } from "../gameplay/combat";
 
 /**
  * PvP 3D match: the SAME first-person island as solo (11 soldiers), but slots 0..humanCount-1 are real players (see net/state.ts).
@@ -49,6 +49,7 @@ NETH.onSay = (m) => remoteSay(Number(m.i), String(m.x ?? ""), !!m.sh, typeof m.v
 NETH.onWanted = (on) => showWanted(on);
 NETH.onMaster = () => resumeSweep();
 NETH.onGrenade = (m) => netExplode(Number(m.x), Number(m.y), Number(m.z), !!m.w, !!m.b);
+NETH.onBotNade = (m) => netBotGrenade(m);
 NETH.onPeer = (slot, up) => { if (!up && slot < NET.humanCount && slot !== G.slot && G.phase !== "end") toast("⚠ Player " + (slot + 1) + " left — the AI takes over their soldier"); };
 NETH.onExtra = (m) => { if (m.t === "acted" && typeof m.s === "number") acted.add(m.s); else if (m.t === "brand" && m.s === NET.master && Number(m.v) === G.slot) brandHuman(G.slot); else if (m.t === "cshot" && isMaster() && typeof m.s === "number" && entities[Number(m.v)] && entities[m.s]) cancelCallByShot(entities[Number(m.v)], entities[m.s]); else if (m.t === "ccancel" && m.s === NET.master && m.s !== G.slot) remoteCallCancel(Number(m.v), Number(m.by)); else if (m.t === "cend" && m.s === NET.master) clearSweep(); else if ((m.t === "ds" || m.t === "dsc") && m.s === NET.master) debateRemote(m); };   // the master directs the meeting argument; everybody else performs it
 

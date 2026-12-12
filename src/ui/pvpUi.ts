@@ -3,6 +3,7 @@ import "../pvpLobby.css";
 import { avatarOf } from "./avatars";
 import { COLORS } from "../config";
 import type { LookData } from "../profile/look";
+import { serverChoiceEnabled, currentServer } from "../net/relay";
 
 /**
  * Building blocks + inline-SVG illustrations for the PvP "encrypted table" screens (gameplay/pvp.ts).
@@ -62,6 +63,15 @@ const card = (x: number, y: number, r: number, gold = false) =>
   <rect x="${x + 9}" y="${y + 17}" width="10" height="9" rx="2" fill="${gold ? "#ffd24d" : "#9fb0ff"}"/><path d="M${x + 11} ${y + 17}v-3a3 3 0 016 0v3" fill="none" stroke="${gold ? "#ffd24d" : "#9fb0ff"}" stroke-width="2"/></g>`;
 const sold = (x: number, y: number, s: number, c: string) => `<svg x="${x}" y="${y}" width="${s}" height="${Math.round((s * 56) / 48)}" viewBox="0 0 48 56">${soldierSvg(c).replace(/^<svg[^>]*>|<\/svg>$/g, "")}</svg>`;
 
+/** "Server 1 / Server 2" choice. Rooms live on the server they were opened on, so players must pick the same one (invite links carry it). */
+const serverPicker = (): string => {
+  if (!serverChoiceEnabled()) return "";
+  const cur = currentServer();
+  return `<div class="pl-srvrow"><label class="pl-lbl" for="pvServer">Server</label>
+      <select id="pvServer" class="pl-srv" aria-label="Realtime server"><option value="1"${cur === "1" ? " selected" : ""}>Server 1</option><option value="2"${cur === "2" ? " selected" : ""}>Server 2</option></select>
+      <span class="dim pl-hint">Friends must pick the same server to see each other.</span></div>`;
+};
+
 /** Whole PvP lobby screen: the room list is the main view; creating a room happens through small toolbar buttons.
  *  IDs and data-act values are what gameplay/pvp.ts listens for. */
 export function lobbyHtml(staking: boolean): string {
@@ -71,6 +81,7 @@ export function lobbyHtml(staking: boolean): string {
   <div class="pv-top pl-bar"><button class="g" data-act="close">← Menu</button><h2 class="pl-title">PvP · Open rooms</h2><span class="sp"></span>
     <button class="g" data-act="dlg:how" title="How to play">❓</button><button class="g pl-board" data-act="board">🏆 Leaderboard</button></div>
   <section id="pvLobby" class="pv-card pl-main">
+    ${serverPicker()}
     <div class="pl-tools"><span class="pl-lbl">Create</span>
       ${tool("create0:pub", "free", "users", "Free room", "Open a public room with no entry fee")}
       ${staking ? tool("dlg:stake", "stk", "coins", "Stake room (cUSDT)", "Open a public room with an entry stake") : ""}

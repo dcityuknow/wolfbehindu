@@ -6,10 +6,11 @@ import { entities, reviveEntity, markDead, rebuildOne } from "../world/character
 import { myLookData, setPeerLook } from "../profile/apply";
 import { seatOwner } from "../gameplay/seats";
 import { W, MV } from "../weaponState";
-import { GUNS, COMBAT } from "../config";
+import { GUNS, COMBAT, GRENADE } from "../config";
 import { equipGun, type GunRig } from "../world/guns";
 import { tracer, impact, splash } from "../world/fx";
 import { shootTree } from "../world/debris";
+import { replayBreak } from "../world/ndBreak";
 import { TREES, type TreeRec, type TreeBox } from "../world/shootable";
 import { sfx } from "../audio";
 import { openLink, type Msg } from "./relay";
@@ -28,6 +29,7 @@ export const NETH = {
   onKillNotice: (_victim: number) => {},
   onHit: (_m: Msg) => {},
   onGrenade: (_m: Msg) => {},
+  onBotNade: (_m: Msg) => {},                                           // master: a bot threw a grenade (the others only draw it flying + hear the throw)
   onPeer: (_slot: number, _up: boolean) => {},
   onExtra: (_m: Msg) => {},
   onShot: (_by: number, _o: THREE.Vector3, _e: THREE.Vector3) => {},   // master: a human fired (bots nearby look for him)
@@ -36,7 +38,7 @@ export const NETH = {
   onMaster: () => {},                                                   // I just became the bot master (the old one left): resume what it was directing                                       // master: show / hide my WANTED sign
 };
 
-interface Tgt { x: number; y: number; z: number; r: number; l: number; b: number; p: number; a: number; k: number; e: number; h: number; g: number; q: number; u: number; d: number }
+interface Tgt { nq?: number; nu?: number; x: number; y: number; z: number; r: number; l: number; b: number; p: number; a: number; k: number; e: number; h: number; g: number; q: number; u: number; d: number }
 const rx = new Map<number, Tgt>();
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -69,7 +71,7 @@ function electMaster() {
 
 function sendState() {
   const m = entities[G.slot];
-  netSend({ t: "s", x: r2(m.x), y: r2(m.y), z: r2(m.z), r: r2(m.rot), l: r2(m.legRot ?? m.rot), b: m.legBack ? 1 : 0, p: r2(m.pitch), a: r2(m.aim), k: r2(m.kick), e: r2(m.rel), h: Math.round(W.hp), g: W.nade ? 3 : W.cur, q: m.seat, u: r2(m.stun), d: G.ghost ? 1 : 0, w: MV.swimming ? 1 : 0 });
+  netSend({ t: "s", x: r2(m.x), y: r2(m.y), z: r2(m.z), r: r2(m.rot), l: r2(m.legRot ?? m.rot), b: m.legBack ? 1 : 0, p: r2(m.pitch), a: r2(m.aim), k: r2(m.kick), e: r2(m.rel), h: Math.round(W.hp), g: W.nade ? 3 : W.cur, nq: W.nade ? (W.gThrowT > 0 ? 3 : W.gHold || W.gAuto ? 2 : W.gDrawT < GRENADE.draw ? 1 : 2) : 0, nu: W.nade ? (W.gThrowT > 0 ? r2(W.gThrowT) : W.gHold || W.gAuto ? r2(W.gHoldT) : W.gDrawT < GRENADE.draw ? r2(Math.max(0, W.gDrawT)) : 0) : 0, q: m.seat, u: r2(m.stun), d: G.ghost ? 1 : 0, w: MV.swimming ? 1 : 0 });
 }
 function sendBots() {
   const n: number[][] = [];
@@ -93,6 +95,8 @@ function onMsg(m: Msg) {
     case "wx": if (s === NET.master && Number(m.v) === G.slot) NETH.onWanted(!!m.on); break;
     case "h": NETH.onHit(m); break;
     case "n": NETH.onGrenade(m); break;
+    case "bg": if (s === NET.master && s !== G.slot) NETH.onBotNade(m); break;
+    case "pg": if (typeof s === "number" && s !== G.slot && s < NET.humanCount) NETH.onBotNade(m); break;   // a human threw a grenade: draw it flying
     case "call": NETH.onCall(String(m.w ?? ""), Number(m.c)); break;
     case "chat": NETH.onChat(s, String(m.x ?? "").slice(0, 160)); break;
     case "fall": NETH.onFall(Number(m.v), Number(m.x), Number(m.z)); break;
@@ -124,13 +128,15 @@ function onFire(m: Msg) {
   if (isMaster()) NETH.onShot(m.s, V0, V1);   // I run the bots: they hear / see this shot
   const tr = m.tr as number[] | undefined;   // bullet hit a tree: replay the SAME damage (leaves fall / trunk breaks) so every machine sees the same forest
   if (tr) { const t = TREES[tr[0]], tb = t?.boxes[tr[1]]; if (tb) shootTree(t, tb, new THREE.Vector3(p[0], p[1], p[2]), new THREE.Vector3(tr[3], tr[4], tr[5]), new THREE.Vector3(tr[6], tr[7], tr[8]), tr[2]); }
+  const bk = m.bk as number[][] | undefined;   // bullet smashed church chairs / stained glass: replay the same breakage here
+  if (bk) for (const ev of bk) replayBreak(ev, Math.max(0.15, 1 - d / 90));
   const k = m.k as string;
   if (k === "b") impact(V1, "blood"); else if (k === "d") impact(V1, "dust"); else if (k === "s") impact(V1, "spark"); else if (k === "w") splash(V1, id === "sniper" ? 1.5 : 1);
 }
 /** my own shot (called from combat.ts) */
 export interface TreeShot { t: TreeRec; tb: TreeBox; dir: THREE.Vector3; n: THREE.Vector3; power: number }
 const treeIdx = new WeakMap<TreeRec, number>();
-export function netFire(gun: number, from: THREE.Vector3, to: THREE.Vector3, kind: string, tree?: TreeShot) {
+export function netFire(gun: number, from: THREE.Vector3, to: THREE.Vector3, kind: string, tree?: TreeShot, breaks?: number[][]) {
   if (!NET.on) return;
   const m: Msg = { t: "f", g: gun, o: [r2(from.x), r2(from.y), r2(from.z)], e: [r2(to.x), r2(to.y), r2(to.z)], k: kind };
   if (tree) {
@@ -138,6 +144,7 @@ export function netFire(gun: number, from: THREE.Vector3, to: THREE.Vector3, kin
     const b = tree.t.boxes.indexOf(tree.tb);
     if (i >= 0 && b >= 0) m.tr = [i, b, r2(tree.power), r2(tree.dir.x), r2(tree.dir.y), r2(tree.dir.z), r2(tree.n.x), r2(tree.n.y), r2(tree.n.z)];
   }
+  if (breaks && breaks.length) m.bk = breaks;
   netSend(m);
 }
 
@@ -156,6 +163,7 @@ function applyTgt(e: Entity, t: Tgt, dt: number) {
   e.pitch += (t.p - e.pitch) * k; e.aim += (t.a - e.aim) * Math.min(1, dt * 10); if (t.k > e.kick) e.kick = t.k; e.rel = t.e;
   e.hp = t.h; setSeat(e, t.q);
   if (t.u > 0) { if (e.stun <= 0) e.flash = 0.18; e.stun = t.u; } else if (e.stun > 0) { e.stun = 0; e.hp = Math.max(e.hp, COMBAT.reviveHp); reviveEntity(e); }
+  if (e.nlast !== t) { e.nlast = t; e.nq = t.nq ?? 0; e.nu = t.nu ?? 0; } else if (e.nq) e.nu = Math.max(0, (e.nu ?? 0) + (e.nq === 3 ? -dt : dt));   // lựu đạn: bản tin mới → lấy số liệu của nó; giữa hai bản tin → tự chạy tiếp cho mượt
   const gid = GUN_ID[t.g]; if (gid && u.gunId !== gid && u.gunRig) { u.gunId = gid; equipGun(u.gunRig as GunRig, gid); }
 }
 

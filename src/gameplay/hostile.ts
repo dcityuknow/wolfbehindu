@@ -61,7 +61,8 @@ const box = document.createElement("div"); box.id = "bubbles"; $("#hud").appendC
 const bubs = entities.map(() => { const d = document.createElement("div"); d.className = "bub"; box.appendChild(d); return d; });
 const wanted = document.createElement("div"); wanted.id = "wanted"; wanted.textContent = UI.wanted; $("#hud").appendChild(wanted);
 function speak(text: string, i: number, shout: boolean) {
-  try { playBark(i, text, shout, shout ? 1.4 : 0.7 + ((i * 0.37) % 0.9)); } catch { /* không có âm thanh */ }   // CÙNG giọng Kokoro của lính đó như mọi chỗ khác (thiếu file mới rơi về giọng trình duyệt)
+  const m = me(), s = entities[i], dist = !s || i === G.slot ? 0 : Math.hypot(m.x - s.x, (m.y - s.y) * 0.5, m.z - s.z);   // xa thì nghe nhỏ, quá xa thì không nghe
+  try { playBark(i, text, shout, shout ? 1.4 : 0.7 + ((i * 0.37) % 0.9), dist); } catch { /* không có âm thanh */ }   // CÙNG giọng Kokoro của lính đó như mọi chỗ khác (thiếu file mới rơi về giọng trình duyệt)
 }
 function say(i: number, text: string, shout = false, voice: boolean | string = false, relay = true) {
   if (relay && NET.on && isMaster()) netSend({ t: "say", i, x: text, sh: shout ? 1 : 0, v: typeof voice === "string" ? voice : voice ? 1 : 0 });   // PvP: the other humans see / hear the bot talk too   // voice = chuỗi: câu TIẾNG ANH để đọc (chữ hiển thị có thể là bản dịch)

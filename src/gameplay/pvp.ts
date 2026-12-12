@@ -17,6 +17,7 @@ import * as U from "../ui/pvpUi";
 import { mountCabin, resetCabin, cabinSay } from "../ui/lobbyCabin";
 import { startPvpMatch, pvpStarted, PVPH } from "../net/match";
 import * as N from "../net/names";
+import { serverChoiceEnabled, currentServer, setServer } from "../net/relay";
 
 /**
  * PvP "encrypted table": 2-11 real players in the SAME 3D first-person match as solo (the rest of the 11 soldiers are bots); the CHAIN stays the authority for secrets.
@@ -76,6 +77,13 @@ export function initPvp() {
     const r = b.getBoundingClientRect(), d = document.createElement("i");
     d.className = "pl-rip"; d.style.left = `${e.clientX - r.left}px`; d.style.top = `${e.clientY - r.top}px`;
     b.appendChild(d); setTimeout(() => d.remove(), 600);
+  });
+  root.addEventListener("change", (e) => {   // Server 1 / Server 2: the lobby list (who is present) comes from the chosen server
+    const t = e.target as HTMLSelectElement;
+    if (t.id !== "pvServer") return;
+    setServer(t.value === "2" ? "2" : "1");
+    L.rooms = []; L.next = 0n; L.pages = 1; L.failed = false; L.seen.clear(); renderLobby(true);
+    toast(`Server ${currentServer()} selected`); void loadRooms();
   });
   root.addEventListener("input", (e) => {   // keep the "Entry X cUSDT" label on the staked Quick Match tile in sync
     const t = e.target as HTMLInputElement;
@@ -354,7 +362,7 @@ async function run(act: string, btn: HTMLElement) {
   if (act === "leave") { await home(); return; }
   if (act === "board") { await showBoard(); return; }
   if (act === "copycode") { await copy(String(ctx.roomId), "Room ID"); return; }
-  if (act === "copylink") { await copy(`${location.origin}${location.pathname}?room=${ctx.roomId}`, "Invite link"); return; }
+  if (act === "copylink") { await copy(`${location.origin}${location.pathname}?room=${ctx.roomId}${serverChoiceEnabled() ? `&srv=${currentServer()}` : ""}`, "Invite link"); return; }
   if (act.startsWith("stake:")) { const i = document.getElementById("pvStake") as HTMLInputElement | null; if (i) { i.value = act.slice(6); i.dispatchEvent(new Event("input", { bubbles: true })); } return; }
   if (act === "dlgclose") { btn.closest("dialog")?.close(); return; }
   if (act.startsWith("dlg:")) { openDialog(act.slice(4)); return; }

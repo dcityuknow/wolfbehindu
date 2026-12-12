@@ -13,6 +13,7 @@ import { wallMeshes, WALLS, intersectWalls } from "../world/map";
 import { voxelRay } from "../world/voxhit";
 import { bulletRay, type TreeRec, type TreeBox } from "../world/shootable";
 import { shootTree, chips, woodHitSfx, blastTrees } from "../world/debris";
+import { breakRay, breakHit, type BreakHit } from "../world/ndBreak";
 import { walkable, groundAt, terrainRay, rayWater, surfaceAt } from "../world/island";
 import { equipGun, setFlash, type GunRig } from "../world/guns";
 import { trailActive, burst, tracer, impact, explosion, dropMag, flyPin, hole, splash, waterBlast, hideScorchNear } from "../world/fx";
@@ -65,7 +66,8 @@ function cyl(e: Entity): number | null {
   const sq = Math.sqrt(disc); let t = (-b - sq) / (2 * a); if (t < 0) t = (-b + sq) / (2 * a); if (t < 0) return null;
   const y = O.y + D.y * t; return y >= e.y && y <= e.y + 1.85 ? t : null;
 }
-interface Hit { t: number; e: Entity | null; head: boolean; kind: "air" | "wall" | "ground" | "water" | "ent" | "horse"; horse?: import("../world/horses").HorseT; mat?: "stone" | "metal" | "wood" | "leaf"; tree?: TreeRec; tbox?: TreeBox }
+interface Hit { t: number; e: Entity | null; head: boolean; kind: "air" | "wall" | "ground" | "water" | "ent" | "horse"; horse?: import("../world/horses").HorseT; mat?: "stone" | "metal" | "wood" | "leaf"; tree?: TreeRec; tbox?: TreeBox; brk?: BreakHit }
+const O0 = new THREE.Vector3();   // gốc tia ban đầu (đạn xuyên kính thì tạm dời O)
 const HN = new THREE.Vector3();   // pháp tuyến bề mặt trúng đạn (cho lỗ đạn)
 const VN = new THREE.Vector3();
 function trace(range: number): Hit {
@@ -78,6 +80,7 @@ function trace(range: number): Hit {
   { const tw = rayWater(O.x, O.y, O.z, D.x, D.y, D.z, h.t); if (tw > 0) { h.t = tw; h.kind = "water"; } }   // mặt nước (biển hoặc hồ): đạn trúng mặt phẳng nước trước khi chạm đáy
   { const vh = voxelRay(O, D, h.t, VN); if (vh) { h.t = vh.t; h.kind = "wall"; h.mat = vh.mat; HN.copy(VN); h.tree = undefined; h.tbox = undefined; } }   // nhà thờ + tượng hiệp sĩ (DDA trên lưới voxel): có vết đạn đúng mặt khối
   { const bh = bulletRay(O, D, h.t, VN); if (bh) { h.t = bh.t; h.kind = "wall"; h.mat = bh.mat; h.tree = bh.tree; h.tbox = bh.tbox; HN.copy(VN); } }   // mọi vật cản dựng từ khối (nhà, đá, cột…) + CÂY
+  { const bk = breakRay(O, D, h.t, VN); if (bk) { h.t = bk.t; h.kind = "wall"; h.mat = bk.kind === "wood" ? "wood" : undefined; h.brk = bk; h.tree = undefined; h.tbox = undefined; HN.copy(VN); } }   // ghế gỗ + kính màu nhà thờ: trúng là gãy / vỡ (world/ndBreak.ts)
   for (const e of entities) {
     if (e.i === G.slot || e.dead || e.out || e.stun > 0 || !e.g.visible) continue;   // chỉ trúng người đang nhìn thấy
     const t = cyl(e);
@@ -142,9 +145,16 @@ function fire() {
   muzzleWorld(MZ);
   for (let k = 0; k < g.pellets; k++) {
     aimRay(spread);
-    const r = trace(g.range); P.copy(O).addScaledVector(D, r.t);
+    const o0 = O0.copy(O), bpow = Math.max(0.5, g.dmg / 30), bevs: number[][] = []; let off = 0, r = trace(g.range);
+    for (let n = 0; n < 3 && r.kind === "wall" && r.brk?.kind === "glass"; n++) {   // kính: vỡ rồi đạn bay TIẾP qua lỗ vỡ (tối đa 3 lớp)
+      P.copy(O).addScaledVector(D, r.t); const ev = breakHit(r.brk, P, D, bpow); if (ev) bevs.push(ev);
+      off += r.t + 0.05; if (off >= g.range) break;
+      O.copy(o0).addScaledVector(D, off); r = trace(g.range - off);
+    }
+    O.copy(o0); r.t += off; P.copy(O).addScaledVector(D, r.t);
+    if (r.kind === "wall" && r.brk) { const ev = breakHit(r.brk, P, D, bpow); if (ev) bevs.push(ev); }   // ghế gãy / lớp kính cuối
     tracer(MZ, P); if (trailActive() && k === 0) burst(MZ, "zap", 7, 3.2, 0.035, 0.28, 0.6);   // tia lửa tóe ra ở nòng, cùng màu vệt đạn
-    if (NET.on) netFire(W.cur, MZ, P, r.e || r.horse ? "b" : r.kind === "water" ? "w" : r.kind === "ground" ? "d" : r.kind === "wall" ? "s" : "", r.tree && r.tbox ? { t: r.tree, tb: r.tbox, dir: D, n: HN, power: Math.max(0.5, g.dmg / 30) } : undefined);
+    if (NET.on) netFire(W.cur, MZ, P, r.e || r.horse ? "b" : r.kind === "water" ? "w" : r.kind === "ground" ? "d" : r.kind === "wall" ? "s" : "", r.tree && r.tbox ? { t: r.tree, tb: r.tbox, dir: D, n: HN, power: Math.max(0.5, g.dmg / 30) } : undefined, bevs);
     onPlayerShot(O, D, r.t);   // bot bị trúng / thấy đường đạn thì nhìn quanh tìm người bắn
     if (r.e) {
       const fall = r.t < g.range * 0.4 ? 1 : 1 - 0.45 * ((r.t - g.range * 0.4) / (g.range * 0.6));   // xa thì yếu đi
@@ -157,7 +167,8 @@ function fire() {
     } else if (r.kind === "water") { splash(P, g.id === "sniper" ? 1.5 : 1); sfx.waterShot(Math.hypot(me().x - P.x, me().z - P.z)); }   // đạn chạm nước: tóe nước + tiếng riêng
     else if (r.kind === "ground") { impact(P, "dust"); hole(P, HN); }
     else if (r.kind === "wall") {
-      if (r.tree && r.tbox) {                                                           // CÂY: lá rụng · mảnh gỗ văng · bắn dồn 1 chỗ thì gãy thân
+      if (r.brk) { /* ghế / kính nhà thờ: đã phá ở trên (kèm bụi, mảnh vỡ, âm thanh) */ }
+      else if (r.tree && r.tbox) {                                                           // CÂY: lá rụng · mảnh gỗ văng · bắn dồn 1 chỗ thì gãy thân
         shootTree(r.tree, r.tbox, P, D, HN, Math.max(0.5, g.dmg / 30));
         if (r.mat === "wood") { const hg = hole(P, HN, "wood"); (r.tree.decals ??= []).push([hg, P.y, hg.userData.s]); woodHitSfx(); }
       } else if (r.mat === "leaf") { impact(P, "dust"); }
@@ -196,7 +207,7 @@ export const cycleWeapon = (d: number) => selectWeapon((W.cur + d + GUNS.length)
 /* ───────────── Lựu đạn ─────────────
  * Phím 4: tay phải móc túi hông trái lấy lựu đạn → GIỮ chuột trái: giật chốt (chốt bay ra), người ngả ra sau → THẢ chuột: vung tay ném (giữ lâu sau khi rút chốt = ném xa hơn).
  * Bấm nhanh (thả sớm) hoặc phím G: tự giật chốt rồi ném luôn, xong tự rút lại súng. */
-interface Gren { m: THREE.Object3D; v: THREE.Vector3; t: number; w?: boolean; bot?: boolean }
+interface Gren { m: THREE.Object3D; v: THREE.Vector3; t: number; w?: boolean; bot?: boolean; vis?: boolean }   // vis: chỉ để nhìn (PvP: lựu đạn bot do máy master ném) — KHÔNG tự nổ, tiếng nổ + sát thương đến từ tin "n" của master
 const grens: Gren[] = [];
 
 function equipNade(quick: boolean) {
@@ -226,6 +237,7 @@ function launch() {
   if (firstNow()) mesh.position.copy(O).addScaledVector(D, 0.5).y -= 0.2;
   const v = new THREE.Vector3().copy(D).multiplyScalar(W.gPow); v.y += 3;
   scene.add(mesh); grens.push({ m: mesh, v, t: GRENADE.fuse });
+  if (NET.on) { const r = (n: number) => Math.round(n * 100) / 100; netSend({ t: "pg", p: [r(mesh.position.x), r(mesh.position.y), r(mesh.position.z)], v: [r(v.x), r(v.y), r(v.z)], f: GRENADE.fuse }); }   // PvP: người chơi khác thấy quả lựu đạn của mình bay (vụ nổ vẫn do tin "n" báo)
 }
 /** Máy trạng thái ném: móc túi (gDrawT) → giữ chuột (gHold, gHoldT) / tự động (gAuto) → vung tay (gThrowT) → phóng khi tay đã giơ ra trước (gThrown). */
 function updateNade(dt: number, ok: boolean) {
@@ -268,6 +280,7 @@ function updateNade(dt: number, ok: boolean) {
 const _id = new THREE.Quaternion(), _eu = new THREE.Euler();
 export function netExplode(x: number, y: number, z: number, water: boolean, bot: boolean) { explode(new THREE.Vector3(x, y, z), water, bot, true); }
 function explode(p: THREE.Vector3, water = false, bot = false, remote = false) {
+  if (NET.on) p.set(Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10, Math.round(p.z * 10) / 10);   // PvP: người ném và người nhận dùng CÙNG toạ độ (bản gửi đi làm tròn 0,1 m) → cây nào cháy / gãy giống hệt nhau
   if (NET.on && !remote) netSend({ t: "n", x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10, z: Math.round(p.z * 10) / 10, w: water ? 1 : 0, b: bot ? 1 : 0 });
   { const m0 = me(), d0 = Math.hypot(m0.x - p.x, (m0.y + 1) - p.y, m0.z - p.z); if (water) sfx.waterBlast(d0); else sfx.explode(d0); }   // nổ dưới nước = tiếng tũm + cột nước, không phải tiếng nổ khô
   if (water) { p.y = surfaceAt(p.x, p.z); waterBlast(p, GRENADE.radius); } else {
@@ -308,15 +321,25 @@ export function throwBotGrenade(e: Entity, tx: number, ty: number, tz: number) {
   const dx = tx - mesh.position.x, dz = tz - mesh.position.z, D = Math.hypot(dx, dz) || 1, tt = Math.max(0.7, Math.min(2, D / 14));
   const v = new THREE.Vector3((dx / D) * (D / tt), (ty - mesh.position.y + 0.5 * GRENADE.gravity * tt * tt) / tt, (dz / D) * (D / tt));
   scene.add(mesh); grens.push({ m: mesh, v, t: tt + 0.9, bot: true });
-  sfx.nadeThrow();
+  { const m = me(); sfx.nadeThrow(Math.hypot(m.x - e.x, m.y - e.y, m.z - e.z)); }   // bot ném ở xa: nghe nhỏ / không nghe
+  if (NET.on) { const r = (n: number) => Math.round(n * 100) / 100; netSend({ t: "bg", i: e.i, p: [r(mesh.position.x), r(mesh.position.y), r(mesh.position.z)], v: [r(v.x), r(v.y), r(v.z)], f: r(tt + 0.9) }); }   // PvP: các máy khác cũng thấy quả lựu đạn bay + nghe tiếng ném (chỉ master chạy bot nên chỉ master gửi)
+}
+/** PvP (máy KHÔNG phải master): master báo bot i vừa ném lựu đạn → vẽ quả lựu đạn bay y như bên master (cùng vị trí đầu, vận tốc, vật lý) + tiếng vung tay theo khoảng cách. Quả này không tự nổ. */
+export function netBotGrenade(m: Record<string, unknown>) {
+  const p = m.p as number[], v = m.v as number[], f = Number(m.f);
+  if (!Array.isArray(p) || !Array.isArray(v) || p.length < 3 || v.length < 3 || ![...p, ...v, f].every((n) => Number.isFinite(n))) return;
+  const mesh = buildGrenade(); (mesh.userData.pin as THREE.Object3D).visible = false; mesh.scale.setScalar(1.3);
+  mesh.position.set(p[0], p[1], p[2]); scene.add(mesh);
+  grens.push({ m: mesh, v: new THREE.Vector3(v[0], v[1], v[2]), t: Math.min(4, Math.max(0.2, f)), bot: true, vis: true });
+  const a = me(); sfx.nadeThrow(Math.hypot(a.x - p[0], a.y - p[1], a.z - p[2]));
 }
 function updateGrenades(dt: number) {
   for (let i = grens.length - 1; i >= 0; i--) {
     const g = grens[i], p = g.m.position; g.t -= dt;
     g.v.y -= GRENADE.gravity * dt; p.addScaledVector(g.v, dt); g.m.rotation.x += dt * 9; g.m.rotation.z += dt * 6;
     const gy = groundAt(p.x, p.z) + 0.12;
-    if (!g.w && p.y < surfaceAt(p.x, p.z) && gy - 0.12 < surfaceAt(p.x, p.z)) { g.w = true; splash(p, 1.4); sfx.splash(false, 0.9 / (1 + Math.hypot(me().x - p.x, me().z - p.z) / 25)); g.v.multiplyScalar(0.12); }   // rơi xuống biển / ao: chìm dần, vẫn nổ khi hết ngòi
-    if (g.w) { g.v.y += GRENADE.gravity * dt * 0.85; g.v.multiplyScalar(Math.exp(-dt * 2.5)); if (p.y < gy) p.y = gy; if (g.t <= 0) { explode(p.clone(), true, g.bot); scene.remove(g.m); grens.splice(i, 1); } continue; }
+    if (!g.w && p.y < surfaceAt(p.x, p.z) && gy - 0.12 < surfaceAt(p.x, p.z)) { g.w = true; splash(p, 1.4); { const dm = Math.hypot(me().x - p.x, me().z - p.z); if (dm < 60) sfx.splash(false, (0.9 / (1 + dm / 25)) * (1 - dm / 60)); } g.v.multiplyScalar(0.12); }   // rơi xuống biển / ao: chìm dần, vẫn nổ khi hết ngòi
+    if (g.w) { g.v.y += GRENADE.gravity * dt * 0.85; g.v.multiplyScalar(Math.exp(-dt * 2.5)); if (p.y < gy) p.y = gy; if (g.t <= 0) { if (!g.vis) explode(p.clone(), true, g.bot); scene.remove(g.m); grens.splice(i, 1); } continue; }
     if (p.y < gy) {
       if (gy - p.y > 0.6) { p.x -= g.v.x * dt; p.z -= g.v.z * dt; g.v.x *= -0.4; g.v.z *= -0.4; }            // đập vào sườn dốc: nảy ngược
       else { p.y = gy; g.v.y = Math.abs(g.v.y) < 1.2 ? 0 : -g.v.y * 0.4; g.v.x *= 0.72; g.v.z *= 0.72; }
@@ -325,7 +348,7 @@ function updateGrenades(dt: number) {
       const dx = p.x - cx, dz = p.z - cz, px = w / 2 + 0.12 - Math.abs(dx), pz = d / 2 + 0.12 - Math.abs(dz);
       if (px > 0 && pz > 0 && p.y < groundAt(cx, cz) + 2.8) { if (px < pz) { p.x += Math.sign(dx || 1) * px; g.v.x *= -0.5; } else { p.z += Math.sign(dz || 1) * pz; g.v.z *= -0.5; } }
     }
-    if (g.t <= 0) { explode(p.clone(), false, g.bot); scene.remove(g.m); grens.splice(i, 1); }
+    if (g.t <= 0) { if (!g.vis) explode(p.clone(), false, g.bot); scene.remove(g.m); grens.splice(i, 1); }
   }
 }
 

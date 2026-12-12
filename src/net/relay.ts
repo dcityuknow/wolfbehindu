@@ -17,9 +17,29 @@ export interface Link {
   status: "connecting" | "open" | "closed";
 }
 
+/** Realtime servers the player can pick in the PvP lobby. Set VITE_RELAY_URL_1 (or the older VITE_RELAY_URL) and VITE_RELAY_URL_2 at build time.
+ *  The selector only appears when server 2 is configured; otherwise everything behaves as before. */
+export type Srv = "1" | "2";
+const envUrl = (k: string): string | undefined => ((import.meta as any).env?.[k] as string | undefined) || undefined;
+const SERVER_URL: Record<Srv, string | undefined> = { "1": envUrl("VITE_RELAY_URL_1") || envUrl("VITE_RELAY_URL"), "2": envUrl("VITE_RELAY_URL_2") };
+const SRV_KEY = "zdw.server";
+let chosen: Srv | null = null;
+export const serverChoiceEnabled = (): boolean => !!SERVER_URL["2"];
+/** Order: ?srv=1|2 in the link (invites carry it) > last choice saved in this browser > server 1. */
+export function currentServer(): Srv {
+  if (!serverChoiceEnabled()) return "1";
+  if (chosen) return chosen;
+  let q: string | null = null;
+  try { q = new URLSearchParams(location.search).get("srv"); } catch { /* ignore */ }
+  if (q === "1" || q === "2") { setServer(q); return q; }
+  try { chosen = localStorage.getItem(SRV_KEY) === "2" ? "2" : "1"; } catch { chosen = "1"; }
+  return chosen;
+}
+export function setServer(s: Srv) { chosen = s; try { localStorage.setItem(SRV_KEY, s); } catch { /* storage blocked */ } }
+
 export function relayBase(): string {
   try { const q = new URLSearchParams(location.search).get("relay"); if (q) return q; } catch { /* ignore */ }
-  const env = (import.meta as any).env?.VITE_RELAY_URL as string | undefined;
+  const env = SERVER_URL[currentServer()];
   if (env) return env;
   return (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/relay";
 }
