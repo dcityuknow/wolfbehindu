@@ -59,6 +59,7 @@ import { NET, netDriven, isMaster } from "./net/state";
 import { updateDayCycle } from "./world/daycycle";
 import { updateBomb, playBombCollapse, playSealHold } from "./world/knightbomb";
 import { updateHorses, rideStep, horseJump } from "./world/horses";
+import { isRiding } from "./world/riders";
 
 bindInput({ onWeapon: selectWeapon, onReload: startReload, onGrenade: throwGrenade, onInteract: interact, onKill: doKill, onView: cycleView, onJump: () => { const m = me(); if (G.phase === "play" && MV.riding) { horseJump(); return; } if (G.phase === "play" && !MV.riding && m.y <= groundAt(m.x, m.z) + 0.05 && m.seat < 0 && !swimmable(m.x, m.z)) m.vy = 5.6; } });
 initAchievements(); initIntro(startSolo, openPvp); initPvp(); initHowTo();
@@ -126,7 +127,7 @@ function update(dt: number) {
     netTick(dt); updateBots(dt); updateCombat(dt); updateHostile(dt); navPump(2.5); separate(); updateFootsteps(dt);
     // Độ cao: người chơi có trọng lực + nhảy, tự bước lên bậc 1 khối; Bot bám theo mặt đất (trượt mượt qua từng bậc)
     for (const e of entities) {
-      if (e.seat >= 0 || e.dead || e.out || netDriven(e.i) || (MV.riding && e.i === G.slot)) continue;   // người cưỡi ngựa: độ cao do horses.ts đặt
+      if (e.seat >= 0 || e.dead || e.out || netDriven(e.i) || (MV.riding && e.i === G.slot) || isRiding(e.i)) continue;   // người cưỡi ngựa: độ cao do horses.ts đặt
       const gy = groundAt(e.x, e.z);
       if (e.i === G.slot) {
         const wet = !G.ghost && swimmable(e.x, e.z) && m.y <= gy + 0.6;   // đang ở trong nước (hồ hoặc biển)
