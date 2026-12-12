@@ -65,18 +65,26 @@ export function buildChunked(src: VoxelBatch, cell: number, cast = true, receive
   return g;
 }
 
+/** Một khối của Glow — giữ lại tham chiếu để ẩn riêng từng khối (kính bị bắn vỡ). */
+export interface GlowItem { x: number; y: number; z: number; s: number; c: THREE.Color; ph: number; sp: number; mn: number; idx?: number; dead?: boolean }
+const ZERO_M = new THREE.Matrix4().makeScale(0, 0, 0);
 /** Các khối phát sáng nhấp nháy (đèn LED, màn hình) — 1 InstancedMesh, đổi màu mỗi frame. */
 export class Glow {
-  private it: { x: number; y: number; z: number; s: number; c: THREE.Color; ph: number; sp: number; mn: number }[] = [];
+  private it: GlowItem[] = [];
   mesh!: THREE.InstancedMesh;
-  add(x: number, y: number, z: number, s: number, color: number, speed = 0, phase = 0, min = 0.35) { this.it.push({ x, y, z, s, c: new THREE.Color(color), ph: phase, sp: speed, mn: min }); }
+  add(x: number, y: number, z: number, s: number, color: number, speed = 0, phase = 0, min = 0.35): GlowItem { const o: GlowItem = { x, y, z, s, c: new THREE.Color(color), ph: phase, sp: speed, mn: min }; this.it.push(o); return o; }
+  /** Ẩn hẳn một khối (thu về kích thước 0). Chỉ dùng được sau build(). */
+  hide(g: GlowItem) {
+    if (g.dead || g.idx === undefined || !this.mesh) return;
+    g.dead = true; this.mesh.setMatrixAt(g.idx, ZERO_M); this.mesh.instanceMatrix.needsUpdate = true;
+  }
   private anim = 0;                                                           // chỉ số bắt đầu của nhóm NHẤP NHÁY (đưa về cuối mảng) — kính tĩnh không cần cập nhật mỗi khung
   build() {
     this.it.sort((a, b) => (a.sp ? 1 : 0) - (b.sp ? 1 : 0));
     this.anim = this.it.findIndex((g) => g.sp);
     this.mesh = new THREE.InstancedMesh(unit, new THREE.MeshBasicMaterial({ toneMapped: false }), Math.max(1, this.it.length));
     const M = new THREE.Matrix4();
-    this.it.forEach((g, i) => { M.makeScale(g.s, g.s, g.s).setPosition(g.x, g.y, g.z); this.mesh.setMatrixAt(i, M); this.mesh.setColorAt(i, g.c); });
+    this.it.forEach((g, i) => { g.idx = i; M.makeScale(g.s, g.s, g.s).setPosition(g.x, g.y, g.z); this.mesh.setMatrixAt(i, M); this.mesh.setColorAt(i, g.c); });
     this.mesh.count = this.it.length; this.mesh.frustumCulled = false; return this.mesh;
   }
   private tmp = new THREE.Color();

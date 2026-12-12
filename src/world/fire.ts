@@ -30,6 +30,8 @@ const mkP = (n: number): Pt[] => Array.from({ length: n }, () => ({ x: 0, y: 0, 
 const FP = mkP(NF), SP = mkP(NS);
 let fi = 0, si = 0;
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
+/** Số "ngẫu nhiên" XÁC ĐỊNH theo (vị trí, k) — mọi máy cho cùng kết quả → PvP: lửa lan / cây cháy xong giống hệt nhau ở mọi máy (Math.random mỗi máy một khác → máy này cháy, máy kia không). */
+const hsh = (a: number, b: number, k = 0) => { let h = Math.imul(Math.round(a * 10) | 0, 374761393) ^ Math.imul(Math.round(b * 10) | 0, 668265263) ^ Math.imul(k | 0, 2246822519); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 function flame(x: number, y: number, z: number, s: number, up = 1) {
   const p = FP[fi], i = fi; fi = (fi + 1) % NF; void i;
   p.x = x; p.y = y; p.z = z; p.vx = rnd(-0.5, 0.5); p.vz = rnd(-0.5, 0.5); p.vy = rnd(1.5, 3.4) * up; p.max = p.life = rnd(0.45, 1.05); p.s = s; p.kind = 0; p.ph = rnd(0, 6.28); p.on = true;
@@ -102,7 +104,7 @@ interface WoodB { b: TreeBox; c: [number, number, number]; bot: number; top: num
 interface Burn {
   kind: 0 | 1; t?: TreeRec; g?: THREE.Group; im?: THREE.InstancedMesh;
   age: number; delay: number; I: number; leaf: LeafB[]; wood: WoodB[]; stumpY: number; tC: number; tEnd: number; collapsed: boolean;
-  acc: number; accE: number; accS: number; spreadT: number; colT: number; act: LeafB[]; actT: number; started: boolean;
+  acc: number; accE: number; accS: number; spreadT: number; colT: number; act: LeafB[]; actT: number; started: boolean; spreadN?: number;
   loc?: number[]; green?: boolean[]; c0?: number[]; stage?: number;
 }
 const burns: Burn[] = [], active = new WeakSet<object>(), done = new WeakSet<object>();
@@ -117,18 +119,18 @@ export function igniteTree(t: TreeRec, delay = 0): boolean {
   if (active.has(t) || done.has(t) || burns.length >= MAXB) return false;
   const b = base(0, delay); b.t = t;
   const hs = Math.max(1, t.top - t.y0);
-  let maxEnd = 0;
+  let maxEnd = 0, sk = 0; const sr = (a: number, b: number) => a + hsh(t.x, t.z, sk++) * (b - a);   // thời gian cháy của cây: theo vị trí cây, không theo Math.random
   for (const tb of t.boxes) {
     if (tb.gone) continue;
     const g = treeBoxGeom(tb, G6);
     if (tb.leaf) {
-      const hf = clamp01((g[1] - t.y0) / hs), at = 0.5 + hf * 3.2 + rnd(0, 1.3), dur = rnd(3, 5.5);
+      const hf = clamp01((g[1] - t.y0) / hs), at = 0.5 + hf * 3.2 + sr(0, 1.3), dur = sr(3, 5.5);
       b.leaf.push({ b: tb, at, dur, c: col0(tb), st: 0 }); maxEnd = Math.max(maxEnd, at + dur);
     } else b.wood.push({ b: tb, c: col0(tb), bot: g[1] - g[4], top: g[1] + g[4], at: 0, st: 0 });
   }
   if (!b.leaf.length && !b.wood.length) return false;
   active.add(t); t.felled = true;                                                     // đang cháy: đạn/lựu đạn không làm gãy thân kiểu thường nữa
-  b.stumpY = Math.min(t.y0 + rnd(0.95, 1.65), Math.max(t.y0 + 0.5, t.top - 1));
+  b.stumpY = Math.min(t.y0 + sr(0.95, 1.65), Math.max(t.y0 + 0.5, t.top - 1));
   b.tC = b.leaf.length ? Math.max(5, maxEnd - 1.5) : 1.5;                             // lúc thân bắt đầu gãy vụn
   b.tEnd = b.tC + 7;
   burns.push(b); return true;
@@ -151,7 +153,7 @@ export function igniteBlast(c: THREE.Vector3, R = 4) {
   for (const t of treesNear(c.x, c.z, R + 6)) {
     const dx = Math.max(t.min[0] - c.x, 0, c.x - t.max[0]), dy = Math.max(t.min[1] - c.y, 0, c.y - t.max[1]), dz = Math.max(t.min[2] - c.z, 0, c.z - t.max[2]), dd = Math.hypot(dx, dy, dz);
     if (dd > R) continue;
-    const dl = dd * 0.08 + Math.random() * 0.4;
+    const dl = dd * 0.08 + hsh(t.x, t.z, 991) * 0.4;
     igniteTree(t, dl);
     for (const g of logsNear(t.x, t.z, 1.6)) igniteLog(g, dl + 0.2);
   }
@@ -228,11 +230,11 @@ function updateTree(b: Burn, dt: number, dist: number) {
   }
   // cháy lan
   if (a > 2.5 && a < b.tC + 3.5 && (b.spreadT -= dt) <= 0) {
-    b.spreadT = 0.4; const r = radiusOf(t);
+    b.spreadT = 0.4; b.spreadN = (b.spreadN ?? 0) + 1; const r = radiusOf(t);
     for (const o of treesNear(t.x, t.z, r + 9)) {
       if (o === t || active.has(o) || done.has(o)) continue;
       const gap = Math.hypot(o.x - t.x, o.z - t.z) - r - radiusOf(o);
-      if (gap < 3.2 && Math.random() < 0.5 * (1 - Math.max(0, gap) / 3.4)) igniteTree(o, rnd(0.2, 0.8));
+      if (gap < 3.2 && hsh(o.x + t.z, o.z + t.x, b.spreadN ?? 0) < 0.5 * (1 - Math.max(0, gap) / 3.4)) igniteTree(o, 0.2 + hsh(o.x, o.z, 555) * 0.6);   // cháy lan: xác định theo cặp cây + lần thử thứ n (mọi máy giống nhau)
     }
   }
 }

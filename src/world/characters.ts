@@ -10,7 +10,7 @@ import { poseFull, curlArm, reach, SH } from "./gunpose";
 import { layDown, standUp, pickPose } from "./corpse";
 import { beginDying, beginPlayerDying, tickDying, tickHit, cancelHit, defaultHit, type HitInfo } from "./hitreact";
 import { bloodPool } from "./fx";
-import { COLORS, NAMES, SQUAD, PLAYERS, GUNS, COMBAT, type GunId } from "../config";
+import { COLORS, NAMES, SQUAD, PLAYERS, GUNS, COMBAT, GRENADE, type GunId } from "../config";
 import { W, MV, ROLL_T } from "../weaponState";
 import { G } from "../state";
 import { netDriven } from "../net/state";
@@ -225,7 +225,14 @@ export function animateCrew(dt: number, t: number) {
       if (e.i === G.slot) gl = poseFull(e, gr, u.armL, u.armR, dt, sw);
       else {   // Bot: ép đúng khẩu súng của nó và cách ly khỏi trạng thái của người chơi (nạp đạn / lăn / bơi)
         const rl = W.reload, ro = MV.roll, sk = MV.swimK; W.reload = 0; MV.roll = 0; MV.swimK = 0;
-        poseFull(e, gr, u.armL, u.armR, dt, sw, u.gunId as GunId);
+        const nq = e.nq ?? 0, sv = [W.gDrawT, W.gHold, W.gAuto, W.gHoldT, W.gThrowT, W.gThrown, W.gPin] as const;
+        if (nq) {   // PvP: người chơi ở máy khác đang móc / giật chốt / ném lựu đạn → mượn các biến của máy này để dựng đúng tư thế (xong trả lại)
+          const nu = e.nu ?? 0;
+          W.gDrawT = nq === 1 ? nu : 9; W.gHold = nq === 2; W.gAuto = false; W.gHoldT = nq === 2 ? nu : 0;
+          W.gThrowT = nq === 3 ? Math.max(0.001, nu) : 0; W.gThrown = nq === 3 && nu <= GRENADE.throwT * 0.55; W.gPin = nq === 2 && nu >= GRENADE.pin * 0.7;
+        }
+        poseFull(e, gr, u.armL, u.armR, dt, sw, u.gunId as GunId, nq > 0);
+        if (nq) { W.gDrawT = sv[0]; W.gHold = sv[1]; W.gAuto = sv[2]; W.gHoldT = sv[3]; W.gThrowT = sv[4]; W.gThrown = sv[5]; W.gPin = sv[6]; }
         W.reload = rl; MV.roll = ro; MV.swimK = sk;
       }
     } else if (gr && e.stun <= 0 && !gm) {

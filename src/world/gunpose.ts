@@ -130,8 +130,8 @@ function swingGun(rig: GunRig, type: GunId, w: number) {
 const slotOf = () => (W.nade ? "grenade" : GUNS[W.cur].id);
 
 /** Giá súng đầy đủ của người chơi — gọi mỗi frame trước poseMe. Trả về độ nghiêng thân (rad, dương = chồm tới, âm = ngả ra sau). */
-export function poseFull(e: Entity, rig: GunRig, armL: THREE.Object3D, armR: THREE.Object3D, dt: number, swing: number, gid?: GunId): number {   // gid: ép khẩu súng cầm (dùng cho màn intro, không phụ thuộc W.cur)
-  const st = rig.st, id = gid ?? GUNS[W.cur].id, gr = gid ? false : W.nade, slot = gid ?? slotOf(), held = rig.holder, nade = rig.nade!;
+export function poseFull(e: Entity, rig: GunRig, armL: THREE.Object3D, armR: THREE.Object3D, dt: number, swing: number, gid?: GunId, nadeOn = false): number {   // gid: ép khẩu súng cầm (dùng cho màn intro, không phụ thuộc W.cur)
+  const st = rig.st, id = gid ?? GUNS[W.cur].id, gr = gid ? nadeOn : W.nade, slot = gid ? (nadeOn ? "grenade" : gid) : slotOf(), held = rig.holder, nade = rig.nade!;
   const busy = MV.roll > 0 || MV.swimK > 0.5;
   const showSlung = (hand: GunId | null) => { for (const t of Object.keys(rig.slung) as GunId[]) { rig.slung[t]!.visible = t !== hand; rig.models[t]!.visible = t === hand; } };
   const showHooks = (n: number) => rig.hooks.forEach((h, i) => (h.visible = i < n));

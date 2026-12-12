@@ -24,7 +24,7 @@
  */
 import * as THREE from "three";
 import { hash } from "./noise";
-import { VoxelBatch, Glow, voxMat } from "./voxel";
+import { VoxelBatch, Glow, voxMat, type GlowItem } from "./voxel";
 
 /* ───────────── Bảng màu ───────────── */
 const C = {
@@ -79,6 +79,12 @@ const isCool = (c: number) => (c & 255) > ((c >> 16) & 255) + 6;
 export interface NDDoor { face: Face; x: number; z0: number; z1: number; h: number; dir: 1 | -1 }
 /** Đồ nội thất chặn đường (hình chữ nhật ô lưới thô, z1 tính cả): ghế dài, bể nước thánh, bàn thờ. */
 export interface NDProp { x0: number; x1: number; z0: number; z1: number }
+/** Một bộ phận ghế (khối 1 m): k = 0 chân/lưng dưới · 1 lưng trên · 2 mặt ngồi cói. (x,y,z) = ô lưới thô; c = màu đã phong hoá. */
+export interface NDChairPart { k: 0 | 1 | 2; x: number; y: number; z: number; c: number }
+/** Một chiếc ghế — được tách khỏi mesh gộp của nhà thờ để bắn gãy / vỡ từng bộ phận (world/ndBreak.ts). */
+export interface NDChair { parts: NDChairPart[] }
+/** Một ô kính màu (toạ độ cục bộ của group, h = nửa cạnh) — bắn vào thì vỡ (world/ndBreak.ts). */
+export interface NDGlassCell { x: number; y: number; z: number; h: number; color: number; it: GlowItem; dead: boolean; stamp: number }
 export interface NDGlow { x: number; y: number; z: number; s: number; color: number; speed: number; phase: number; min: number }
 
 /* ───────────── Lưới voxel ───────────── */
@@ -1178,14 +1184,17 @@ export function generateNotreDame() {
     g.set(x, -1, z, c);
   }
   /* 11e) GHẾ GỖ mặt cói: hàng ngang xếp thành khối 2 bên lối đi giữa (gian giữa) + giữa 2 gian bên, quay mặt về bàn thờ */
-  const put = (x: number, y: number, z: number, c: number) => { if (!g.has(x, y, z)) g.set(x, y, z, c); };
+  const put = (x: number, y: number, z: number, c: number) => { if (g.has(x, y, z)) return false; g.set(x, y, z, c); return true; };
+  const chairList: NDChair[] = [];
   const chairBlock = (x0: number, x1: number, z0: number, z1: number) => {
     props.push({ x0, x1, z0, z1: z0 + 3 * Math.floor((z1 - z0) / 3) + 1 });
     for (let z = z0; z <= z1; z += 3) for (let x = x0; x <= x1; x++) {
       if (!g.has(x, -1, z)) continue;
-      put(x, 0, z, C.chairFrame);                                                              // lưng ghế (dưới)
-      put(x, 1, z, ((x - x0) & 1) === 0 ? C.chairBack : C.chairFrame);                        // lưng ghế (trên): xen 2 tông gỗ → thấy từng chiếc
-      put(x, 0, z + 1, C.straw);                                                               // mặt ngồi cói
+      const parts: NDChairPart[] = [];
+      if (put(x, 0, z, C.chairFrame)) parts.push({ k: 0, x, y: 0, z, c: 0 });                                                              // lưng ghế (dưới)
+      if (put(x, 1, z, ((x - x0) & 1) === 0 ? C.chairBack : C.chairFrame)) parts.push({ k: 1, x, y: 1, z, c: 0 });                        // lưng ghế (trên): xen 2 tông gỗ → thấy từng chiếc
+      if (put(x, 0, z + 1, C.straw)) parts.push({ k: 2, x, y: 0, z: z + 1, c: 0 });                                                       // mặt ngồi cói
+      if (parts.length) chairList.push({ parts });
     }
   };
   chairBlock(1, 4, 14, 52); chairBlock(-5, -2, 14, 52);                                       // gian giữa: lối đi giữa rộng 2 m
@@ -1228,6 +1237,10 @@ export function generateNotreDame() {
     for (const sx of [-1, 1]) glow.push({ x: sx * 4.6, y: 6.5, z: z + 0.5, s: 0.35, color: 0xffb347, speed: 3, phase: z, min: 0.6 });
   }
 
+  /* 11i) GHẾ tách khỏi lưới khối: lấy màu phong hoá rồi xoá ô → sàn dưới ghế vẫn được xuất (khi ghế gãy không bị lủng), ghế dựng riêng thành InstancedMesh để bắn vỡ được */
+  for (const ch of chairList) for (const p of ch.parts) p.c = finish(g, p.x, p.y, p.z, g.col(p.x, p.y, p.z));
+  for (const ch of chairList) for (const p of ch.parts) g.del(p.x, p.y, p.z);
+
   /* 12) Xuất các khối nhìn thấy được (có ít nhất 1 mặt tiếp xúc không khí), phong hoá màu đá ở bước này */
   const cubes: [number, number, number, number][] = [];
   for (let y = -1; y < 99; y++) for (let z = -8; z < 132; z++) for (let x = -32; x < 32; x++) {
@@ -1238,7 +1251,7 @@ export function generateNotreDame() {
     cubes.push([x, y, z, y >= 0 ? finish(g, x, y, z, c) : c]);
   }
   const facade = generateFacadeFine(), side = generateSideFine();
-  return { cubes, glow: [...glow, ...g.glass], fine: { FR: facade.FR, cubes: facade.cubes.concat(side.cubes), glow: facade.glow } as NDFine, doors, props, occ: g.a };
+  return { chairs: chairList, cubes, glow: [...glow, ...g.glass], fine: { FR: facade.FR, cubes: facade.cubes.concat(side.cubes), glow: facade.glow } as NDFine, doors, props, occ: g.a };
 }
 
 /* ───────────── Dựng lưới mịn thành mesh GỘP MẶT (chỉ mặt lộ ra ngoài), chia ô 24 m để được cắt xén theo khung nhìn ───────────── */
@@ -1307,10 +1320,15 @@ export function buildFineGroup(cubes: [number, number, number, number][], fr: nu
 }
 
 /* ───────────── Dựng THREE.Group (đúng cách island/map của game) ───────────── */
-export function buildNotreDame(): { group: THREE.Group; update: (t: number) => void; cubes: [number, number, number, number][]; fine: NDFine; doors: NDDoor[]; props: NDProp[] } {
-  const { cubes, glow, fine, doors, props, occ } = generateNotreDame();
-  const gl = new Glow();
-  for (const o of glow) gl.add(o.x, o.y, o.z - ZC, o.s, o.color, o.speed, o.phase, o.min);
+export function buildNotreDame(): { group: THREE.Group; update: (t: number) => void; cubes: [number, number, number, number][]; fine: NDFine; doors: NDDoor[]; props: NDProp[]; chairs: NDChair[]; glass: NDGlassCell[]; glow: Glow } {
+  const { cubes, glow, fine, doors, props, occ, chairs } = generateNotreDame();
+  const gl = new Glow(), glass: NDGlassCell[] = [];
+  /** speed = 0 ⇒ khối phát sáng tĩnh = ô kính màu (đèn / nến đều nhấp nháy nên speed ≠ 0) → ghi lại để bắn vỡ được */
+  const addGlow = (o: NDGlow) => {
+    const it = gl.add(o.x, o.y, o.z - ZC, o.s, o.color, o.speed, o.phase, o.min);
+    if (o.speed === 0) glass.push({ x: o.x, y: o.y, z: o.z - ZC, h: o.s / 2, color: o.color, it, dead: false, stamp: 0 });
+  };
+  for (const o of glow) addGlow(o);
   const group = new THREE.Group();
   // khối thô 1 m: mesh GỘP MẶT chia ô 24 m (cắt xén theo khung nhìn, cả khi đổ bóng); hàng xóm lấy từ lưới đặc đầy đủ → không còn mặt khuất bên trong
   const solidC = (x: number, y: number, z: number) => { const ix = x + OX, iy = y + OY, iz = z + OZ; return ix >= 0 && ix < NX && iy >= 0 && iy < NY && iz >= 0 && iz < NZ && occ[(iy * NZ + iz) * NX + ix] !== 0; };
@@ -1318,9 +1336,9 @@ export function buildNotreDame(): { group: THREE.Group; update: (t: number) => v
   // mặt tiền + 2 tháp + 2 mặt bên: lưới mịn 1/3 m → mesh gộp mặt, chia ô; mặt dính khối thô thì bỏ
   const coarseHas = (fx: number, fy: number, fz: number) => solidC(Math.floor((fx + 0.5) / fine.FR), Math.floor((fy + 0.5) / fine.FR), Math.floor((fz + 0.5) / fine.FR));
   group.add(buildFineGroup(fine.cubes, fine.FR, coarseHas, 72));
-  for (const o of fine.glow) gl.add(o.x, o.y, o.z - ZC, o.s, o.color, o.speed, o.phase, o.min);
+  for (const o of fine.glow) addGlow(o);
   if (glow.length || fine.glow.length) group.add(gl.build());
-  return { group, cubes, fine, doors, props, update: (t: number) => { if (glow.length || fine.glow.length) gl.update(t); } };
+  return { group, cubes, fine, doors, props, chairs, glass, glow: gl, update: (t: number) => { if (glow.length || fine.glow.length) gl.update(t); } };
 }
 export const NOTRE_DAME = { length: 128, width: 48, towerH: 69, spireH: 91 };
 

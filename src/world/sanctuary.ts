@@ -9,6 +9,7 @@ import { buildNDDoors } from "./nddoors";
 import { WALLS, TRUNKS, CANOPIES } from "./map";
 import { buildCabin } from "./outposts";
 import { buildNotreDame, ndColliders, ndPropColliders, ND_ZC } from "./nhathoparri";
+import { installNdBreak } from "./ndBreak";
 
 /**
  * THÁNH ĐỊA (v28) — mọi thứ XUNG QUANH khu đất trống 64×144 của nhà thờ. Hướng thiết kế: "thánh địa bị rừng nuốt":
@@ -243,6 +244,7 @@ nd.group.rotation.y = -Math.PI / 2; nd.group.position.set(ND_X, Y + 0.03, ND_Z);
 for (const b of ndColliders(nd.cubes, ND_X, ND_Z, nd.fine)) col(b[0], b[1], b[2], b[3]);
 for (const b of ndPropColliders(nd.props, ND_X, ND_Z)) col(b[0], b[1], b[2], b[3]);   // ghế dài, bể nước thánh, bàn thờ: không còn đi xuyên
 nd.group.updateMatrixWorld(true);
+installNdBreak(nd.group, nd.chairs, nd.glass, nd.glow);                                 // ghế gỗ + kính màu: bắn là gãy / vỡ (world/ndBreak.ts)
 buildNDDoors(nd.group, nd.doors);                                                      // cửa hông (cánh Đức Mẹ / Thánh Anne): bấm E để mở / đóng
 { // đạn trúng nhà thờ: 2 lưới đặc (thô 1 m cho thân + mái, mịn 1/3 m cho mặt tiền + tháp) → vết đạn đúng mặt khối
   const NX = 64, NY = 100, NZ = 140, bm = new Uint8Array(NX * NY * NZ);
