@@ -51,6 +51,8 @@ function pic(tokenId: number, cls = ""): HTMLElement {
 }
 
 let root: HTMLElement | null = null, stop: (() => void) | null = null;
+/** Đồ đang mặc thử: giữ qua các lần đóng / mở chợ — chỉ mất khi người chơi tự bỏ hết (✕) hoặc tải lại trang. */
+const triedKeep = new Map<Slot, Item>(); let focusKeep: Slot = "outfit";
 
 let opening = false;   // đang chờ kết nối ví → bấm thêm không mở 2 lần
 export async function openMarket() {
@@ -76,19 +78,36 @@ export async function openMarket() {
   let av: AvatarView | null = null;
   try { av = createAvatarView(view, cv); } catch (e) { console.warn("[market] 3D preview unavailable", e); view.style.display = "none"; }
   /** Mặc thử: GIỮ mọi món đã chọn ở các mục khác nhau (mỗi slot một món) — chọn áo rồi sang vũ khí thì áo vẫn còn trên người. Món chưa sở hữu chỉ xem thử, không ghi vào hồ sơ. */
-  const tried = new Map<Slot, Item>(); let focus: Slot = "outfit";   // focus = mục đang xem (quyết định súng cầm tay / cận mặt khi xem mắt)
+  const tried = triedKeep; let focus: Slot = focusKeep;   // focus = mục đang xem (quyết định súng cầm tay / cận mặt khi xem mắt)
   const chips = el("div", "mk-chips"); view.append(chips);   // ảnh nhỏ từng món đang mặc thử, nằm ở góc khung nhân vật
   const renderChips = () => {
     const vi = lang() === "vi";
     chips.hidden = !tried.size;
     chips.replaceChildren(...[...tried.values()].map((it) => {
-      const b = el("button", "mk-chip r-" + it.rarity), pc = pic(it.tokenId, "sm");
-      b.title = itemName(it, lang()) + (vi ? " — bấm để bỏ mặc thử" : " — click to remove from preview");
-      b.onclick = (ev) => { ev.stopPropagation(); tried.delete(it.slot); showAv(); }; b.append(pc); return b;
+      const b = el("div", "mk-chip r-" + it.rarity), pc = pic(it.tokenId, "sm"), rm = el("span", "mk-x", "✕");
+      b.title = itemName(it, lang()) + (vi ? " — bấm để tới phiên đấu giá · ✕ để bỏ mặc thử" : " — click to jump to its auction · ✕ to remove");
+      rm.title = vi ? "Bỏ món này khỏi người" : "Remove from preview";
+      rm.onclick = (ev) => { ev.stopPropagation(); tried.delete(it.slot); showAv(); };   // ✕ nhỏ: gỡ món khỏi nhân vật
+      b.onclick = (ev) => { ev.stopPropagation(); goToAuction(it); };   // bấm vào món: nhảy tới thẻ phiên đấu giá của nó để bid
+      b.append(pc, rm); return b;
     }));
     if (tried.size > 1) { const r = el("button", "mk-chip clr", "✕"); r.title = vi ? "Bỏ hết, về nhân vật gốc" : "Clear all"; r.onclick = (ev) => { ev.stopPropagation(); tried.clear(); showAv(); }; chips.append(r); }
   };
-  const showAv = () => { av?.show([...tried.values()], focus); renderChips(); };
+  /** Bấm món đang mặc thử → sang tab Chợ, lọc đúng mục, cuộn tới thẻ phiên đang mở của món đó và mở sẵn ô bid. */
+  const goToAuction = (it: Item) => {
+    const vi = lang() === "vi", open = as.filter((a) => a.state === St.Open && a.tokenId === it.tokenId);
+    const a = open.find((q) => q.seller !== me()) ?? open[0];
+    if (!a) { toast(vi ? "Món này hiện chưa có phiên đấu giá nào đang mở" : "No open auction for this item right now"); return; }
+    tab = "market"; cat = tabOf(slotOf(a.tokenId)) ?? "all"; focus = it.slot; selA = a.id; openSell = 0;
+    const over = a.endsAt > 0 && a.endsAt <= nowSec();
+    openBid = a.seller !== me() && !over ? a.id : 0; bidText = "";
+    render();
+    const card = body.querySelector<HTMLElement>(`[data-aid="${a.id}"]`);
+    card?.scrollIntoView({ block: "center", behavior: "smooth" });
+    body.querySelector<HTMLInputElement>(".mk-inin")?.focus({ preventScroll: true });
+  };
+  const showAv = () => { focusKeep = focus; av?.show([...tried.values()], focus); renderChips(); };
+  if (tried.size) showAv();   // mở lại chợ: mặc lại các món đang thử
   const tryOn = (tokenId: number) => { const it = tokenId ? BY_TOKEN[tokenId] : null; if (it) { tried.set(it.slot, it); focus = it.slot; showAv(); } };
 
   const run = async (label: string, fn: () => Promise<unknown>) => {
@@ -190,7 +209,7 @@ export async function openMarket() {
     for (const a of open) {
       const it = BY_TOKEN[a.tokenId], mine = a.seller === me();
       const c = el("div", `mk-card r-${it?.rarity ?? "common"}` + (a.id === selA ? " sel" : ""));
-      c.append(pic(a.tokenId));
+      c.dataset.aid = String(a.id); c.append(pic(a.tokenId));
       if (a.shop) c.append(el("span", "mk-badge", "🏪 " + t("mk.shop")));
       else if (mine) c.append(el("span", "mk-badge me", t("mk.yours")));
       if (a.bids > 0) { const bb = el("span", "mk-badge bids", "👥 " + a.bids); bb.title = t("mk.bids", a.bids); c.append(bb); }   // chỉ phiên đã có người bid mới hiện số người bid; phiên chưa ai bid giữ nguyên

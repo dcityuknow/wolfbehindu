@@ -8,4 +8,4 @@ export const VO = { speaker: -1, glitch: 0 };
 export const TRIB = { active: false };
 
 /** Cảnh vỡ vỏ tượng → lộ bom → nổ (world/knightbomb.ts) đang chạy: camera.ts nhường quyền camera. */
-export const BOMB = { active: false };
+export const BOMB = { active: false, fog: 0.003 };   // fog = độ đặc sương do cảnh bom đặt (main.ts không ghi đè khi active)

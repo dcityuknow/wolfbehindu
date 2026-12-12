@@ -277,15 +277,27 @@ for (const [x, z] of [[250, -120], [-240, 126], [180, 180], [-220, -140]].map(([
 
 /* ── Biển: mặt nước gợn sóng, sắc khác nhau 4 hướng (B xanh ngọc · Đ xanh dương · N lục bảo · T chàm) ── */
 const waterMat = new THREE.MeshStandardMaterial({ color: 0x2aa6c8, transparent: true, opacity: 0.8, roughness: 0.22, metalness: 0.05, depthWrite: false });
-const wu = { uT: { value: 0 } };
+const wu = { uT: { value: 0 }, uBT: { value: -1 }, uBC: { value: new THREE.Vector2() }, uBoil: { value: 0 }, uShock: { value: 110 } };   // uBT = giây kể từ vụ nổ (-1 = không có) · uBC = tâm nổ (x,z) · uBoil = độ sủi bọt quanh đảo đang chìm
 waterMat.onBeforeCompile = (s) => {
-  s.uniforms.uT = wu.uT;
-  s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nuniform float uT;\nvarying vec3 vW;")
+  s.uniforms.uT = wu.uT; s.uniforms.uBT = wu.uBT; s.uniforms.uBC = wu.uBC; s.uniforms.uBoil = wu.uBoil; s.uniforms.uShock = wu.uShock;
+  s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nuniform float uT, uBT, uBoil, uShock;\nuniform vec2 uBC;\nvarying vec3 vW;\nvarying float vFoam;")
     .replace("#include <begin_vertex>", `vec3 transformed = position;
       vec3 wp = (modelMatrix * vec4(position, 1.0)).xyz;
       transformed.z += sin(wp.x * .35 + uT * 1.3) * .07 + sin(wp.z * .5 + uT * 1.7) * .06 + sin((wp.x + wp.z) * .2 + uT * .8) * .09;
+      vFoam = 0.;
+      if (uBT > 0.) {   // SÓNG XUNG KÍCH: đỉnh sóng lan ra từ tâm nổ + chuỗi sóng dư tắt dần phía sau + nước sủi quanh đảo đang chìm
+        float bd = length(wp.xz - uBC), k = bd - uBT * uShock;
+        float env = 70. / (70. + bd * .35) * exp(-uBT * .05);
+        float crest = exp(-k * k / (2. * 26. * 26.));
+        float tail = k < 0. ? sin(k * .085) * exp(k / 170.) * .45 : 0.;
+        float lead = k > 0. ? exp(-k / 25.) * .3 : 0.;
+        transformed.z += (crest * 11. + tail * 7. - lead * 1.5) * env * smoothstep(0., 1.2, uBT);
+        float isl = smoothstep(430., 150., length(wp.xz));
+        transformed.z += uBoil * isl * (sin(wp.x * .21 + uT * 3.1) * sin(wp.z * .27 - uT * 2.6) * 1.3 + sin((wp.x - wp.z) * .6 + uT * 5.) * .35);
+        vFoam = clamp(crest * 1.15 * env * 1.6 + uBoil * isl * (.35 + .5 * sin(wp.x * .5 + wp.z * .43 + uT * 2.)), 0., 1.);
+      }
       vW = wp;`);
-  s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uT;\nvarying vec3 vW;")
+  s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uT;\nvarying vec3 vW;\nvarying float vFoam;")
     .replace("#include <color_fragment>", `#include <color_fragment>
       vec2 q = vW.xz; float ax = abs(q.x), az = abs(q.y);
       vec3 cN = vec3(.08,.62,.66), cE = vec3(.07,.30,.80), cS = vec3(.10,.56,.42), cW = vec3(.20,.24,.66);
@@ -296,6 +308,7 @@ waterMat.onBeforeCompile = (s) => {
       float hiK = smoothstep(40., 160., cameraPosition.y) * smoothstep(200., 900., length(vW - cameraPosition));   // nhìn từ trên cao (nhảy dù): vùng nước nông vuông + 4 mảng màu hoà thành 1 màu biển sâu → không còn tấm/vệt sáng lộ hình
       c = mix(c, vec3(.07,.34,.62), hiK * .9);
       c += step(.987, sin(vW.x * 2.9 + uT * 1.8) * sin(vW.z * 3.3 - uT * 1.4)) * .3;
+      c = mix(c, vec3(.93, .97, 1.), vFoam * .9);
       diffuseColor.rgb = c;`);
 };
 /* Tấm nước 1700×1700 m đi theo camera. Sóng chỉ cao ±0,1 m, bước sóng 12–31 m nên KHÔNG cần lưới 4 m ở xa: 3 vành lưới 4 m (±96 m) · 8 m (±288 m) · 16 m (±864 m) — ~35 nghìn tam giác thay vì 361 nghìn,
@@ -319,6 +332,8 @@ const WSEG = 16, water = new THREE.Mesh(ringWater(), waterMat);   // tấm nư�
 water.rotation.x = -Math.PI / 2; water.position.y = WATER_Y; water.frustumCulled = false; water.renderOrder = 1; scene.add(water);
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(24000, 24000), new THREE.MeshBasicMaterial({ color: 0x0b3560 }));
 floor.rotation.x = -Math.PI / 2; floor.position.y = -3.02; scene.add(floor);
+/** Cảnh bom (knightbomb.ts): tấm nước + uniform sóng xung kích + đáy biển (hạ sâu khi đảo chìm). */
+export const SEA = { water, waterMat, wu, floor };
 const foamMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false });
 const pondMat = new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.78, roughness: 0.2, depthWrite: false });
 

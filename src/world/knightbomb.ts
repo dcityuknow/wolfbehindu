@@ -6,6 +6,11 @@ import { bombSfx } from "../audio";
 import { burst } from "./fx";
 import { groundAt } from "./island";
 import { SEAL } from "../story";
+import { sun, sunOrb, hemi, sky } from "./scene";
+import { SEA } from "./terrain";
+import { COL, armCollapse } from "./collapse";
+import { createNukeCloud, type NukeCloud } from "./nukeFx";
+import { WATER_Y } from "./island";
 
 /**
  * TƯỢNG HIỆP SĨ ĐEN = công trình phong ấn quả bom nguyên tử.
@@ -13,23 +18,26 @@ import { SEAL } from "../story";
  *  • playSealHold()     — Commando THẮNG: không hiệu ứng rườm rà, chỉ xác nhận phong ấn giữ vững.
  * Toàn bộ là lớp hiển thị (không đụng hợp đồng): gọi từ gameplay/round.ts khi finish(). Tọa độ mô hình tượng: x = ngang, y = cao (0..100), z = trước (+); ngực giáp cao ~62.8–72.2 m, nhô tới z ≈ 12 m.
  */
-const T_BREAK = 4.6, T_COUNT = 6.4, COUNT_N = 5, T_BOOM = T_COUNT + COUNT_N, T_END = T_BOOM + 4.6;
+const T_BREAK = 4.6, T_COUNT = 6.4, COUNT_N = 10, T_BOOM = T_COUNT + COUNT_N, POST = 28, T_END = T_BOOM + POST;   // POST = giây sau vụ nổ: camera lùi xa, sóng xung kích, đảo vỡ + chìm
+const sm5 = (k: number) => { k = Math.min(1, Math.max(0, k)); return k * k * k * (k * (k * 6 - 15) + 10); };
 const CHEST = new THREE.Vector3(0, 69, 0);               // tâm hốc ngực (toạ độ mô hình)
 const ez = (k: number) => 1 - Math.pow(1 - Math.min(1, Math.max(0, k)), 3);
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 const bulgeZ = (x: number, y: number) => { const t = (y - 67.5) / 4.7, e = Math.pow(Math.min(1, Math.abs(x) / 17.5), 4); return 7.5 + 4.7 * Math.sqrt(Math.max(0, 1 - t * t)) * (1 - e); };
 
 /* ───────── DOM phủ lên màn hình (tạo khi cần) ───────── */
-let ui: { root: HTMLDivElement; black: HTMLDivElement; flash: HTMLDivElement; banner: HTMLDivElement; count: HTMLDivElement; hud: string } | null = null;
+let ui: { root: HTMLDivElement; black: HTMLDivElement; flash: HTMLDivElement; banner: HTMLDivElement; count: HTMLDivElement; hud: string; dust: HTMLDivElement; barT: HTMLDivElement; barB: HTMLDivElement } | null = null;
 function mkUi() {
   const root = document.createElement("div"); root.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:8;font-family:inherit";
   const d = (css: string) => { const e = document.createElement("div"); e.style.cssText = "position:absolute;" + css; root.appendChild(e); return e; };
   const black = d("inset:0;background:#000;opacity:1"), flash = d("inset:0;background:#fff;opacity:0");
   const banner = d("left:0;right:0;top:9%;text-align:center;font-weight:900;letter-spacing:3px;text-shadow:0 0 18px #000;opacity:0;transition:opacity .4s");
   const count = d("left:0;right:0;bottom:11%;text-align:center;color:#ff3b30;text-shadow:0 0 22px #f00,0 0 6px #000;opacity:0");
+  const dust = d("inset:0;opacity:0;mix-blend-mode:multiply;background:radial-gradient(ellipse at 50% 55%,rgba(255,196,140,.55),rgba(120,70,40,.85) 100%)");   // bụi + khói phủ màu cảnh sau vụ nổ
+  const barT = d("left:0;right:0;top:0;height:0;background:#000;transition:height 1.4s ease-out"), barB = d("left:0;right:0;bottom:0;height:0;background:#000;transition:height 1.4s ease-out");   // thanh đen chiếu phim
   document.body.appendChild(root);
   const hudEl = document.getElementById("hud"), hud = hudEl?.style.display ?? ""; if (hudEl) hudEl.style.display = "none";
-  ui = { root, black, flash, banner, count, hud };
+  ui = { root, black, flash, banner, count, hud, dust, barT, barB };
   return ui;
 }
 function dropUi() { if (!ui) return; const u = ui; ui = null; const h = document.getElementById("hud"); if (h) h.style.display = u.hud; setTimeout(() => u.root.remove(), 500); }
@@ -122,7 +130,11 @@ const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vect
 /** Chạy cảnh vỡ vỏ → lộ bom → đếm ngược → nổ. Resolve khi màn hình đã trắng/đen hẳn (lúc đó hiện bảng kết quả). test = chơi thử: xong thì khôi phục tượng. */
 export function playBombCollapse(test = false): Promise<void> {
   if (run) return Promise.resolve();
-  build(); const u = mkUi(); BOMB.active = true; document.exitPointerLock?.();
+  build(); const u = mkUi(); BOMB.active = true; BOMB.fog = 0.003; document.exitPointerLock?.();
+  const skip = new Set<THREE.Object3D>([sunOrb, SEA.water, SEA.floor, cracksI!, bomb!, cavity!, chunks!]); armCollapse(scene, skip);   // vá shader vỡ-đảo lúc màn hình còn đen
+  saved = { fov: Math.min(100, Math.max(45, camera.fov)), near: camera.near, far: camera.far, skyS: sky.scale.x, shI: (sun.shadow as any).intensity ?? 1, floorY: SEA.floor.position.y, hemiI: hemi.intensity };
+  saved.fov = Math.min(100, Math.max(45, saved.fov)); camera.near = 0.5; camera.far = 3600; sky.scale.setScalar(3); camera.updateProjectionMatrix();
+  COL.uBT.value = -1; SEA.wu.uBT.value = -1; SEA.wu.uBoil.value = 0; fx = null;
   for (const id of ["#meet", "#mini", "#splash"]) { const el = document.querySelector<HTMLElement>(id); if (el) el.style.display = "none"; }
   K.visible = true; KNIGHT.flora.visible = true; if (origIndex) K.geometry.setIndex(origIndex);
   cracksI!.visible = true; cracksI!.count = 0; bomb!.visible = false; cavity!.visible = false; chunks!.visible = false; cv.forEach((c) => (c.on = false));
@@ -132,22 +144,39 @@ export function playBombCollapse(test = false): Promise<void> {
 }
 
 function cleanup(test: boolean) {
-  for (const o of fire) { scene.remove(o); } fire.length = 0;
-  if (cracksI) cracksI.visible = false; if (bomb) bomb.visible = false; if (cavity) cavity.visible = false; if (chunks) chunks.visible = false;
-  if (test) { K.visible = true; KNIGHT.flora.visible = true; if (origIndex) K.geometry.setIndex(origIndex); }
+  for (const o of fire) { scene.remove(o); } fire.length = 0; fx = null;
+  if (cracksI) cracksI.visible = false; if (bomb) bomb.visible = false; if (cavity) cavity.visible = false; if (chunks) chunks.visible = false; if (debris) debris.visible = false;
+  if (test) {   // chơi thử: khôi phục toàn bộ (tượng, đảo, biển, camera, sương, bóng đổ)
+    K.visible = true; KNIGHT.flora.visible = true; if (origIndex) K.geometry.setIndex(origIndex);
+    COL.uBT.value = -1; SEA.wu.uBT.value = -1; SEA.wu.uBoil.value = 0; SEA.floor.position.y = saved?.floorY ?? -3.02;
+  }
+  if (saved) { camera.fov = saved.fov; camera.near = saved.near; camera.far = saved.far; sky.scale.setScalar(saved.skyS); camera.updateProjectionMatrix(); (sun.shadow as any).intensity = saved.shI; hemi.intensity = saved.hemiI; saved = null; }
   BOMB.active = false; run = null;
 }
 
+/* ───────── hiệu ứng sau vụ nổ ───────── */
+const DN = 1100;   // đá vụn voxel bay từ tâm nổ
+let debris: THREE.InstancedMesh | null = null; const dv: { p: THREE.Vector3; v: THREE.Vector3; r: THREE.Vector3; w: THREE.Vector3; s: number; on: boolean }[] = [];
+let saved: { fov: number; near: number; far: number; skyS: number; shI: number; floorY: number; hemiI: number } | null = null;
 function boomFx() {
-  const base = new THREE.Vector3(KNIGHT.x, groundAt(KNIGHT.x, KNIGHT.z), KNIGHT.z), mat = (c: number, o: number) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
-  const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 28), mat(0xffb255, 0.97)), core = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), mat(0xffffff, 1));
-  const stem = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.7, 1, 20, 1, true), mat(0x4a362b, 0.92)), cap = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 20), mat(0x7a5238, 0.92));
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 80), new THREE.MeshBasicMaterial({ color: 0xffe2b0, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })); ring.rotation.x = -Math.PI / 2;
-  const lamp = new THREE.PointLight(0xffaa55, 0, 700, 1);
-  const c = toW(0, 69, 10); for (const o of [ball, core, lamp]) o.position.copy(c); ring.position.set(base.x, base.y + 0.6, base.z); stem.position.copy(base); cap.position.copy(base);
-  scene.add(ball, core, stem, cap, ring, lamp); fire.push(ball, core, stem, cap, ring, lamp);
+  const base = new THREE.Vector3(KNIGHT.x, groundAt(KNIGHT.x, KNIGHT.z), KNIGHT.z), c = toW(0, 69, 10);
+  const add = (c0: number, o: number) => new THREE.MeshBasicMaterial({ color: c0, transparent: true, opacity: o, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false });
+  const cloud = createNukeCloud();
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 24), add(0xffe6c0, 0.6)), core = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), add(0xffffff, 1));   // vỏ nén sáng + lõi trắng
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.975, 1, 160), new THREE.MeshBasicMaterial({ color: 0xfff0d8, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, fog: false })); ring.rotation.x = -Math.PI / 2;
+  const lamp = new THREE.PointLight(0xffaa55, 0, 3000, 1);
+  for (const o of [dome, core, lamp]) o.position.copy(c); ring.position.set(base.x, WATER_Y + 0.9, base.z); cloud.group.renderOrder = 6;
+  scene.add(cloud.group, dome, core, ring, lamp); fire.push(cloud.group, dome, core, ring, lamp);
   burst(c, "fire", 70, 30, 0.9, 1.4, 6); burst(c, "dust", 60, 24, 1.2, 2.2, 5);
-  return { ball, core, stem, cap, ring, lamp, base, c };
+  // đá vụn voxel (màu cỏ / đất / đá) văng từ chân tượng
+  if (!debris) { debris = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 }), DN); debris.frustumCulled = false; debris.userData.noCol = true; const col = new THREE.Color(), pal = [0x6bb04a, 0x7cc656, 0x8b6a45, 0x80603e, 0x8a8a8a, 0x969696, 0xdccb8a]; for (let i = 0; i < DN; i++) { dv.push({ p: new THREE.Vector3(), v: new THREE.Vector3(), r: new THREE.Vector3(), w: new THREE.Vector3(), s: 1, on: false }); debris.setColorAt(i, col.setHex(pal[(Math.random() * pal.length) | 0])); } scene.add(debris); }
+  for (let i = 0; i < DN; i++) {
+    const d = dv[i], a = Math.random() * 6.283, rr = Math.pow(Math.random(), 0.6) * 60, sp = rnd(25, 120) * (1.2 - rr / 90);
+    d.p.set(base.x + Math.cos(a) * rr, base.y + rnd(0, 10), base.z + Math.sin(a) * rr); d.v.set(Math.cos(a) * sp * rnd(0.3, 1), rnd(30, 150) * (1.2 - rr / 90), Math.sin(a) * sp * rnd(0.3, 1));
+    d.w.set(rnd(-4, 4), rnd(-4, 4), rnd(-4, 4)); d.r.set(rnd(0, 6), rnd(0, 6), rnd(0, 6)); d.s = Math.random() < 0.12 ? rnd(5, 11) : rnd(1.6, 4.2); d.on = true;
+  }
+  debris.visible = true;
+  return { cloud, dome, core, ring, lamp, base, c };
 }
 let fx: ReturnType<typeof boomFx> | null = null;
 
@@ -186,26 +215,43 @@ export function updateBomb(dt: number) {
   }
   // 3) nổ
   if (t >= T_BOOM && r.st < 3) {
-    r.st = 3; fx = boomFx(); bombSfx.nuke(); r.sx = 4; ui.count.style.opacity = "0"; ui.banner.style.opacity = "0"; ui.flash.style.transition = "none"; ui.flash.style.opacity = "1";
+    r.st = 3; fx = boomFx(); bombSfx.nuke(); r.sx = 6; ui.count.style.opacity = "0"; ui.banner.style.opacity = "0"; ui.flash.style.transition = "none"; ui.flash.style.opacity = "1";
+    ui.barT.style.height = ui.barB.style.height = "11.5%"; (sun.shadow as any).intensity = 0;   // bóng đổ cũ (mặt đất chưa vỡ) sẽ sai chỗ khi mảnh đảo di chuyển
+    for (const [dl, f] of [[0.9, bombSfx.wave], [2.5, () => bombSfx.crumble(10)], [5, () => bombSfx.sink(16)]] as [number, () => void][]) setTimeout(f, dl * 1000);
   }
   if (r.st === 3) {
-    const a = t - T_BOOM;
+    const a = t - T_BOOM, post = T_END - T_BOOM;
     if (a > 0.18 && fx) {   // đỉnh sáng: tượng + bom biến mất trong quả cầu lửa
       K.visible = false; KNIGHT.flora.visible = false; bomb.visible = false; chunks!.visible = false;
-      ui.flash.style.opacity = String(Math.max(0, 1 - (a - 0.18) / 1.4));
+      ui.flash.style.opacity = String(Math.max(0, 1 - (a - 0.18) / 1.6));
     }
     if (fx) {
-      const f = fx, k1 = ez(a / 2.4), k2 = ez(a / 5);
-      f.ball.scale.setScalar(6 + 125 * k1); f.ball.material.opacity = a < 3.2 ? 0.97 : Math.max(0, 0.97 - (a - 3.2) * 0.7); (f.ball.material as THREE.MeshBasicMaterial).color.setRGB(1, 0.7 - 0.3 * k2, 0.33 - 0.2 * k2);
-      f.core.scale.setScalar(4 + 70 * k1); f.core.material.opacity = Math.max(0, 1 - a / 1.6);
-      f.ring.scale.setScalar(2 + 330 * ez(a / 3)); (f.ring.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.9 - a / 3.4);
-      const sh = 10 + 150 * k2; f.stem.scale.set(7 + 10 * k2, sh, 7 + 10 * k2); f.stem.position.y = f.base.y + sh / 2; f.cap.scale.set(30 + 50 * k2, 22 + 28 * k2, 30 + 50 * k2); f.cap.position.y = f.base.y + sh + 8 * k2;
-      (f.stem.material as THREE.MeshBasicMaterial).opacity = a > 3.6 ? Math.max(0, 0.92 - (a - 3.6)) : 0.92; (f.cap.material as THREE.MeshBasicMaterial).opacity = a > 3.6 ? Math.max(0, 0.92 - (a - 3.6)) : 0.92;
-      f.lamp.intensity = 2500 * Math.max(0, 1 - a / 3);
+      const f = fx, gx = f.base.x, gz = f.base.z;
+      COL.uBT.value = Math.max(0.0001, a); COL.uGZ.value.set(gx, 0, gz); SEA.wu.uBT.value = Math.max(0.0001, a); SEA.wu.uBC.value.set(gx, gz);
+      SEA.wu.uBoil.value = sm5((a - 4) / 6) * (1 - sm5((a - 20) / 8) * 0.7);
+      SEA.floor.position.y = a > 0.3 ? -400 : saved?.floorY ?? -3.02;   // đáy biển sâu: mảnh đảo chìm hẳn, không bị cắt ngang ở y = -3
+      f.cloud.update(a, f.base, f.c, 1 - sm5((a - (post - 4)) / 3.5));
+      f.dome.scale.setScalar(8 + 380 * ez(a / 1.6)); (f.dome.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.6 * (1 - a / 1.5));
+      f.core.scale.setScalar(6 + 80 * ez(a / 1.4)); (f.core.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 1 - a / 1.4);
+      const R = Math.max(1, a * SEA.wu.uShock.value); f.ring.scale.setScalar(R); (f.ring.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.85 * (1 - a / 14));
+      f.lamp.intensity = 2500 * Math.max(0, 1 - a / 5); f.lamp.position.set(f.c.x, f.c.y + 60 * ez(a / 4), f.c.z);
+      ui.dust.style.opacity = String(0.55 * sm5((a - 2) / 8) * (1 - sm5((a - (post - 5)) / 4) * 0.4));
+      hemi.intensity = (saved?.hemiI ?? 1.6) * (1 - 0.35 * sm5((a - 1) / 6));
     }
-    r.sx = Math.max(0.3, 4 - a * 1.2);
-    if (a > T_END - T_BOOM - 1.1) { ui.flash.style.transition = ""; ui.black.style.opacity = String(Math.min(1, (a - (T_END - T_BOOM - 1.1)) / 1)); }
-    if (a >= T_END - T_BOOM) { const done = r.done, test = r.test; r.st = 9; setTimeout(() => { cleanup(test); dropUi(); }, 600); done(); }
+    r.sx = Math.max(0.25, 6 - a * 1.5);
+    const fadeAt = post - 1.2;
+    if (a > fadeAt) { ui.flash.style.transition = ""; ui.black.style.opacity = String(Math.min(1, (a - fadeAt) / 1)); }
+    if (a >= post) { const done = r.done, test = r.test; r.st = 9; setTimeout(() => { cleanup(test); dropUi(); }, 600); done(); }
+  }
+  // đá vụn voxel bay
+  if (debris && debris.visible && r.st >= 3) {
+    for (let i = 0; i < DN; i++) {
+      const d = dv[i]; if (!d.on) continue;
+      d.v.y -= 22 * dt; d.p.addScaledVector(d.v, dt); d.r.addScaledVector(d.w, dt);
+      if (d.p.y < WATER_Y - 1 && d.v.y < 0) { d.on = false; _m.makeScale(0, 0, 0); debris.setMatrixAt(i, _m); if (Math.random() < 0.08) burst(d.p, "dust", 3, 6, 1.2, 1.2, 2); continue; }
+      _q.setFromEuler(_e.set(d.r.x, d.r.y, d.r.z)); debris.setMatrixAt(i, _m.compose(d.p, _q, _s.setScalar(d.s)));
+    }
+    debris.instanceMatrix.needsUpdate = true;
   }
   // mảnh vỡ: rơi theo trọng lực
   if (chunks && chunks.visible) {
@@ -217,10 +263,16 @@ export function updateBomb(dt: number) {
     }
     chunks.instanceMatrix.needsUpdate = true;
   }
-  // camera: lùi/tiến chậm quanh ngực tượng, nhìn từ phía mặt tiền (+x)
-  const p = Math.min(1, t / T_BOOM), dist = 175 - 62 * ez(p), ang = 0.5 - 0.4 * p, boomK = r.st >= 3 ? ez((t - T_BOOM) / 3) : 0;
-  const sh = r.sx; camera.position.set(T.x + Math.cos(ang) * dist + rnd(-sh, sh), T.y + 14 + 18 * boomK + rnd(-sh, sh) * 0.6, T.z + Math.sin(ang) * dist + rnd(-sh, sh));
-  camera.lookAt(T.x, T.y - 2 + 30 * boomK, T.z); camera.updateMatrixWorld();
+  // camera: lúc tượng nứt → lộ bom (T_BREAK) camera ÉP SÁT ngực; ngay sau đó ZOOM XA NHANH DẦN suốt lúc đếm ngược 10 s, tới khi thấy trọn hòn đảo (~1,2 km, cao, xoay về Đông-Nam) thì bom mới nổ; sau nổ camera trôi chậm thêm
+  {
+    const clamp01 = (k: number) => Math.min(1, Math.max(0, k)), p = clamp01(t / T_BREAK), z = clamp01((t - T_BREAK) / (T_BOOM - T_BREAK)), e = Math.pow(z, 2.2), dr = t > T_BOOM ? clamp01((t - T_BOOM) / (T_END - T_BOOM)) : 0, sh = r.sx;
+    BOMB.fog = 0.003 - 0.00235 * Math.min(1, e * 1.6);   // sương loãng dần theo độ zoom để thấy trọn đảo từ xa
+    const dist = 175 - 62 * ez(p) + 1150 * e + 90 * dr, ang = 0.5 - 0.4 * p + 0.95 * e, hgt = 14 + 360 * Math.pow(e, 1.1) + 40 * dr;
+    camera.position.set(T.x + Math.cos(ang) * dist + rnd(-sh, sh), T.y + hgt + rnd(-sh, sh) * 0.6, T.z + Math.sin(ang) * dist + rnd(-sh, sh));
+    camera.lookAt(T.x * (1 - 0.5 * e), T.y - 2 + 150 * e, T.z * (1 - 0.5 * e));   // ngắm dần về giữa đảo để thấy trọn đảo
+    const fv = (saved?.fov ?? 70) - 26 * e; if (Math.abs(camera.fov - fv) > 0.01) { camera.fov = fv; camera.updateProjectionMatrix(); }
+  }
+  camera.updateMatrixWorld();
 }
 
 /** Commando thắng: phong ấn giữ vững — chỉ một dòng xác nhận ngắn (không hiệu ứng rườm rà). */
@@ -233,3 +285,5 @@ export function playSealHold(): Promise<void> {
   document.body.appendChild(el); requestAnimationFrame(() => (el.style.opacity = "1"));
   return new Promise<void>((res) => setTimeout(() => { el.style.opacity = "0"; setTimeout(() => el.remove(), 700); res(); }, 3000));
 }
+
+(window as any).__bombDbg = () => (run ? { t: run.t, st: run.st, cam: camera.position.toArray(), fov: camera.fov } : null);

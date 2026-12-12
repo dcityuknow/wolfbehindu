@@ -13,12 +13,13 @@ import { cusdtEnabled, revealCusdt, getTestCusdt, withdrawCusdt, fmtC } from "..
 export const walletPanelHtml = () => `
 <div class="card" id="gw">
  <h3>${t("gw.h")}</h3>
+ <div class="gwchk"><span class="chip" id="chk1">…</span><span class="chip" id="chk2">…</span></div>
  <div id="gwOff"><p class="dim">${t("gw.intro")}</p><button id="gwConn" class="big">${t("gw.connect")}</button></div>
  <div id="gwOn" style="display:none">
   <p>${t("gw.main")}: <code id="gwMain"></code></p>
   <p>${t("gw.game")}: <code id="gwAddr"></code> <button id="gwCopy" class="g sm">${t("gw.copy")}</button></p>
-  <p class="gwbal"><span>ETH <b id="gwEth">…</b></span><span>cUSDT <b id="gwC">🔒</b></span></p>
-  ${cusdtEnabled() ? `<p class="dim">${t("gw.cnote")}</p><div class="gwbtn"><button id="gwRev" class="g">${t("gw.reveal")}</button><button id="gwGet" class="g">${t("gw.getc")}</button><button id="gwCOut" class="g">${t("gw.cout")}</button></div>` : ""}
+  <div class="gwbal"><div>ETH <b id="gwEth">…</b></div><div class="gwc">cUSDT <b id="gwC">🔒</b>${cusdtEnabled() ? `<button id="gwRev" class="g sm">${t("gw.reveal")}</button>` : ""}</div></div>
+  ${cusdtEnabled() ? `<p class="dim">${t("gw.cnote")}</p><div class="gwbtn"><button id="gwGet" class="g">${t("gw.getc")}</button><button id="gwCOut" class="g">${t("gw.cout")}</button></div>` : ""}
   <div class="gwbtn"><button id="gwTop">${t("gw.top", FUND)}</button><button id="gwOut" class="g">${t("gw.out")}</button><button id="gwRef" class="g">↻</button></div>
  </div>
  <p class="dim" id="gwNote"></p>

@@ -8,10 +8,12 @@ import { createTechStage } from "./techScenes";
  * Mở từ nút cạnh bộ chọn ngôn ngữ; đóng bằng ✕ / Esc / nút cuối trang. Mọi chữ từ i18n "tk.*" (đủ 13 ngôn ngữ).
  */
 
+/** Tên mục (nút 🧬 ở màn intro + tiêu đề màn) theo từng ngôn ngữ; thuật ngữ "FHE" và tên game "Z Delta" giữ nguyên. */
 export const TK_BTN: Record<Lang, string> = {
-  vi: "Kiến thức công nghệ", en: "Technology knowledge", ru: "Технологии", ng: "Technology knowledge", bn: "প্রযুক্তি জ্ঞান", id: "Pengetahuan teknologi",
-  hi: "तकनीक की जानकारी", zh: "技术知识", fil: "Kaalaman sa teknolohiya", uk: "Технології", ko: "기술 지식",
-  fr: "Comprendre la technologie", ar: "معلومات تقنية",
+  vi: "FHE vận hành Z Delta như thế nào", en: "How FHE Powers Z Delta", ru: "Как FHE приводит в действие Z Delta", ng: "How FHE Dey Power Z Delta",
+  bn: "FHE কীভাবে Z Delta চালায়", id: "Cara FHE Menggerakkan Z Delta", hi: "FHE Z Delta को कैसे चलाता है", zh: "FHE 如何驱动 Z Delta",
+  fil: "Paano Pinapagana ng FHE ang Z Delta", uk: "Як FHE забезпечує роботу Z Delta", ko: "FHE는 Z Delta를 어떻게 움직일까",
+  fr: "Comment le FHE fait tourner Z Delta", ar: "كيف بيشغّل الـ FHE لعبة Z Delta",
 };
 
 const hx = (n: number, seed: number) => { let s = seed * 9301 + 49297, o = "0x"; for (let i = 0; i < n; i++) { s = (s * 9301 + 49297) % 233280; o += "0123456789abcdef"[s % 16]; } return o; };

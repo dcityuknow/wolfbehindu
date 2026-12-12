@@ -715,6 +715,39 @@ function curl(r: Rig, c: number, th: number) { for (const arm of [r.s.armL, r.s.
 const HIP = new THREE.Vector3(0, 0.672, 0), HIPR = new THREE.Vector3();
 const AVERT = [-0.35, 0.3, 0.35, 0.3, -0.3, -0.3, 0.35, -0.3, 0.3, -0.35, 0.3];   // hướng né mắt lúc toàn cảnh (rad)
 const LOOK = [0.5, -0.6, -0.5, -0.3, 0.6, 0.6, -0.7, 0.5, -0.45, -0.55, 0.4];   // cuối cảnh: góc quay đầu của từng người sang nhìn nhau (rad)
+/* ───────── CỬ CHỈ TAY theo lời thoại ─────────
+ * Mỗi cử chỉ = [xoay vai x, xoay dọc trục tay y, dạng tay z, gập khuỷu, xoay cẳng tay (lật úp/ngửa lòng bàn tay)] cho tay PHẢI + hình dạng 4 ngón + ngón cái.
+ * Tay trái dùng cùng số liệu, đảo dấu y / z / xoay cẳng tay (đối xứng gương). Góc được giải bằng động học thuận để lòng bàn tay / hướng ngón đúng ý, không xuyên thân. */
+type GS = { p: [number, number, number, number, number]; f: [number, number, number, number]; th: number };
+const F_OPEN: GS["f"] = [0.12, 0.12, 0.15, 0.18], F_FLAT: GS["f"] = [0, 0, 0.02, 0.04], F_PT: GS["f"] = [0, 1.05, 1.1, 1.15], F_FIST: GS["f"] = [1.1, 1.15, 1.15, 1.2], F_V: GS["f"] = [0, 0, 1.1, 1.15];
+const GST: Record<string, GS> = {
+  openUp: { p: [-0.75, 0, -0.15, -0.6, 1.6], f: F_OPEN, th: 0.15 },          // ngửa lòng bàn tay — "giải thích đi", "tôi không biết"
+  openUpWide: { p: [-0.3, 0, 0.6, -1.05, 2.2], f: F_OPEN, th: 0.1 },         // dang rộng hai tay ngửa — thách thức / bất lực
+  shrug: { p: [0.03, 0.48, -0.02, -1.45, 1.45], f: F_OPEN, th: 0.2 },        // nhún vai, tay ngửa sang bên
+  palmDown: { p: [-0.9, 0, -0.15, -0.45, -1.7], f: F_FLAT, th: 0.1 },        // úp bàn tay xuống — "bình tĩnh"
+  stop: { p: [-0.89, -0.14, -0.12, -1.4, -1.81], f: F_FLAT, th: 0 },         // giơ lòng bàn tay ra — "đứng yên"
+  pointFwd: { p: [-1.5, 0, -0.15, -0.15, 0.1], f: F_PT, th: 0.55 },          // chỉ thẳng ngón trỏ
+  pointV: { p: [-1.5, 0, -0.15, -0.15, 0.1], f: F_V, th: 0.8 },              // hai ngón (trỏ + giữa) — "tao đang nhìn mày"
+  pointDown: { p: [-1.35, 0, -0.15, 0, 0.1], f: F_PT, th: 0.55 },            // chỉ xuống
+  pointUp: { p: [-1.2, 0, -0.15, -1.35, -0.2], f: F_PT, th: 0.55 },          // dựng ngón trỏ — cảnh cáo
+  pointSide: { p: [-0.16, 1.01, -0.77, -1.6, -2.71], f: F_PT, th: 0.55 },    // chỉ sang bên
+  pointAcross: { p: [-1.97, -1.25, -0.62, -0.27, -0.3], f: F_PT, th: 0.55 }, // chỉ chéo qua người
+  fistUp: { p: [-1.05, 0, -0.3, -1.05, -0.2], f: F_FIST, th: 0.95 },         // nắm đấm giơ lên — quyết liệt
+  chest: { p: [0.15, -1.09, 0.73, -1.59, 0.5], f: F_FLAT, th: 0.2 },         // áp tay lên ngực
+  prayer: { p: [-0.85, -0.11, -0.58, -0.74, -0.13], f: F_FLAT, th: 0.05 },   // chắp tay cầu xin
+};
+/** Trộn tay `a` (side: 1 = trái, -1 = phải) về cử chỉ `name` với trọng số k; wx/wz/we = rung / lắc thêm (vai, ngang, khuỷu). */
+function gest(a: THREE.Object3D, side: 1 | -1, name: string, k: number, wx = 0, wz = 0, we = 0) {
+  if (k < 0.002) return;
+  const G = GST[name], m = side === 1 ? -1 : 1, u = a.userData, el = u.elbow as THREE.Object3D, l = u.lph; if (!G) return;
+  a.rotation.set(lerp(a.rotation.x, G.p[0] + wx, k), lerp(a.rotation.y, G.p[1] * m, k), lerp(a.rotation.z, G.p[2] * m + wz, k));
+  el.rotation.x = lerp(el.rotation.x, G.p[3] + we, k); el.rotation.y = lerp(el.rotation.y, G.p[4] * m, k);
+  if (!l) return;
+  if (!u.fsw) { u.fsw = 1; const os = l.set.bind(l), oc = l.curl.bind(l); l.set = (f: number[], t: number) => { u.fs = f; u.fth = t; os(f, t); }; l.curl = (c: number, t: number, ix = c) => { u.fs = [ix, c, c * 1.035, c * 1.07]; u.fth = t; oc(c, t, ix); }; }
+  const b: number[] = u.fs || [0.41, 0.41, 0.42, 0.44];
+  l.set(b.map((v, j) => lerp(v, G.f[j], k)), lerp(u.fth ?? 0.45, G.th, k));
+}
+
 function cabinBody(i: number, r: Rig, t: number, c: number) {
   const g = r.s.g, a = SA(i), rel = t - a, k = exprK(i, t), fin = smooth(MASTER2 + 0.2, MASTER2 + 1.0, t);
   const idle = 1 - smooth(a - 0.7, a + 0.6, t);   // trước cú cận cảnh của mình: ngồi cứng đờ, cúi mặt/né ánh mắt, không dám nhìn thẳng ai
@@ -722,6 +755,7 @@ function cabinBody(i: number, r: Rig, t: number, c: number) {
   // en = mức "vào vai" của tư thế riêng (0 = dáng ngồi chung → 1 = tư thế cá tính), mờ dần ở cuối phân cảnh để không giật khi đứng dậy
   const en = smooth(0.25 + 0.08 * i, 1.7 + 0.08 * i, t) * (1 - smooth(CAB - 1.4, CAB - 0.3, t)), L = r.s.armL, R = r.s.armR, P = PX;
   /** Đặt tay về tư thế [x, y(xoay dọc trục tay), z, khuỷu] — trộn từ tư thế nghỉ (tay đặt trên đùi) theo en. */
+  L.userData.elbow.rotation.y = R.userData.elbow.rotation.y = 0;   // cẳng tay lật (roll) do cử chỉ đặt — reset mỗi khung
   const REST: [number, number, number, number] = [-0.5, 0, 0.3, -0.45];
   const armTo = (a: THREE.Object3D, side: 1 | -1, x: number, y: number, z: number, e: number, k = en) => { a.rotation.set(lerp(REST[0], x, k), lerp(REST[1], y, k), lerp(REST[2] * side, z, k)); a.userData.elbow.rotation.x = lerp(REST[3], e, k); };
   switch (i) {
@@ -785,7 +819,30 @@ function cabinBody(i: number, r: Rig, t: number, c: number) {
   g.rotation.set(pitch, yaw, roll); g.position.y += bob;
   HIPR.copy(HIP).applyEuler(g.rotation); g.position.add(HIP).sub(HIPR);
   void rel;
+  { // ───── CỬ CHỈ TAY THEO LỜI THOẠI: mở / úp / ngửa lòng bàn tay, chỉ ngón, nắm đấm, chắp tay... (thời điểm tương đối theo SA(i) = lúc bắt đầu cú cận cảnh) ─────
+    const out = 1 - smooth(CAB - 1.4, CAB - 0.3, t), q = (r0: number, r1: number, base = a) => smooth(base + r0, base + r0 + 0.3, t) * (1 - smooth(base + r1 - 0.3, base + r1, t)) * out, w = Math.sin(c * 7), tr = Math.sin(c * 23);
+    switch (i) {
+      case 1: gest(R, -1, "pointFwd", q(0.6, 2.9, 0), 0.1 * Math.sin(c * 9)); gest(R, -1, "pointFwd", q(0.3, 1.9), 0.04, 0.12 * Math.sin(c * 5)); gest(R, -1, "fistUp", q(2.0, 3.6), 0.07 * Math.sin(c * 17));   // "có kẻ tuồn tọa độ" (gõ ngón vào màn hình) · "có chuột..." (quét ngón) · "tao sẽ tìm ra mày" (nắm đấm)
+        gest(R, -1, "stop", q(MASTER2, MASTER2 + 1.6, 0)); break;                                                                                   // "Nobody moves" — giơ lòng bàn tay
+      case 3: gest(R, -1, "palmDown", q(0.1, 1.3), 0, 0.1 * w); gest(R, -1, "pointDown", q(1.35, 2.7), 0.05 * Math.sin(c * 9)); break;                // "Easy" (úp tay trấn an) · "right here" (chỉ xuống ghế)
+      case 4: gest(L, 1, "shrug", q(0.1, 1.35), 0, 0, 0.05 * tr); gest(R, -1, "shrug", q(0.1, 1.35), 0, 0, 0.05 * tr);                                 // "It can't be one of us" — hai tay ngửa run run
+        gest(L, 1, "prayer", q(1.4, 3.4), 0.015 * tr); gest(R, -1, "prayer", q(1.4, 3.4), 0.015 * tr); break;                                         // "please, not us" — chắp tay van xin
+      case 5: curlArm(L, 0.9, 0.5 + 0.35 * Math.sin(c * 1.8)); curlArm(R, 0.9, 0.5 + 0.35 * Math.sin(c * 1.8 + 1.5)); break;                          // vuốt nhẹ mép tấm ảnh bằng ngón cái
+      case 0: gest(L, 1, "palmDown", q(0.3, 1.6), 0.05 * Math.sin(c * 3)); gest(R, -1, "palmDown", q(0.3, 1.6), 0.05 * Math.sin(c * 3 + 1));          // "Stay calm" — hai tay úp ấn xuống
+        gest(R, -1, "pointUp", q(1.8, 3.4), 0, 0.08 * w); break;                                                                                     // "Panic is what the spy wants" — dựng ngón trỏ
+      case 6: gest(L, 1, "shrug", q(0.3, 1.7)); gest(R, -1, "shrug", q(0.3, 1.7)); gest(L, 1, "openUp", q(1.8, 3.1), 0.04 * w);                         // "Relax" nhún vai · "it's just my beacon" xoè tay
+        gest(L, 1, "openUpWide", q(5.3, 7.2), 0, 0, 0.04 * w); gest(R, -1, "openUpWide", q(5.3, 7.2), 0, 0, 0.04 * w); break;                          // "Why is everybody staring at me?" — dang tay ngửa
+      case 7: gest(L, 1, "chest", q(0.1, 1.2)); gest(L, 1, "openUp", q(1.2, 2.2), 0.03 * w); gest(L, 1, "palmDown", q(2.2, 3.4), 0, 0.28 * Math.sin(c * 6)); break;   // "I'm the medic" tay lên ngực · "I fix people" xoè tay · "I don't hurt them" úp tay phẩy ngang
+      case 8: gest(R, -1, "pointAcross", q(0.15, 1.9), 0.05 * Math.sin(c * 8)); gest(R, -1, "pointUp", q(2.0, 3.7), 0, 0.05 * w); break;               // "Check the sat-link logs" chỉ vào máy · "left a trace" dựng ngón
+      case 9: gest(R, -1, "pointV", q(0.2, 1.9), 0.03, 0.22 * Math.sin(c * 3)); gest(R, -1, "pointUp", q(2.0, 3.5), 0, 0.03 * w); break;               // "I'm watching all of you" hai ngón quét qua cả nhóm · "One wrong move" dựng ngón
+      case 2: gest(L, 1, "openUpWide", q(0.4, 1.7), 0, 0, 0.04 * w); gest(R, -1, "openUpWide", q(0.4, 1.7), 0, 0, 0.04 * w);                         // "What are you looking at?" — dang hai tay ngửa thách thức
+        gest(R, -1, "pointFwd", q(1.85, 2.85), 0.1 * Math.sin(c * 10)); gest(R, -1, "pointSide", q(3.0, 3.75), 0, 0.06 * Math.sin(c * 9));          // "You?" chỉ thẳng · "Or was it you?" chỉ sang người khác
+        gest(R, -1, "pointFwd", q(3.8, 4.7), 0.1 * Math.sin(c * 10)); break;
+      case 10: gest(L, 1, "shrug", q(1.6, 3.7), 0.03 * tr); gest(R, -1, "shrug", q(1.6, 3.7), 0.03 * tr); break;                                         // "I'm not ready to die" — hai tay ngửa run lẩy bẩy
+    }
+  }
 }
+
 const lerpHex = (a: number, b: number, k: number) => mixHex(a, b, k);
 
 /* ───────────── camera từng cảnh ───────────── */
