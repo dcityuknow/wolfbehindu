@@ -6,20 +6,26 @@ html,body{margin:0;background:#12151c}
 #boot.out{opacity:0;pointer-events:none}
 #boot.off{display:none}
 #boot .bt{font-size:42px;font-weight:700;letter-spacing:.5px;color:#9097ab}
-#boot svg{width:200px;height:198px;overflow:visible}
+#boot svg{width:min(640px,88vw);height:auto;overflow:visible}
 #boot .zb{fill:#262a37}
-#boot .zt{fill:none;stroke:#fff;stroke-width:48;stroke-linecap:butt;stroke-linejoin:round;stroke-dasharray:400;stroke-dashoffset:400;filter:drop-shadow(0 0 7px rgba(255,255,255,.8));animation:ztrail 2.8s cubic-bezier(.45,.05,.55,.95) infinite}
-#boot .zd{fill:#fff;offset-path:path("M148 118 H380 L370 165 L200 300 L160 331 H392");offset-rotate:0deg;offset-distance:0%;opacity:0;filter:drop-shadow(0 0 6px #fff) drop-shadow(0 0 16px #bcc8ff);animation:zdot 2.8s cubic-bezier(.45,.05,.55,.95) infinite}
-@keyframes ztrail{0%{stroke-dashoffset:400;opacity:1}68%{stroke-dashoffset:0;opacity:1}86%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}
-@keyframes zdot{0%{offset-distance:0%;opacity:1}68%{offset-distance:100%;opacity:1}72%{offset-distance:100%;opacity:0}100%{offset-distance:100%;opacity:0}}
+#boot .lb{fill:none;stroke:#262a37;stroke-width:20;stroke-linejoin:miter;stroke-linecap:butt}
+#boot .lm{fill:none;stroke:#fff;stroke-width:20;stroke-linejoin:miter;stroke-linecap:butt}
+#boot .glow{filter:drop-shadow(0 0 7px rgba(255,255,255,.8))}
+#boot .sw-t,#boot .sw-b{animation-duration:2.8s;animation-timing-function:cubic-bezier(.45,.05,.55,.95);animation-iteration-count:1;animation-fill-mode:forwards}
+#boot .sw-t{transform-box:fill-box;transform-origin:0 50%;transform:scaleX(0);animation-name:swtrail}
+#boot .sw-b{transform:translateX(0);animation-name:swbar}
+@keyframes swtrail{0%{transform:scaleX(0)}100%{transform:scaleX(1)}}
+@keyframes swbar{0%{transform:translateX(0);opacity:1}92%{transform:translateX(662px);opacity:1}100%{transform:translateX(720px);opacity:0}}
 body.booting>*:not(#boot):not(script){visibility:hidden}
 </style>
 <title>Z Delta-Wolfbehindu</title>
 </head><body class="booting">
 <div id="boot" role="status" aria-live="polite"><div class="bt" id="bootT">Loading…</div>
-<svg viewBox="135 93 265 262"><defs><clipPath id="zc"><polygon id="zp" points="145,98 388,98 388,190 215,313 393,313 393,349 140,349 140,313 388,139 145,139"/></clipPath></defs>
-<use href="#zp" class="zb"/><g clip-path="url(#zc)"><path class="zt" pathLength="400" d="M148 118 H380 L370 165 L200 300 L160 331 H392"/></g>
-<circle class="zd" r="9" cx="0" cy="0"/></svg></div>
+<svg viewBox="135 93 730 262"><defs><polygon id="zp" points="145,98 388,98 388,190 215,313 393,313 393,349 140,349 140,313 388,139 145,139"/>
+<mask id="lmk" maskUnits="userSpaceOnUse" x="135" y="93" width="730" height="262"><use href="#zp" fill="#fff"/><g class="lm"><path d="M435 239V339H460Q485 339 485 314V264Q485 239 460 239Z"/><path d="M575 239H525V339H575M525 289H567"/><path d="M615 239V339H665"/><path d="M700 239H760M730 239V339"/><path d="M795 339L820 239L845 339M804 303H836"/></g></mask>
+<linearGradient id="lg"><stop offset="0" stop-color="#fff" stop-opacity="1"/><stop offset="1" stop-color="#fff"/></linearGradient></defs>
+<use href="#zp" class="zb"/><g class="lb"><path d="M435 239V339H460Q485 339 485 314V264Q485 239 460 239Z"/><path d="M575 239H525V339H575M525 289H567"/><path d="M615 239V339H665"/><path d="M700 239H760M730 239V339"/><path d="M795 339L820 239L845 339M804 303H836"/></g>
+<g class="glow"><g mask="url(#lmk)"><rect class="sw-t" x="135" y="93" width="730" height="262" fill="url(#lg)"/><rect class="sw-b" x="135" y="93" width="10" height="262" fill="#fff"/></g></g></svg></div>
 <script>
 /* Màn Loading dùng chung: bootLoad(true) hiện ngay, bootLoad(false) mờ dần rồi ẩn. */
 (function(){

@@ -5,7 +5,7 @@ Tượng Hiệp Sĩ Đen cao 100 m ở thánh địa (`KNIGHT_XZ`, `src/world/sa
 | Kết cục | Gọi từ | Hiệu ứng |
 | --- | --- | --- |
 | Commando thắng (`finish(1)`) | `gameplay/round.ts` | `playSealHold()` — dòng "PHONG ẤN GIỮ VỮNG" ~3 s, tượng không đổi |
-| Spy thắng (`finish(2)`) | `gameplay/round.ts` | `playBombCollapse()` — nứt sáng (0–4,6 s) → vỡ vỏ ngực + mảnh văng + còi → đếm ngược 5→1 → nổ, cầu lửa, vòng xung kích, nấm mây (tổng ~16 s) |
+| Spy thắng (`finish(2)`) | `gameplay/round.ts` | `playBombCollapse()` — nứt sáng (0–4,6 s) → vỡ vỏ ngực + mảnh văng + còi → đếm ngược 5→1 → nổ → camera lùi xa ~1,1 km, nấm mây hạt, sóng xung kích lan trên biển, đảo vỡ thành mảnh rồi chìm hẳn (tổng ~39 s) |
 
 Các kết cục khác (bị ám sát, bị cả đội xử bắn, vắng mặt họp) giữ nguyên.
 
@@ -24,3 +24,7 @@ Trạm vẫn nằm trong khu chơi chính (bán kính ~85 m quanh lửa trại) 
 - Thời lượng: hằng `T_BREAK`, `T_COUNT`, `COUNT_N`, `T_END` đầu `src/world/knightbomb.ts`.
 - Chữ: `SEAL` trong `src/story.ts` (+ khoá `SEAL.*` trong gói ngôn ngữ).
 - Test Solo: console → `testBomb()` / `testSeal()`.
+
+## Cảnh nổ v2 (điện ảnh)
+- `world/nukeFx.ts` nấm mây hạt · `world/collapse.ts` vá shader cho đảo vỡ + chìm (GPU) · sóng/bọt biển trong shader nước `terrain.ts`.
+- Chỉnh: `POST` (thời lượng sau nổ), `uShock` (tốc độ sóng, mặc định 110 m/s) trong `terrain.ts`, thời gian chìm `T` và độ sâu trong `collapse.ts`.

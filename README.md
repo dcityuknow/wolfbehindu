@@ -204,7 +204,7 @@ A member can register a throw-away session key (kept in the browser) that may pl
 │   ├── modules/                  # LastWill, RoomChat, BountyBoard, BribeEscrow
 │   ├── interfaces/               # narrow surfaces between contracts
 │   └── mocks/MockCUSDT.sol       # tests only
-├── hh/                           # Hardhat + FHEVM mock tests (45 tests)
+├── hh/                           # Hardhat + FHEVM mock tests (64 tests)
 ├── scripts/                      # deploy.mjs · run.mjs (one-command setup) · sync-hh.mjs
 ├── src/
 │   ├── web3/                     # wallet, FHE encrypt/decrypt helpers, chain sync
@@ -212,7 +212,7 @@ A member can register a throw-away session key (kept in the browser) that may pl
 │   ├── world/                    # Three.js voxel island, weather, characters, cutscenes
 │   ├── ui/                       # HUD, minimap, role-reveal overlays, lobby
 │   └── i18n/                     # 11 languages
-└── docs/ARCHITECTURE.md
+└── docs/                         # ARCHITECTURE · COSMETICS · MARKET · PVP
 ```
 
 ---
@@ -248,7 +248,15 @@ Or run `npm start` (Windows: double-click `CHAY.bat`) for install + deploy-if-ne
 npm test
 ```
 
-45 Hardhat tests run on the FHEVM mock and cover: single-spy role dealing and randomness, role privacy, branchless secret kill (no role leak), task caps, win conditions, forged-proof rejection, shielded voting (ties, skips, dead voters, deadlines), provable death, role reveal, solo bots/operator rules, Quick Match, leaderboard, last will, chat, bounties, bribes, and ERC-7984 staking (payouts, under-funded free-riding, tampered cleartexts, refunds, stalled games).
+64 Hardhat tests run on the FHEVM mock and cover: single-spy role dealing and randomness, role privacy, branchless secret kill (no role leak), task caps, win conditions, forged-proof rejection, shielded voting (ties, skips, dead voters, deadlines), provable death, role reveal, solo bots/operator rules, Quick Match, leaderboard, last will, chat, bounties, bribes, and ERC-7984 staking (payouts, under-funded free-riding, tampered cleartexts, refunds, stalled games).
+
+---
+
+## 🧩 More Features
+
+* **Appearance & wardrobe:** 86 cosmetic items and 16 achievements. Items change looks only, never stats. → [`docs/COSMETICS.md`](docs/COSMETICS.md)
+* **Sealed-bid item market:** ERC-1155 items auctioned with FHE-encrypted bids, paid in cUSDT, with a background keeper that closes and settles auctions. → [`docs/MARKET.md`](docs/MARKET.md)
+* **PvP with friends:** 2–11 real players share one first-person 3D island over a non-secret WebSocket relay; roles, secret kills, and votes stay on-chain and encrypted. → [`docs/PVP.md`](docs/PVP.md)
 
 ---
 
@@ -260,7 +268,7 @@ npm test
 | **Confidentiality design** | [What stays encrypted vs. public](#-what-stays-encrypted-vs-public) — roles, kills, ballots, progress and money are encrypted; only the minimum is decrypted. |
 | **Fairness** | On-chain `FHE.randEuint8` role deal + [verification steps](#-verify-the-fairness-yourself) with KMS-checked reveal and settlement. |
 | **Functionality** | Full round on Sepolia: create/join → play → vote → finish → reveal → settle → payout/refund. |
-| **Code quality** | Modular contracts under the 24 KB limit, 45 tests, [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), custom errors where bytecode is tight. |
+| **Code quality** | Modular contracts under the 24 KB limit, 64 tests, [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), custom errors where bytecode is tight. |
 
 ---
 
@@ -276,21 +284,14 @@ npm test
 
 ## 📸 Screenshots
 
-| Parachute Drop & Voxel Island | Confidential Role Assignment |
-| :---: | :---: |
-| ![Gameplay Island](docs/screenshots/island-gameplay.png) | ![FHE Role Reveal](docs/screenshots/fhe-role-overlay.png) |
-| **Campfire Meeting & Shielded Vote** | **PvP Lobby & Confidential Staking** |
-| ![Shielded Voting](docs/screenshots/shielded-voting.png) | ![Staked Lobby](docs/screenshots/pvp-staked-lobby.png) |
+![Voxel task outposts on the island](docs/preview_outposts.png)
 
-> Add the four PNGs to `docs/screenshots/` (and a short gameplay GIF) before submitting, otherwise these images will not render.
+*Voxel task outposts scattered across the island.*
 
 ---
 
 ## 📎 Additional Resources
 
-* **Live Demo:** `[https://your-demo-link]`
-* **Video Pitch:** `[https://youtu.be/your-video-id]`
-* **X (Twitter) Post:** `[https://x.com/your-handle/status/...]`
 * **Zama FHEVM Documentation:** [docs.zama.ai/fhevm](https://docs.zama.ai/fhevm)
 
 ---
@@ -300,62 +301,3 @@ npm test
 Created by **Keng** (`@Apollo_sync` / [`dcityuknow`](https://github.com/dcityuknow)) for the **Zama Developer Program — Season 5 (Confidential Gaming)**.
 
 Built with **Zama FHEVM**, **ERC-7984 Confidential Tokens**, **Solidity 0.8.27**, **Hardhat**, **Three.js** and **Vite**. Released under the [MIT License](LICENSE).
-
----
-
-## Ngoại hình, phòng thay đồ & thành tựu (giai đoạn 1–2)
-
-**Nguyên tắc: CHỈ NGOẠI HÌNH.** Vật phẩm là *dữ liệu* (màu, kiểu mũ) trong `src/profile/catalog.ts`; chỉ các khoá `DEF_KEYS` được ghi đè lên định nghĩa lính nên không thể đổi máu, sát thương, tốc độ, tầm bắn, băng đạn, hitbox hay tầm nhìn Bot. Băng tay màu đội + nametag luôn giữ nguyên.
-
-- `src/profile/` — `types.ts`, `catalog.ts` (86 món, 8 miễn phí, tokenId cố định), `store.ts` (hồ sơ theo ví `si_profile_<addr>`, khách `si_profile_guest`), `look.ts` (gộp đồ đang mặc, thuần dữ liệu), `apply.ts` (cầu nối vào game), `achievements.ts` (16 thành tựu), `start.ts`.
-- `src/events.ts` — bus sự kiện; gameplay chỉ `emit`, logic thưởng nằm ở `achievements.ts`.
-- `src/ui/wardrobe.ts` — nút 👕 ở menu; kéo chuột xoay, xem thử món chưa có.
-- Món RIÊNG TỪNG TỆP: `src/items/<bộ>/<tên-món>.ts` (meta + look + build) + 1 dòng import trong `src/items/index.ts`; hình mũ do `build()` vẽ (gọi từ `world/robloxHead.ts`), hình áo do `build()` vẽ (gọi từ `world/soldier.ts`). `shop.mjs` tự đọc dòng `meta`.
-- Thêm món: thêm 1 dòng cuối `ITEMS` với tokenId MỚI (không bao giờ tái dùng). Thêm thành tựu: 1 dòng `ACHIEVEMENTS` + 1 nhánh `handle`, rồi đặt `unlock` đúng ở món thưởng.
-- Kiểm thử logic thuần: `npx tsx --import ./tests/stubs.ts tests/profile.test.ts`.
-
-### Pháp lý (không tự quyết thay chủ dự án)
-Bán vật phẩm ngoại hình bằng tiền thật/token có thể phải tuân thủ quy định tuỳ nước. KHÔNG làm hòm thưởng ngẫu nhiên có trả tiền (có thể bị coi là cờ bạc). Chợ (giai đoạn 4) ban đầu dự kiến chỉ niêm yết giá cố định; theo yêu cầu của chủ dự án, chợ hiện là **đấu giá kín** (mục dưới). Đấu giá vật phẩm đã có sẵn KHÔNG phải hòm ngẫu nhiên, nhưng vẫn nên hỏi luật sư trước khi chạy trên mạng thật.
-
-
----
-
-## Chợ đấu giá kín (giai đoạn 3–4)
-
-Vật phẩm là **ERC-1155** (`GameItems`, `id` = `tokenId` trong `catalog.ts`); chợ là **`ItemAuction`**, trả bằng **cUSDT (ERC-7984)**. Nút **🏪 Chợ** ở menu.
-
-**Bid kín bằng FHE.** Mỗi bid được mã hoá ngay trên máy người chơi; contract tự so sánh trong FHE (`select`) để giữ *giá cao nhất* và *ví dẫn đầu* dưới dạng mã hoá.
-- Không ai biết giá bid: không người chơi khác, không người bán, không chủ chợ. Sự kiện `BidPlaced` chỉ có `(id, bidder)`.
-- Công khai: ví nào đã bid, giá khởi điểm (`reserve`, người bán đặt), và — chỉ sau khi chốt — **ví thắng** (cần để chuyển NFT). **Giá thắng vẫn mã hoá**; chỉ người bán + người thắng đọc được.
-
-**Mỗi phiên một vòng đời riêng.** Không còn epoch / snapshot theo đợt: mỗi phiên là một máy trạng thái độc lập theo `id` của nó (`Open → Closed → Settled`), có đồng hồ 5 phút riêng.
-1. `close(id)` — ai cũng gọi được ngay khi *phiên đó* hết giờ; đóng nhận bid và cho phép KMS giải mã công khai *ví dẫn đầu*. Muốn đỡ gas: `closeMany(ids)` (tối đa 20 phiên, phiên chưa tới giờ thì bị bỏ qua, không revert). Phiên của người bán mà không ai bid thì NFT về người bán ngay, không cần bước 2.
-2. `settle(id, cleartexts, proof)` — kèm bằng chứng KMS: chuyển NFT cho người cao nhất, trả cUSDT cho người bán (trừ phí 2,5%, cộng dồn mã hoá cho chủ chợ).
-3. `claimRefund(id)` — người thua tự rút lại đủ tiền (chuyển mã hoá).
-
-**Keeper chạy nền (`scripts/keeper.mjs`).** Người chơi mở chợ chỉ để xem, không phải chốt hộ. `npm start` / `CHAY.bat` tự bật keeper cùng game; chạy riêng bằng `npm run keeper` hoặc `KEEPER.bat` (tắt cùng game: `KEEPER=0` hoặc `npm start -- --no-keeper`).
-- Theo dõi sự kiện `Listed` / `Closed` / `Settled`, đặt **hẹn giờ riêng cho từng phiên**; tới giờ thì đóng phiên đó (nhiều phiên hết giờ sát nhau thì gom `closeMany`), rồi mỗi phiên tự lấy bằng chứng KMS và `settle(id)`.
-- Nhiều phiên chạy **song song** (`KEEPER_PAR`, mặc định 4); phiên lỗi chỉ thử lại riêng nó (5 s, 10 s, 20 s… tối đa 2 phút), không làm chậm phiên khác. Nonce do một bộ phát duy nhất cấp nên không trùng; giao dịch kẹt thì tự thay bằng phí cao hơn.
-- Cứ 30 giây quét lại một lần (và lúc khởi động, có thanh %) để vớt phiên bị sót, nên keeper không cần nhớ gì giữa các lần chạy. Ví trả gas lấy từ `PRIVATE_KEY` trong `.env` (hoặc `KEEPER_PRIVATE_KEY`), cần ít ETH Sepolia.
-- Keeper sập thì chợ **không hỏng**: ai cũng đóng / settle được, và giao diện game tự làm hộ khi một phiên quá hạn hơn 90 giây (nút ⏱ **Chốt kết quả** làm tay). Giới hạn của blockchain: không xử lý cả ngàn phiên trong một giao dịch được (chặn bởi gas), nên "luồng riêng" thực tế là mỗi phiên một giao dịch do keeper gửi song song.
-
-**Luật.** Bid thêm = cộng dồn · hoà giá thì người bid *trước* thắng · không ai ≥ giá khởi điểm thì không bán, NFT về người bán · bid vượt số dư: token chuyển 0, **không revert** (không lộ số dư) · người bán không tự bid, chỉ huỷ được khi chưa có bid · ví nhận không nhận được ERC-1155 → coi như không bán (không ai kẹt tiền).
-
-**Triển khai.** `npm run deploy` biên dịch + triển khai thêm `GameItems` và `ItemAuction` (cần cUSDT; địa chỉ + ABI vào `deployment.json` dưới `modules.items / modules.market`). `ITEMS_FAUCET=0` tắt vòi nhận thử vật phẩm (mặc định BẬT cho testnet — **tắt trước khi lên mạng thật**), `ITEMS_URI` là metadata ERC-1155. Máy chủ/script cấp vật phẩm thật (thưởng thành tựu…) cần `GameItems.setMinter`.
-
-**Cửa hàng hệ thống (chợ không bao giờ trống).** Khi deploy, `scripts/shop.mjs` đúc **100 bản mỗi món bán được** trong `catalog.ts` (bỏ món `free: true`) rồi nạp vào kho của `ItemAuction` (`stockShop`) với giá khởi điểm theo độ hiếm (bảng `PRICE` trong `shop.mjs`: thường 1 · khá 5 · hiếm 15 · sử thi 50 · huyền thoại 150 cUSDT). Món của shop **đứng yên** ở trạng thái "đang bán": chưa có phiên, không tốn giao dịch hay gas nào (nên một vạn món cũng không sao, và deploy không còn bước mở phiên). **Đồng hồ 5 phút chỉ bắt đầu khi có bid đầu tiên**: `bidShop(tokenId, …)` mở phiên (1 bản) và đặt bid trong cùng một giao dịch; ai bid sau vào cùng phiên đó (số người bid trên thẻ tăng dần). Phiên xong thì món đứng yên trở lại cho tới bid kế tiếp. Phiên shop: không ai đạt giá khởi điểm → bản đó quay về kho; bán được → **toàn bộ** giá thắng vào quỹ chủ chợ (`withdrawFees`, không trừ phí vì không có người bán). `SHOP=0` bỏ qua bước nạp khi deploy, `SHOP_QTY` đổi số bản. Nạp thêm / đổi giá sau này: `node scripts/shop.mjs [số bản]`; chỉ nạp món mới: `npm run shop:new` (ví trong `PRIVATE_KEY` phải là chủ chợ). `node scripts/shop.mjs check` chẩn đoán kho.
-
-**Thanh phân loại.** Tab Chợ và Kho của tôi có thanh lọc theo slot giống phòng thay đồ (Tất cả · Quân phục · Mũ · Kính · Mắt · Găng tay · Ba lô · Súng ngắn/dài/ngắm · Ngựa · Vệt đạn), mỗi mục kèm số món đang bán. Món của shop có huy hiệu 🏪 và số bản còn trong kho; món đứng yên hiện "chưa ai bid — đồng hồ 5 phút bắt đầu từ bid đầu tiên". Ví nào đã bid / đăng bán được contract nhớ (`involvedIds`) nên giao diện không phải quét lại cả chợ khi số phiên tăng; phiên đã xong được nhớ lại trong bộ nhớ.
-
-**Kiểm thử.** `cd hh && npx hardhat test test/market.test.ts` (kịch bản của chợ: bid kín, `close` từng phiên, thắng/thua/hoà, bid cộng dồn, không đạt giá khởi điểm, thiếu số dư, huỷ phiên, `closeMany` theo lô, phiên không ai bid, phân trang; và của cửa hàng: nạp kho, `bidShop` bid đầu tiên mở phiên, bán/không bán, phiên chưa settle, danh sách phiên của ví, nạp đủ catalog). Các test này viết cho hợp đồng mới nhưng CHƯA được chạy ở bản cập nhật này (môi trường sửa không có mạng để cài hardhat / solc): chạy `npm run compile` rồi `npm test` trước.
-
-**Giới hạn đã biết.** Giá khởi điểm công khai. Bid bị khoá tới khi phiên đóng + settle (người thua rút sau). Ví thắng là công khai sau khi chốt. Danh mục `catalog.ts` chưa tự đồng bộ ngược lên chuỗi (cấp vật phẩm lên chuỗi phải qua `mint` của minter).
-
-## PvP với bạn bè = trận 3D góc nhìn thứ nhất (giống solo)
-
-- Phòng PvP cần **2–11 người thật**; luôn đủ **11 lính** trên đảo (ví dụ 2 người → 9 bot).
-- Khi chủ phòng bấm Start (phase = Playing), mọi máy tự vào **cùng một hòn đảo 3D** như chế độ solo: cutscene → hạ cánh → bắn súng, lựu đạn, nhiệm vụ, họp lửa trại, bỏ phiếu.
-- Mạng thời gian thực: `scripts/relay.mjs` (WebSocket relay "ngu", chạy kèm `npm start`, đường dẫn `/relay`) — chỉ chuyển dữ liệu **không bí mật** (vị trí, phát bắn, chat). Vai trò, ám sát bí mật, phiếu bầu vẫn **trên chuỗi / mã hoá FHE**.
-- Máy của người có slot nhỏ nhất còn kết nối là **bot-master**: chạy AI cho bot và phát snapshot 10 Hz; ai thoát giữa trận thì lính của họ do AI tiếp quản.
-- Trong PvP: đạn của đồng đội chỉ làm **choáng**; chỉ gián điệp mới giết thật (một lần mỗi lượt, ghi on-chain). Người bị giết thành hồn ma và vẫn xem/bỏ phiếu.
-- Thử nhanh không cần ví/chuỗi: mở 2 tab `?pvptest&relay=local&slot=0` và `?pvptest&relay=local&slot=1`, gọi `__pvp()` ở mỗi tab (console).
