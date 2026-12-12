@@ -7,6 +7,8 @@ import { ensureReady } from "./gamewallet";
 import { toast } from "../ui/dom";
 import { kms, userDecryptAt } from "./fhe";
 import { hasVault, vaultAddress, vaultC } from "./modules";
+import { UNIT } from "./ctoken";
+import { lt } from "../i18n/logs";
 
 /** PvP + stake helpers. Everything goes through the player's own wallet (no session operator, no bots). */
 const FHE_GAS = 12_000_000n;
@@ -35,9 +37,22 @@ export async function myTokenBalance(): Promise<bigint | null> {
   return (await userDecryptAt(tokenAddress(), [h]))[h];
 }
 
+/** Vào bàn cược mà ví game không đủ cUSDT thì giao dịch có thể "thành công" nhưng cược bằng 0 — nên kiểm tra TRƯỚC và báo rõ lên màn hình. Không đọc được số dư thì để hợp đồng quyết định. */
+async function requireFunds(stake: bigint) {
+  if (stake <= 0n) return;
+  toast(lt("Checking your cUSDT balance…"));
+  let bal: bigint | null = null;
+  try { bal = await myTokenBalance(); } catch (e) { console.warn("[stake] balance check failed", e); }
+  if (bal === null || bal >= stake) return;
+  const f = (v: bigint) => (Number(v) / Number(UNIT)).toLocaleString(undefined, { maximumFractionDigits: 6 });
+  const msg = lt("Not enough cUSDT: this room needs {0}, you have {1}. Open Wallet → Get 100 test cUSDT.", f(stake), f(bal));
+  throw new Error(msg);   // nơi gọi bắt lỗi và hiện toast "✗ …" lên màn hình
+}
+
 /** stake = 0 -> free room. isPublic -> listed in Quick Match. */
 export async function createRoom(stake: bigint, isPublic = false): Promise<bigint> {
   await ensureReady((m) => toast(m));   // ví game sạch (không kẹt nonce) mới được mở phòng
+  await requireFunds(stake);
   if (stake > 0n) await ensureOperator();
   let r: any;
   if (isPublic) r = await tx(stake > 0n ? "Create public staked room (encrypted stake)" : "Create public room", () => ctx.game.createOpenRoom(stake, { gasLimit: FHE_GAS }));
@@ -96,6 +111,7 @@ export async function openRooms(from = 0n, scan = 120): Promise<{ rooms: OpenRoo
 }
 export async function joinRoom(id: bigint, stake: bigint) {
   await ensureReady((m) => toast(m));   // ví game sạch mới được vào phòng: ví kẹt sẽ làm cả phòng phải chờ
+  await requireFunds(stake);
   if (stake > 0n) await ensureOperator();
   await tx(stake > 0n ? "Join room (encrypted stake)" : "Join room", () => ctx.game.joinRoom(id, { gasLimit: FHE_GAS }));
   ctx.roomId = id;
