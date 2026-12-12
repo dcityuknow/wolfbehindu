@@ -195,7 +195,7 @@ export function buildSoldier(def: any, mat: THREE.Material, band: number) {
     });
     if (pc && vest) { B(bv, -2.5, 15.5, 2.5, 2, 3, 1, pc); B(bv, 2.5, 15.5, 2.5, 2, 3, 1, pc); }
     g.add(bv.mesh(mat));
-    if (def.pack) { const pk = buildPackMesh(def.pack, mat); pk.position.set(0, 19 * PX, -3.2 * PX); g.add(pk); }   // cùng mô hình với item ba lô
+    if (def.pack) { const pk = buildPackMesh(def.pack, mat); pk.name = "pack"; pk.position.set(0, 19 * PX, -3.2 * PX); g.add(pk); }   // cùng mô hình với item ba lô
   }
   const mkArm = (sx: number) => { // tay: cánh tay áo rằn ri + BÀN TAY (lòng bàn tay, 4 ngón, ngón cái — mỗi ngón gập được), băng màu đội, cờ ở mép ngoài tay áo
     const q = grp(sx * 6, 24), av = new VB(), skin = gl || def.skin;

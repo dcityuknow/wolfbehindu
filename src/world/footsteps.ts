@@ -1,4 +1,5 @@
 import { sfx } from "../audio";
+import { isRiding } from "./riders";
 import { entities } from "./characters";
 import { G } from "../state";
 import { MV } from "../weaponState";
@@ -13,7 +14,7 @@ export function updateFootsteps(dt: number) {
   const m = entities[G.slot];
   if (!m || dt <= 0) return;
   for (const e of entities) {
-    if (e.dead || e.out || e.seat >= 0) { last.delete(e.i); continue; }
+    if (e.dead || e.out || e.seat >= 0 || (e.i !== G.slot && isRiding(e.i))) { last.delete(e.i); continue; }   // ngồi trên ngựa: không có tiếng bước chân (tiếng vó do horses.ts phát)
     const p = last.get(e.i); last.set(e.i, { x: e.x, z: e.z });
     if (!p) continue;
     const spd = Math.hypot(e.x - p.x, e.z - p.z) / dt;

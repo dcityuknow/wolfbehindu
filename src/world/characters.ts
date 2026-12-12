@@ -14,6 +14,7 @@ import { COLORS, NAMES, SQUAD, PLAYERS, GUNS, COMBAT, type GunId } from "../conf
 import { W, MV, ROLL_T } from "../weaponState";
 import { G } from "../state";
 import { netDriven } from "../net/state";
+import { isRiding } from "./riders";
 import type { Entity, Body } from "../types";
 import { applyLooks, skinsFor } from "../profile/apply";
 import { tickGhost } from "./ghostFx";
@@ -162,7 +163,20 @@ function sitPose(e: Entity, u: any, t: number) {
   u.legL.rotation.set(-1.5, spread * 0.5, -spread); u.legR.rotation.set(-1.5, -spread * 0.5, spread);
   for (const l of [u.legL, u.legR]) { const kn = l.userData.knee; if (kn) kn.rotation.x = 1.5 + 0.06; }
   if (u.hip) { u.hip.rotation.y = 0; u.hip.rotation.z = 0; }
-  const gr = u.gunRig as GunRig | undefined; if (gr) gr.pivot.visible = gr.extra.visible = false;   // cất hết vũ khí: chỉ còn hai bàn tay không
+  // Ngồi họp: KHÔNG đeo ba lô; thay vào đó hai súng (AK + súng ngắm) vắt chéo sau lưng như lúc đi tuần, hai bàn tay không đặt trên đùi.
+  const gr = u.gunRig as GunRig | undefined;
+  if (gr) {
+    gr.pivot.visible = gr.extra.visible = true; gr.holder.visible = false;   // súng đang cầm trên tay thì ẩn, súng đeo lưng thì hiện
+    for (const k of Object.keys(gr.models) as GunId[]) gr.models[k]!.visible = false;
+    if (gr.nade) gr.nade.visible = false;
+    if (!u.sitFix) {   // vào tư thế ngồi: bỏ ba lô → kéo hai súng áp sát lưng (lúc đứng chúng được dời ra sau để tránh ba lô)
+      u.sitFix = true;
+      const pk = (e.g as THREE.Object3D).getObjectByName("pack"); if (pk) pk.visible = false;
+      u.sitPack = !!pk;
+      if (pk) for (const k of ["rifle", "sniper"] as GunId[]) { const sl = gr.slung[k]; if (sl) sl.position.z += 0.14; }
+    }
+    for (const k of ["rifle", "sniper", "pistol"] as GunId[]) { const sl = gr.slung[k]; if (sl) sl.visible = true; }
+  }
   const hz = 0.1 + ((v * 3) % 1) * 0.16, hx = 0.17 + ((v * 5) % 1) * 0.07;                           // tay đặt gần gối hay gần bụng tuỳ người
   for (const [arm, sx] of [[u.armL, -1], [u.armR, 1]] as [THREE.Object3D, number][]) {
     reach(arm, sx < 0 ? SH.l : SH.r, _st.set(sx * hx, 0.885 + br, hz));
@@ -177,7 +191,7 @@ export function animateCrew(dt: number, t: number) {
     if (u.painT > 0 && !e.dead && e.stun <= 0) { u.painT -= dt; if (u.painT <= 0) u.face?.(0); }   // nét mặt đau sau khi trúng đạn rồi trở lại bình thường
     if (e.dead || e.stun > 0) continue;
     const sp = dt > 0 ? Math.hypot(e.x - u.lx, e.z - u.lz) / dt : 0; u.lx = e.x; u.lz = e.z;
-    const rid = e.i === G.slot && MV.riding, k = rid ? 0 : Math.min(1, sp / 3) * (e.i === G.slot && e.y - groundAt(e.x, e.z) > 0.3 ? 0.3 : 1); u.ph += Math.min(sp, 8) * dt * 2.3;
+    const rid = e.i === G.slot ? MV.riding : isRiding(e.i), k = rid ? 0 : Math.min(1, sp / 3) * (e.i === G.slot && e.y - groundAt(e.x, e.z) > 0.3 ? 0.3 : 1); u.ph += Math.min(sp, 8) * dt * 2.3;
     const isMe = e.i === G.slot && G.phase === "play" && !G.ghost && e.seat < 0, back = isMe && e.legBack ? -1 : 1;   // đi lùi: chân đạp ngược chiều
     const sw = Math.sin(u.ph) * 0.8 * k * back, br = Math.sin(t * 2 + e.i) * 0.03;
     u.legL.rotation.x = sw; u.legR.rotation.x = -sw; u.legL.rotation.y = u.legR.rotation.y = u.legL.rotation.z = u.legR.rotation.z = 0; bendKnees(u);   // trả chân về thẳng hàng (tư thế cưỡi ngựa bên dưới dạng chân bằng rotation.z — không reset thì xuống ngựa chân vẫn dạng)
@@ -186,6 +200,12 @@ export function animateCrew(dt: number, t: number) {
       for (const l of [u.legL, u.legR]) { const kn = l.userData.knee; if (kn) kn.rotation.x = 1.1; }
     }
     const sat = e.seat >= 0;
+    if (!sat && u.sitFix) {   // đứng dậy: trả ba lô, trả vị trí súng đeo, cho súng cầm tay hiện lại
+      u.sitFix = false;
+      const pk = (e.g as THREE.Object3D).getObjectByName("pack"); if (pk) pk.visible = true;
+      const rg = u.gunRig as GunRig | undefined;
+      if (rg) { rg.holder.visible = true; if (u.sitPack) for (const k of ["rifle", "sniper"] as GunId[]) { const sl = rg.slung[k]; if (sl) sl.position.z -= 0.14; } }
+    }
     if (sat) sitPose(e, u, t);
     // thân (e.rot) xoay theo chuột, CHÂN (hông trở xuống) giữ hướng legRot — chỉ quay theo khi di chuyển
     const tw = isMe && e.legRot !== undefined ? Math.atan2(Math.sin(e.legRot - e.rot), Math.cos(e.legRot - e.rot)) : 0;
@@ -273,7 +293,7 @@ export function setAlerts(on: (i: number) => boolean, t: number) {
  * chỉ mình / bot do máy này chạy AI bị đẩy ra, nếu không vị trí mạng và lực đẩy đánh nhau gây giật. Đang cưỡi ngựa thì ngựa quyết định chỗ đứng.
  */
 const BODY_R = 0.9;
-const pinned = (e: Entity) => e.seat >= 0 || netDriven(e.i) || (e.i === G.slot && MV.riding);
+const pinned = (e: Entity) => e.seat >= 0 || netDriven(e.i) || (e.i === G.slot && MV.riding) || isRiding(e.i);
 export function separate() {
   const live = entities.filter((e) => !e.dead && !e.out && !(e.i === G.slot && G.ghost));
   for (let pass = 0; pass < 2; pass++) {
@@ -286,6 +306,6 @@ export function separate() {
       const p = BODY_R - d, nx = dx / d, nz = dz / d, wa = pa ? 0 : pb ? 1 : 0.5;
       a.x -= nx * p * wa; a.z -= nz * p * wa; b.x += nx * p * (1 - wa); b.z += nz * p * (1 - wa);
     }
-    for (const e of live) if (e.seat < 0 && !netDriven(e.i) && !(e.i === G.slot && MV.riding)) collide(e);
+    for (const e of live) if (e.seat < 0 && !netDriven(e.i) && !(e.i === G.slot && MV.riding) && !isRiding(e.i)) collide(e);
   }
 }

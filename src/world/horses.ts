@@ -8,9 +8,11 @@ import { scene, camera } from "./scene";
 import { hb, vn } from "./vxutil";
 import { ISLE, STEP, H, groundAt, walkable, canStep, slopeAt, PADS, PREC, CAMP, inRect, dist6, limit } from "./island";
 import { wallsNear } from "./map";
-import { me } from "./characters";
+import { me, entities } from "./characters";
+import { RID } from "./riders";
+import type { Entity } from "../types";
 import { G } from "../state";
-import { NET } from "../net/state";
+import { NET, isHuman } from "../net/state";
 import { CINE } from "./cineState";
 import { HORSE_GLB_B64 } from "./horseGlb";
 import { W, MV, resetNade } from "../weaponState";
@@ -206,7 +208,9 @@ function pickSpots(n: number): [number, number][] {
 
 /* ───── bầy ngựa ───── */
 interface Horse { name: string; root: THREE.Group; mesh: THREE.Mesh; uGraze: { value: number }; uF: FrostU; cold: number; x: number; y: number; z: number; rot: number; hx: number; hz: number; st: 0 | 1 | 2 | 3 | 4; t: number; tx: number; tz: number; clk: number; a: number; graze: number; pitch: number; sp: number; seed: number;
-  hp: number; dead: boolean; deadT: number; side: number; tamed: boolean; tameT: number; autoT: number; rider: boolean; mt: number; bleedT: number; bleedAcc: number; wl: [number, number, number]; kick: number; neighCd: number; saddle: THREE.Group; saddleK: number; air: boolean; vy: number; airK: number; airP: number; jcd: number; vcd: number; vt: number; alertCd: number; pst: number; fast: boolean; fastCd: number; gear?: Gear }
+  hp: number; dead: boolean; deadT: number; side: number; tamed: boolean; tameT: number; autoT: number; rider: boolean; mt: number; bleedT: number; bleedAcc: number; wl: [number, number, number]; kick: number; neighCd: number; saddle: THREE.Group; saddleK: number; air: boolean; vy: number; airK: number; airP: number; jcd: number; vcd: number; vt: number; alertCd: number; pst: number; fast: boolean; fastCd: number; gear?: Gear;
+  /** BOT: lính AI đang cưỡi con này (chỉ số lính, -1 = không; chỉ có nghĩa trên máy chạy AI) · lính đã thu phục con này (-1 = hoang / do người chơi thu phục) · lính đang thu phục dở · giây kẹt vật cản · nhịp vó */
+  bot: number; own: number; tb: number; stk: number; hf: number }
 export type HorseT = Horse;
 /* ───── PvP: ngựa đồng bộ qua mạng. Mỗi con có MỘT chủ (người đang thu phục/cưỡi, nếu không thì bot-master) chạy AI + phát vị trí; các máy khác chỉ "diễn lại". ───── */
 export const HNET = { send: (_m: Record<string, unknown>) => {} };
@@ -219,7 +223,7 @@ const release = (h: Horse) => { const i = HORSES.indexOf(h); if (NET.on && i >= 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 export function horseSnap(): number[][] {
   const out: number[][] = [];
-  HORSES.forEach((h, i) => { if (ownerOf(i) === G.slot) out.push([i, r2(h.x), r2(h.y), r2(h.z), r2(h.rot), h.st, r2(h.sp), h.dead ? 1 : 0, h.tamed ? 1 : 0, Math.round(h.hp), h === ride ? 1 : 0, h.air ? 1 : 0, r2(h.vy)]); });
+  HORSES.forEach((h, i) => { if (ownerOf(i) === G.slot) out.push([i, r2(h.x), r2(h.y), r2(h.z), r2(h.rot), h.st, r2(h.sp), h.dead ? 1 : 0, h.tamed ? 1 : 0, Math.round(h.hp), (h === ride || h.bot >= 0) ? 1 : 0, h.air ? 1 : 0, r2(h.vy), h === ride ? G.slot : h.bot]); });   // [13] = chỉ số lính đang ngồi trên yên (người hoặc bot) → máy khác vẽ đúng tư thế cưỡi
   return out;
 }
 export function horseApply(from: number, list: number[][]) { for (const a of list) if (HORSES[a[0]] && ownerOf(a[0]) === from) HTGT.set(a[0], a); }
@@ -249,6 +253,7 @@ export function horseOwn(i: number, from: number, on: boolean) {
       if (taming === h) cancelTame(h, true);
       if (ride === h) dismount(true);
     }
+    if (h && (h.bot >= 0 || h.tb >= 0)) { h.bot = -1; h.tb = -1; h.rider = false; h.tameT = 0; h.mt = 1; }   // người thật giành ngựa với bot → bot nhường (AI tự nhận ra ở khung sau)
     HOWN.set(i, from);
   } else if (HOWN.get(i) === from) {
     HOWN.delete(i);
@@ -272,7 +277,7 @@ function spawnReal(R: Rig) {
     const coat = COATS[order[k % COATS.length]], seed = 100 + k * 17, p = makeHorse(R, coat, seed);
     scene.add(p.root);
     HORSES.push({ name: coat.name, root: p.root, mesh: p.mesh, uGraze: p.uGraze, uF: p.uF, cold: 0, x, y: groundAt(x, z), z, rot: Math.random() * Math.PI * 2, hx: x, hz: z, st: 0, t: 1 + Math.random() * 4, tx: x, tz: z, clk: Math.random() * 1.5, a: 0, graze: 0, pitch: 0, sp: 0, seed,
-      hp: HORSE.hp, dead: false, deadT: 0, side: Math.random() < 0.5 ? -1 : 1, tamed: false, tameT: 0, autoT: 0, rider: false, mt: 1, bleedT: 0, bleedAcc: 0, wl: [0, 1.1, 0], kick: 0, neighCd: 0, saddle: p.saddle, saddleK: 0, air: false, vy: 0, airK: 0, airP: 0, jcd: 0, vcd: 0, vt: 3 + Math.random() * 14, alertCd: 0, pst: 0, fast: false, fastCd: 0 });
+      hp: HORSE.hp, dead: false, deadT: 0, side: Math.random() < 0.5 ? -1 : 1, tamed: false, tameT: 0, autoT: 0, rider: false, mt: 1, bleedT: 0, bleedAcc: 0, wl: [0, 1.1, 0], kick: 0, neighCd: 0, saddle: p.saddle, saddleK: 0, air: false, vy: 0, airK: 0, airP: 0, jcd: 0, vcd: 0, vt: 3 + Math.random() * 14, alertCd: 0, pst: 0, fast: false, fastCd: 0, bot: -1, own: -1, tb: -1, stk: 0, hf: 0 });
   });
   HORSES.forEach((h, i) => { const L = HSKIN.get(i); if (L) styleWith(h, L); });   // skin ngựa đã nhận từ chủ ngựa trước khi ngựa được dựng
 }
@@ -402,6 +407,8 @@ function killHorse(h: Horse) {
   h.dead = true; h.hp = 0; h.deadT = 0; h.st = 0; h.sp = 0; h.air = false; h.vy = 0; h.y = groundAt(h.x, h.z);
   if (taming === h) cancelTame(h, false);
   if (ride === h) dismount(true);
+  if (h.bot >= 0) botDrop(h, true);   // lính AI đang cưỡi bị hất xuống
+  h.tb = -1;
   bloodPool(h.x, h.z, h.rot, 1);   // vũng máu loang dưới thân ngựa
   burst(V.set(h.x, h.y + 1.1, h.z), "blood", 46, 5.5, 0.09, 0.95, 2.4);
   h.bleedT = 3; h.wl = [0, 0.35, 0];
@@ -412,7 +419,7 @@ function killHorse(h: Horse) {
 let ride: Horse | null = null, taming: Horse | null = null;
 export const ridden = () => ride;
 /** PvP: có con ngựa nào do máy này điều khiển đang được cưỡi / đang bay không (→ gửi bản tin ngựa dày hơn) */
-export const horseBusy = () => !!ride || HORSES.some((h, i) => h.air && ownerOf(i) === G.slot);
+export const horseBusy = () => !!ride || HORSES.some((h, i) => (h.air || h.bot >= 0) && ownerOf(i) === G.slot);
 const mkMat = (c: number) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
 const ringGeo = new THREE.RingGeometry(0.86, 1, 64).rotateX(-Math.PI / 2);
 const TFX = { ring: new THREE.Mesh(ringGeo, mkMat(0xffd86a)), ring2: new THREE.Mesh(ringGeo, mkMat(0xfff2b0)), flash: new THREE.Mesh(ringGeo, mkMat(0xffffff)), pillar: new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 32, 1, true), mkMat(0xffe08a)), flashT: 0, x: 0, y: 0, z: 0, acc: 0 };
@@ -483,7 +490,7 @@ const canAct = () => G.phase === "play" && !G.mini && !G.ghost && !CINE.active &
 function nearHorse(): Horse | null {
   const m = me(); let best: Horse | null = null, bd = HORSE.reach;
   for (const h of HORSES) {
-    if (h.dead || h.rider || !h.root.visible || Math.abs(h.y - m.y) > 2.2) continue;
+    if (h.dead || h.rider || h.tb >= 0 || !h.root.visible || Math.abs(h.y - m.y) > 2.2) continue;
     for (const o of [-0.9, 0, 0.9]) { const d = Math.hypot(m.x - (h.x + Math.sin(h.rot) * o), m.z - (h.z + Math.cos(h.rot) * o)); if (d < bd) { bd = d; best = h; } }
   }
   return best;
@@ -505,7 +512,7 @@ export function horsePrompt(): string {
 }
 let mount0 = { x: 0, y: 0, z: 0 }, hoofAcc = 0;
 function mount(h: Horse) {
-  claim(h); styleMine(h); sendSkin(h, true);   // lên yên: ngựa mang skin của NGƯỜI CƯỠI (máy khác cũng thấy)
+  claim(h); h.own = -1; styleMine(h); sendSkin(h, true);   // lên yên: ngựa mang skin của NGƯỜI CƯỠI (máy khác cũng thấy)
   const m = me(); ride = h; h.rider = true; h.mt = 0; h.autoT = 0; h.st = 4; h.sp = 0; h.air = false; h.vy = 0; h.jcd = 0; MV.riding = true; mount0 = { x: m.x, y: m.y, z: m.z }; hoofAcc = 0;
   resetNade();   // cất lựu đạn nếu đang cầm
   W.maxHp = COMBAT.playerHp * HORSE.hpMul; W.hp = W.hp * HORSE.hpMul;   // cưỡi ngựa: máu ×3 (cả tối đa lẫn hiện tại)
@@ -686,17 +693,18 @@ export function updateHorses(dt: number, t: number) {
   if (!ready) { if (RIG) { spawn(RIG); warmHorseVoices(); } else return; }
   const R = RIG!, pl = G.phase === "play" && !CINE.active && !G.ghost ? me() : null, nT = R.nT, tm = R.times, vv = R.vals, nk = tm.length;
   if ((ride || taming) && (!pl || W.hp <= 0)) forceReset();
-  fxTick(dt);
+  fxTick(dt); RID.clear();
   for (const h of HORSES) {
     const hidx = HORSES.indexOf(h), pup = puppet(hidx);
     if (pup) { const tg = HTGT.get(hidx); if (tg) {   // ngựa do máy khác điều khiển: bám theo bản tin
       const k = 1 - Math.exp(-dt * 10), jump = Math.hypot(tg[1] - h.x, tg[3] - h.z) > 6;
       if (jump) { h.x = tg[1]; h.z = tg[3]; h.rot = tg[4]; } else { h.x += (tg[1] - h.x) * k; h.z += (tg[3] - h.z) * k; h.rot += wrap(tg[4] - h.rot) * k; }
-      h.st = tg[5] as 0 | 1 | 2 | 3 | 4; h.sp = tg[6]; h.tamed = !!tg[8]; h.hp = tg[9]; { const ow = HOWN.get(hidx); h.rider = !!tg[10] && ow !== undefined && !NET.gone.has(ow); } h.mt = 1; if (tg[7] && !h.dead) killHorse(h);
+      h.st = tg[5] as 0 | 1 | 2 | 3 | 4; h.sp = tg[6]; h.tamed = !!tg[8]; h.hp = tg[9]; { const ow = HOWN.get(hidx); h.rider = !!tg[10] && ow !== undefined && !NET.gone.has(ow); if (!h.rider) h.bot = -1; } h.mt = 1; if (tg[7] && !h.dead) killHorse(h);
       // nhảy: chủ ngựa gửi cả độ cao + cờ "đang bay" → máy này diễn đúng cú nhảy (trước đây ngựa đứng yên dưới đất còn người cưỡi thì bay lên)
       h.air = !!tg[11]; h.vy = tg[12] ?? 0; h.y += (tg[2] - h.y) * (h.air ? Math.min(1, dt * 22) : k); if (Math.abs(tg[2] - h.y) > 3) h.y = tg[2];
     } }
-    if (!pup) h.rider = h === ride;   // chủ ngựa là máy này: chỉ "có người cưỡi" khi CHÍNH MÌNH đang cưỡi (cờ cũ nhận từ mạng không được giữ lại)
+    if (!pup && h.bot >= 0 && G.phase !== "play") botDrop(h, true);   // họp / hết ván: bot xuống ngựa
+    if (!pup) h.rider = h === ride || h.bot >= 0;   // chủ ngựa là máy này: chỉ "có người cưỡi" khi CHÍNH MÌNH đang cưỡi (cờ cũ nhận từ mạng không được giữ lại)
     const far = camera.position.distanceTo(V.set(h.x, h.y, h.z)), vis = CINE.active || far < HORSE.drawDist || h.rider;
     h.root.visible = vis; if (!vis) continue;
     h.kick = Math.max(0, h.kick - dt * 3); h.neighCd = Math.max(0, h.neighCd - dt);
@@ -792,5 +800,115 @@ export function updateHorses(dt: number, t: number) {
     h.gear?.update(dt, t, inf, h.uGraze.value);   // giáp bám theo morph vừa tính + hạt hào quang
     // ── người cưỡi bám theo yên (mesh người đã được main.ts đặt trước đó → cập nhật lại độ cao) ──
     if (h === ride && h.mt >= 1 && pl) { pl.y = h.y + RIDE_Y - 0.1 * h.a + (moving ? Math.abs(Math.sin(h.clk / R.dur * Math.PI * 2 * 2)) * 0.04 * h.a : 0); if (!pl.g.userData.posed) pl.g.position.set(pl.x, pl.y, pl.z); }
+    // ── lính khác (bot máy này / bot + người máy khác) ngồi trên yên: ghi vào RID (characters.ts vẽ tư thế cưỡi) và bám theo ngựa ──
+    { const rb = h === ride ? G.slot : pup ? (HTGT.get(hidx)?.[13] ?? -1) : h.bot;
+      if (h.rider && rb >= 0 && rb !== G.slot) {
+        RID.set(rb, h);
+        const e = entities[rb];
+        if (e && h.mt >= 1 && !isHuman(rb) && !e.dead && !e.out) {   // người thật máy khác: vị trí do bản tin của họ quyết định, chỉ bot mới bị ghim lên yên
+          e.x = h.x; e.z = h.z; e.y = h.y + RIDE_Y - 0.1 * h.a + (moving ? Math.abs(Math.sin(h.clk / R.dur * Math.PI * 2 * 2)) * 0.04 * h.a : 0); e.vy = 0; e.px = e.x; e.pz = e.z; e.rot = h.rot; e.legRot = h.rot;
+          e.g.position.set(e.x, e.y, e.z); e.g.rotation.y = e.rot;   // main.ts đã đồng bộ mesh trước khi ngựa di chuyển ở khung này → đặt lại cho khớp
+        }
+      } else if (h === ride) RID.set(G.slot, h);
+    }
   }
 }
+
+
+/* ═════════════ BOT LÍNH: THU PHỤC · CƯỠI · NHẢY NGỰA ═════════════
+ * gameplay/botHorse.ts QUYẾT ĐỊNH (thấy ngựa → chạy lại → thu phục → lên yên → phi ngẫu nhiên → xuống), phần dưới là THÂN: dùng đúng luật ngựa của người chơi
+ * (thời gian thu phục, leo yên, tăng tốc dần tới x3, tự nhảy qua vật cản, nhảy khi bị chặn). Chạy trên máy chạy AI (solo: mọi bot; PvP: bot-master) —
+ * máy khác chỉ "diễn lại" qua bản tin ngựa (horseSnap[13] = chỉ số lính ngồi trên yên → RID → tư thế cưỡi).
+ */
+const BM = new Map<number, { x: number; y: number; z: number }>();   // chỗ bot đứng trước khi nhảy lên yên
+/** Bot `i` có được phép dùng con ngựa này không: còn sống, không ai cưỡi / đang thu phục, không phải ngựa của NGƯỜI (người chơi đã thu phục thì bot không đụng tới), do máy này điều khiển. */
+export function botCanUse(h: Horse, i: number): boolean {
+  const hi = HORSES.indexOf(h); if (hi < 0 || h.dead || h.rider || h.air || taming === h || puppet(hi)) return false;
+  if (h.bot >= 0 || (h.tb >= 0 && h.tb !== i)) return false;
+  const ow = HOWN.get(hi); if (ow !== undefined && ow !== G.slot) return false;
+  return h.tamed ? h.own >= 0 : true;
+}
+/** Con ngựa dùng được GẦN nhất trong bán kính r (cùng tầng độ cao); `skip` = ngựa đã có bot khác nhắm tới. */
+export function botFindHorse(x: number, y: number, z: number, r: number, i: number, skip: (h: Horse) => boolean): Horse | null {
+  let best: Horse | null = null, bd = r;
+  for (const h of HORSES) { if (!botCanUse(h, i) || skip(h) || Math.abs(h.y - y) > 4) continue; const d = Math.hypot(h.x - x, h.z - z); if (d < bd) { bd = d; best = h; } }
+  return best;
+}
+/** Bot đứng sát ngựa hoang, giữ yên HORSE.tameTime giây → thu phục (ngựa dịu lại, quay mặt về phía bot). Trả về true khi xong. */
+export function botTame(e: Entity, h: Horse, dt: number): boolean {
+  if (h.tamed) return true;
+  if (h.tb !== e.i) { claim(h); h.tb = e.i; h.tameT = 0.001; say(h, "nicker", 0.7); }
+  h.st = 0; h.t = 1; h.sp *= 0.8; h.rot += wrap(Math.atan2(e.x - h.x, e.z - h.z) - h.rot) * Math.min(1, dt * 3);
+  h.tameT += dt;
+  if (Math.random() < dt * 14 && near60(h)) { const a = Math.random() * Math.PI * 2; burst(V.set(h.x + Math.cos(a) * 1.8, h.y + 0.1, h.z + Math.sin(a) * 1.8), "spark", 1, 0.5, 0.075, 1.0, 2.4); }   // tia sáng nhỏ như lúc người chơi thu phục
+  if (h.tameT < HORSE.tameTime) return false;
+  h.tameT = 0; h.tb = -1; h.tamed = true; h.own = e.i; h.autoT = 0;
+  if (near60(h)) { burst(V.set(h.x, h.y + 0.8, h.z), "spark", 22, 6, 0.1, 1.3, 3.6); sfx.tame(); }
+  say(h, "whinny", 0.8, 60);
+  return true;
+}
+export function botTameCancel(h: Horse) { if (h.tb < 0) return; h.tb = -1; h.tameT = 0; if (ride !== h && taming !== h) release(h); }
+/** Bot nhảy lên yên (leo cung tròn trong HORSE.mountTime, do botRideStep làm tiếp). */
+export function botMount(e: Entity, h: Horse) {
+  claim(h); h.tb = -1; h.tameT = 0; h.own = e.i; h.bot = e.i; h.rider = true; h.mt = 0; h.autoT = 0; h.st = 4; h.sp = 0; h.air = false; h.vy = 0; h.jcd = 0; h.stk = 0; h.hf = 0;
+  BM.set(e.i, { x: e.x, y: e.y, z: e.z }); e.vy = 0;
+  say(h, Math.random() < 0.5 ? "nicker" : "snort", 0.7, 60); h.vt = rnd(6, 12);
+}
+/** Có vật cản NHẢY QUA ĐƯỢC ngay trước mũi (gốc cây / thùng / bậc đất cao hơn 1 khối nhưng ≤ maxRise) và chỗ đáp an toàn. */
+function jumpOver(h: Horse) {
+  const sn = Math.sin(h.rot), cs = Math.cos(h.rot);
+  for (const d of [1.4, 2.2]) {
+    const px = h.x + sn * d, pz = h.z + cs * d, w = wallHit(px, pz, 1.0);
+    if (w) return jumpable(w) && walkable(h.x + sn * (d + 2.8), h.z + cs * (d + 2.8)) && !wallHit(h.x + sn * (d + 2.8), h.z + cs * (d + 2.8), 1.2);
+    const rise = groundAt(px, pz) - h.y; if (rise > STEP + 0.01 && rise <= HORSE.maxRise) return true;
+  }
+  return false;
+}
+/**
+ * Mỗi khung hình khi bot đang ngồi trên yên: phi về (tx, tz) — `far` = khoảng cách còn lại tới ĐÍCH CUỐI (xa thì phi hết tốc, gần thì thả chậm).
+ * Cùng luật với rideStep của người chơi: xuất phát ở tốc độ chạy bộ rồi tăng dần tới x3, cua gắt thì phanh, đang đà lớn gặp vật cản thì TỰ NHẢY,
+ * bị chặn mà vật cản nhảy qua được thì NHẢY. Kẹt lâu (h.stk) → AI cho bot xuống ngựa đi bộ.
+ */
+export function botRideStep(e: Entity, h: Horse, dt: number, tx: number, tz: number, far: number) {
+  if (h.mt < 1) {   // leo lên yên: nhảy cung tròn từ chỗ đứng lên yên, ngựa đứng yên
+    h.mt = Math.min(1, h.mt + dt / HORSE.mountTime); const k = ease(h.mt), m0 = BM.get(e.i) ?? { x: e.x, y: e.y, z: e.z };
+    e.x = lerpN(m0.x, h.x, k); e.z = lerpN(m0.z, h.z, k); e.y = lerpN(m0.y, h.y + RIDE_Y, k) + Math.sin(Math.PI * k) * 0.55; e.vy = 0; e.px = e.x; e.pz = e.z;
+    e.legRot = e.rot; h.sp = 0; return;
+  }
+  const maxV = PLAYER_SPEED * HORSE.rideMul, dx = tx - h.x, dz = tz - h.z, go = Math.hypot(dx, dz) > 1.2;
+  h.jcd = Math.max(0, h.jcd - dt);
+  let rs = h.sp, diff = 0;
+  if (go) {
+    diff = wrap(Math.atan2(dx, dz) - h.rot);
+    const turn = lerpN(4.8, 2.1, clampN(rs / maxV, 0, 1)); h.rot += clampN(diff, -turn * dt, turn * dt);
+    const ad = Math.abs(diff), cap = ad > 0.9 ? PLAYER_SPEED * 0.7 : ad > 0.45 ? PLAYER_SPEED * 1.4 : maxV * (far > 26 ? 0.92 : far > 12 ? 0.62 : 0.38);
+    if (rs < PLAYER_SPEED * 0.8) rs = Math.min(PLAYER_SPEED * 0.8, rs + 26 * dt);
+    else if (rs < cap) rs = Math.min(cap, rs + HORSE.rideAccel * 1.6 * dt);
+    else rs = Math.max(cap, rs - 14 * dt);
+  } else rs = Math.max(0, rs - 16 * dt);
+  if (go && !h.air && h.jcd <= 0 && rs >= maxV * HORSE.autoMin && Math.abs(diff) < 0.6) autoJump(h, rs);   // đang đà x3 gặp vật cản → tự nhảy (y như người chơi)
+  const step = rs * dt * (go && Math.abs(diff) > 0.2 ? Math.max(0.35, Math.cos(diff)) : 1), nx = h.x + Math.sin(h.rot) * step, nz = h.z + Math.cos(h.rot) * step;
+  if (can(h, nx, nz)) { h.x = nx; h.z = nz; }
+  else if (can(h, nx, h.z)) { h.x = nx; rs *= 0.9; } else if (can(h, h.x, nz)) { h.z = nz; rs *= 0.9; }
+  else {
+    rs = Math.min(rs, PLAYER_SPEED * 0.4) * 0.6;
+    if (go && !h.air && h.jcd <= 0 && jumpOver(h)) { rs = Math.max(rs, PLAYER_SPEED); launch(h); }   // bị chặn bởi vật cản thấp → NHẢY qua
+  }
+  h.sp = rs;
+  h.stk = go && !h.air && rs < PLAYER_SPEED * 0.5 ? h.stk + dt : Math.max(0, h.stk - dt * 2);
+  e.x = h.x; e.z = h.z; e.y = h.y + RIDE_Y - 0.1 * h.a; e.vy = 0; e.px = e.x; e.pz = e.z; e.rot = h.rot; e.legRot = h.rot; e.legBack = false;
+  if (!h.air) h.hf += rs * dt;
+  if (h.hf > 3) { h.hf = 0; const d = Math.hypot(h.x - camera.position.x, h.z - camera.position.z); if (d < 45) sfx.hoof(clampN(0.5 + rs / maxV * 0.5, 0.4, 1) * clampN(1 - d / 45, 0.1, 1)); }   // tiếng vó nhỏ dần theo khoảng cách
+}
+/** Bot xuống ngựa (chủ động hoặc bị hất): đứng cạnh thân ngựa, ngựa ở lại (vẫn là ngựa đã thu phục, đứng chờ). */
+function botDrop(h: Horse, forced: boolean) {
+  const i = h.bot, e = entities[i]; h.bot = -1; h.rider = false; h.mt = 1; h.stk = 0; release(h); h.st = 0; h.t = 3 + Math.random() * 4; h.sp *= 0.5;
+  if (!e) return;
+  say(h, "nicker", 0.5, 50);
+  const c = Math.cos(h.rot), sn = Math.sin(h.rot);
+  for (const side of [1, -1]) { const x = h.x + c * 1.35 * side, z = h.z - sn * 1.35 * side; if (walkable(x, z) && canStep(h.x, h.z, groundAt(h.x, h.z), x, z)) { e.x = x; e.z = z; break; } }
+  e.y = Math.max(e.y, groundAt(e.x, e.z) + 0.3); e.vy = forced ? 4.5 : 2.2; e.px = e.x; e.pz = e.z; e.legRot = e.rot; e.wait = 0.5;
+}
+export function botDismount(i: number, forced = false) { const h = HORSES.find((x) => x.bot === i); if (h) botDrop(h, forced); }
+/** Bot `i` đang ngồi trên con ngựa nào (do máy này điều khiển). */
+export const botHorseOf = (i: number): Horse | null => HORSES.find((x) => x.bot === i) ?? null;
