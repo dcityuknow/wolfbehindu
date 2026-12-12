@@ -6,3 +6,4 @@
 - The machine of the connected player with the lowest slot is the **bot-master**: it runs the AI for the bots and broadcasts 10 Hz snapshots. If a player leaves mid-match, the AI takes over their soldier.
 - In PvP, teammates' bullets only **stun**; only the spy can really kill (once per round, recorded on-chain). A killed player becomes a ghost and can still watch and vote.
 - Quick test without a wallet or chain: open two tabs, `?pvptest&relay=local&slot=0` and `?pvptest&relay=local&slot=1`, then call `__pvp()` in each tab's console.
+- Bots tame, ride and jump horses (and throw grenades into dense forest) on the bot-master machine; other machines see a bot on a horse through the horse snapshot (`hz`, field 13 = index of the soldier in the saddle).
