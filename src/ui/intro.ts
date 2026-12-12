@@ -25,7 +25,7 @@ const store = {
 
 export const rulesHtml = () => `
 <div class="rg one">
- ${[1, 2, 3, 4, 5, 6, 7].map((n) => `<div class="card">${clipHtml(n)}<div class="txt"><h3>${t(`rules.${n}.h`)}</h3>${t(`rules.${n}.b`)}</div></div>`).join("\n ")}
+ ${[1, 2, 3, 4, 5, 6].map((n) => `<div class="card">${clipHtml(n)}<div class="txt"><h3>${t(`rules.${n}.h`)}</h3>${t(`rules.${n}.b`)}</div></div>`).join("\n ")}
 </div>`;
 
 
@@ -53,7 +53,7 @@ const connectHtml = () => `
 <div class="hero">
  <div class="hero-head"><div class="hero-eyebrow">Z DELTA · SEPOLIA TESTNET</div><h2 class="hero-title">${PLAY_T[locale.lang]}</h2><p class="hero-sub">${t("play.sub")}</p></div>
  <div class="hero-modes">${modeCard("bPlay", "solo", MODE[locale.lang][0], t("conn.play"))}${modeCard("bPvp", "pvp", MODE[locale.lang][1], t("conn.pvp"))}</div>
- <div class="hero-foot"><span class="chip" id="chk1">…</span><span class="chip" id="chk2">…</span><p class="hero-tip">${t("conn.tip")}</p></div>
+ <div class="hero-foot"><p class="hero-tip">${t("conn.tip")}</p></div>
  <div id="mlog"></div>
 </div>`;
 
@@ -105,7 +105,7 @@ export function initIntro(onPlay: () => void, onPvp?: () => void) {
   const ob = $("#ob");
   ob.innerHTML = `
   <div id="obTop"><div class="brand"><span class="logo">🪂 Z Delta</span>${langBar()}<button id="tkBtn" aria-expanded="false">🧬 ${TK_BTN[locale.lang]}</button></div>
-   <div class="obR"><nav id="obSteps"><b data-s="0">1 · ${stripNum(t("intro.step0"))} &amp; ${stripNum(t("intro.step1"))}</b><b data-s="1">2 · ${stripNum(t("intro.step2"))}</b></nav><button id="obWardrobe" class="wbtn">3 · 👕 ${t("wd.btn")}</button><button id="obMarket" class="wbtn">4 · 🏪 ${t("mk.btn")}</button><button id="obWallet" class="wbtn" aria-expanded="false">👛 ${t("gw.tab")} ▾</button></div></div>
+   <div class="obR"><nav id="obSteps"><b data-s="0">1 · ${stripNum(t("intro.step0"))} &amp; ${stripNum(t("intro.step1"))}</b><b data-s="1">2 · ${stripNum(t("intro.step2"))}</b></nav><button id="obWardrobe" class="wbtn">👕 ${t("wd.btn")}</button><button id="obMarket" class="wbtn">🏪 ${t("mk.btn")}</button><button id="obWallet" class="wbtn" aria-expanded="false">👛 ${t("gw.tab")} ▾</button></div></div>
   <div id="gwDrop" style="display:none">${walletPanelHtml()}</div>
   <section data-s="0"><h2>${t("intro.rulesH")}</h2>${rulesHtml()}</section>
   <section data-s="1">${connectHtml()}</section>
@@ -148,7 +148,7 @@ export function initIntro(onPlay: () => void, onPvp?: () => void) {
   // Ví: bấm nút ở góc trên phải → bảng ví xổ xuống đè lên trang (không phải một bước riêng); bấm ra ngoài / Esc để đóng
   const drop = $("#gwDrop"), wbtn = $("#obWallet");
   const place = () => { const r = wbtn.getBoundingClientRect(); drop.style.top = r.bottom + 6 + "px"; drop.style.maxHeight = `calc(100vh - ${r.bottom + 18}px)`; };
-  const toggle = (open: boolean) => { drop.style.display = open ? "block" : "none"; wbtn.setAttribute("aria-expanded", String(open)); wbtn.classList.toggle("a", open); if (open) place(); };
+  const toggle = (open: boolean) => { drop.style.display = open ? "block" : "none"; wbtn.setAttribute("aria-expanded", String(open)); wbtn.classList.toggle("a", open); if (open) { place(); void checkEnv(); } };
   $("#obWardrobe").onclick = (e) => { e.stopPropagation(); openWardrobe(); };
   $("#obMarket").onclick = (e) => { e.stopPropagation(); void openMarket(); };
   wbtn.onclick = (e) => { e.stopPropagation(); toggle(drop.style.display === "none"); };
