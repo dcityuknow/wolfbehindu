@@ -1,8 +1,8 @@
-# 🪂 Lost Island — Confidential Social Deduction on Zama Protocol
+# 🪂 Z Delta-Wolfbehindu — Confidential Social Deduction
 
 > **A squad of paratroopers is blown off course onto an uncharted island. One of them is a spy — and nobody, not even the smart contract, knows who until the game ends and anyone can verify it.**
 
-> **Disclaimer:** This project is not audited, endorsed, or operated by Zama. It is a testnet demonstration — use at your own risk.
+> **Disclaimer:** This project is not audited, endorsed or operated by Zama. Use at your own risk.
 
 [![Built with Zama FHEVM](https://img.shields.io/badge/Built%20with-Zama%20FHEVM-FFD208?style=for-the-badge&logo=ethereum&logoColor=black)](https://docs.zama.ai/)
 [![Network: Ethereum Sepolia](https://img.shields.io/badge/Network-Ethereum%20Sepolia-3C3C3D?style=for-the-badge&logo=ethereum&logoColor=white)](https://sepolia.etherscan.io/)
@@ -24,16 +24,16 @@
 
 | Contract | Role | Address |
 | :--- | :--- | :--- |
-| `SpaceImpostorFHE` | Core game (rooms, roles, kills, tasks, votes, settlement) | [`0x60D34C3FAA091c89F2448C9db7Dd6B58972e3eE7`](https://sepolia.etherscan.io/address/0x60D34C3FAA091c89F2448C9db7Dd6B58972e3eE7) |
-| `StakeVault` | Escrow for encrypted cUSDT stakes, pot, payouts, refunds | [`0x3525Aaf3d19F40db633336da33e1592fDb11471D`](https://sepolia.etherscan.io/address/0x3525Aaf3d19F40db633336da33e1592fDb11471D) |
-| `LostIslandStats` | Leaderboard + opt-in public encrypted earnings | [`0x88CC6b194A53C742AA0c7B779D2bc9B19D9B0391`](https://sepolia.etherscan.io/address/0x88CC6b194A53C742AA0c7B779D2bc9B19D9B0391) |
-| `LastWill` | Encrypted last will of a proven murder victim | [`0x36D19D40B8CEd3d24fAb4e804f11A627daC8BFC7`](https://sepolia.etherscan.io/address/0x36D19D40B8CEd3d24fAb4e804f11A627daC8BFC7) |
-| `RoomChat` | Members-only table talk | [`0xD1C7d9BEEA31551541183746dBe1596bBE0789B8`](https://sepolia.etherscan.io/address/0xD1C7d9BEEA31551541183746dBe1596bBE0789B8) |
-| `BountyBoard` | Secret personal tasks paid out of the pot | [`0x792f5a894945fCde86b84281C3507927BE0514A8`](https://sepolia.etherscan.io/address/0x792f5a894945fCde86b84281C3507927BE0514A8) |
-| `BribeEscrow` | Conditional encrypted bribes verified inside FHE | [`0x420F2b2363EbCc0fc04540aE70183FeFe8d6B514`](https://sepolia.etherscan.io/address/0x420F2b2363EbCc0fc04540aE70183FeFe8d6B514) |
-| `PlayerNames` | Unique on-chain player names (one per game wallet) | [`0x0d1648562aed6ef7aD94e33C0894e5D5cf80C5bC`](https://sepolia.etherscan.io/address/0x0d1648562aed6ef7aD94e33C0894e5D5cf80C5bC) |
-| `GameItems` | Cosmetic item tokens (ERC-1155): skins, horse armor sets | [`0x17B9950d1d88F5F879027eBD5C602bCDF3d2eeDd`](https://sepolia.etherscan.io/address/0x17B9950d1d88F5F879027eBD5C602bCDF3d2eeDd) |
-| `ItemAuction` | Sealed-bid item market + system shop | [`0xE70176694F423C05CFfEF88bA3dBe8FeD52DD409`](https://sepolia.etherscan.io/address/0xE70176694F423C05CFfEF88bA3dBe8FeD52DD409) |
+| `SpaceImpostorFHE` | Core game (rooms, roles, kills, tasks, votes, settlement) | [`0xaB035816247Af320e4765168CbFAF1d1EBC69f46`](https://sepolia.etherscan.io/address/0xaB035816247Af320e4765168CbFAF1d1EBC69f46) |
+| `StakeVault` | Escrow for encrypted cUSDT stakes, pot, payouts, refunds | [`0xFB9ee9B34649aF45B5133e0A94a3380caAB986BB`](https://sepolia.etherscan.io/address/0xFB9ee9B34649aF45B5133e0A94a3380caAB986BB) |
+| `LostIslandStats` | Leaderboard + opt-in public encrypted earnings | [`0x4D0Ee443f99b94E1Bb95053c72e8F72267013c2d`](https://sepolia.etherscan.io/address/0x4D0Ee443f99b94E1Bb95053c72e8F72267013c2d) |
+| `LastWill` | Encrypted last will of a proven murder victim | [`0xEE249383D240772C0600Bd6cB1eCF323e0598Ba5`](https://sepolia.etherscan.io/address/0xEE249383D240772C0600Bd6cB1eCF323e0598Ba5) |
+| `RoomChat` | Members-only table talk | [`0xeDe11B82948EC2Be30Cf0774AB66983b11d47f46`](https://sepolia.etherscan.io/address/0xeDe11B82948EC2Be30Cf0774AB66983b11d47f46) |
+| `BountyBoard` | Secret personal tasks paid out of the pot | [`0xeFa990dd755FC828Df1Fa96310E89b549d8E3F8c`](https://sepolia.etherscan.io/address/0xeFa990dd755FC828Df1Fa96310E89b549d8E3F8c) |
+| `BribeEscrow` | Conditional encrypted bribes verified inside FHE | [`0x3eB02829a0da4d4C1968ea28C77ca7025C84F1Da`](https://sepolia.etherscan.io/address/0x3eB02829a0da4d4C1968ea28C77ca7025C84F1Da) |
+| `PlayerNames` | Unique on-chain player names (one per game wallet) | [`0x42553AD0b88AB11A1C5192F737500811b8a01c3B`](https://sepolia.etherscan.io/address/0x42553AD0b88AB11A1C5192F737500811b8a01c3B) |
+| `GameItems` | Cosmetic item tokens (ERC-1155): skins, horse armor sets | [`0x017b8CA929E52225282b4921ce9Fd691C384F6a5`](https://sepolia.etherscan.io/address/0x017b8CA929E52225282b4921ce9Fd691C384F6a5) |
+| `ItemAuction` | Sealed-bid item market + system shop | [`0x076aE8dDfEC25Dcf6102df718d784a995EbBBf65`](https://sepolia.etherscan.io/address/0x076aE8dDfEC25Dcf6102df718d784a995EbBBf65) |
 | cUSDT (ERC-7984) | Confidential stake token (Zama protocol registry) | [`0x4E7B06D78965594eB5EF5414c357ca21E1554491`](https://sepolia.etherscan.io/address/0x4E7B06D78965594eB5EF5414c357ca21E1554491) |
 
 ---
@@ -44,7 +44,7 @@ Social-deduction games (*Among Us*, *Werewolf*, *Mafia*) run on **asymmetric hid
 
 With **Zama FHEVM** the contract computes directly on encrypted state, so the secrets never exist in the clear during play:
 
-| Game mechanic | ❌ Public chain (game breaks) | ✅ Lost Island on FHEVM |
+| Game mechanic | ❌ Public chain (game breaks) | ✅ Z Delta-Wolfbehindu on FHEVM |
 | :--- | :--- | :--- |
 | **Role dealing** | The spy is readable from storage or logs as soon as roles are dealt, and a host or miner could bias the draw. | The spy slot is drawn **inside the coprocessor** (`FHE.rem(FHE.randEuint8(128), n)`); every role is an encrypted `euint8`, and `FHE.allow` lets only that player decrypt their own role. |
 | **Secret kill** | The kill transaction exposes the attacker and the victim in calldata. | The target is an **encrypted input** (`externalEuint8`). Whether it hits is computed with `FHE.and` / `FHE.eq` / `FHE.select` — no branch, no revert depends on the secret. |
