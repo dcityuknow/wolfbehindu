@@ -13,7 +13,7 @@ import { bloodPool } from "./fx";
 import { COLORS, NAMES, SQUAD, PLAYERS, GUNS, COMBAT, GRENADE, type GunId } from "../config";
 import { W, MV, ROLL_T } from "../weaponState";
 import { G } from "../state";
-import { netDriven } from "../net/state";
+import { netDriven, NET } from "../net/state";
 import { isRiding } from "./riders";
 import type { Entity, Body } from "../types";
 import { applyLooks, skinsFor } from "../profile/apply";
@@ -24,7 +24,7 @@ export function makeCrew(i: number) {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
   const { g, armL, armR, legL, legR, hip, head, face } = buildSoldier(defOf(SQUAD[i]), mat, COLORS[i]);
   const c = document.createElement("canvas"); c.width = 128; c.height = 32; const x = c.getContext("2d")!;
-  x.font = "bold 22px system-ui"; x.textAlign = "center"; x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(4, 3, 120, 26); x.fillStyle = "#fff"; x.fillText(i === G.slot ? NAMES[0] : i === 0 ? "Alpha" : NAMES[i], 64, 24);   // nhãn: "Bạn" luôn là lính của CHÍNH MÌNH (PvP: slot của tôi có thể ≠ 0)
+  x.font = "bold 22px system-ui"; x.textAlign = "center"; x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(4, 3, 120, 26); x.fillStyle = "#fff"; const label = NET.named.has(i) ? NAMES[i] : i === G.slot ? NAMES[0] : i === 0 ? "Alpha" : NAMES[i]; let fs = 22; for (; fs > 11; fs--) { x.font = "bold " + fs + "px system-ui"; if (x.measureText(label).width <= 112) break; } x.fillText(label, 64, 24);   // nhãn: "Bạn" luôn là lính của CHÍNH MÌNH (PvP: slot của tôi có thể ≠ 0)
   const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true })); tag.scale.set(0.95, 0.24, 1); tag.position.y = 2.25; tag.renderOrder = 5; g.add(tag);
   // Dấu chấm than đỏ to trên đầu người đang gọi họp (ẩn mặc định)
   const ac = document.createElement("canvas"); ac.width = ac.height = 128; const ax = ac.getContext("2d")!;

@@ -13,10 +13,10 @@ import { groundAt } from "../world/island";
 import { scheduleDummyAct, checkpoint, finish } from "../gameplay/round";
 import { playCutscene } from "../ui/cutscene";
 import { resetHorses } from "../world/horses";
-import { seedSquad } from "../config";
+import { seedSquad, NAMES } from "../config";
 import { startNet, NETH, netSend } from "./net";
 import { NET, isMaster, isHuman } from "./state";
-import { openCall, pvpChatLine, remoteCallCancel, cancelCallByShot } from "../gameplay/meeting";
+import { openCall, pvpChatLine, remoteCallCancel, cancelCallByShot, onMeetMsg, verdictWait, meetingDriver, keptOut } from "../gameplay/meeting";
 import { debateRemote } from "../gameplay/debate";
 import { hurtPlayer, onPlayerShot, remoteSay, showWanted, brandHuman, resetBrands, clearSweep, resumeSweep } from "../gameplay/hostile";
 import { netHurtBot, netExplode, netBotGrenade } from "../gameplay/combat";
@@ -51,9 +51,9 @@ NETH.onMaster = () => resumeSweep();
 NETH.onGrenade = (m) => netExplode(Number(m.x), Number(m.y), Number(m.z), !!m.w, !!m.b);
 NETH.onBotNade = (m) => netBotGrenade(m);
 NETH.onPeer = (slot, up) => { if (!up && slot < NET.humanCount && slot !== G.slot && G.phase !== "end") toast("⚠ Player " + (slot + 1) + " left — the AI takes over their soldier"); };
-NETH.onExtra = (m) => { if (m.t === "acted" && typeof m.s === "number") acted.add(m.s); else if (m.t === "brand" && m.s === NET.master && Number(m.v) === G.slot) brandHuman(G.slot); else if (m.t === "cshot" && isMaster() && typeof m.s === "number" && entities[Number(m.v)] && entities[m.s]) cancelCallByShot(entities[Number(m.v)], entities[m.s]); else if (m.t === "ccancel" && m.s === NET.master && m.s !== G.slot) remoteCallCancel(Number(m.v), Number(m.by)); else if (m.t === "cend" && m.s === NET.master) clearSweep(); else if ((m.t === "ds" || m.t === "dsc") && m.s === NET.master) debateRemote(m); };   // the master directs the meeting argument; everybody else performs it
+NETH.onExtra = (m) => { if (m.t === "mver" || m.t === "mend") onMeetMsg(m); else if (m.t === "acted" && typeof m.s === "number") acted.add(m.s); else if (m.t === "brand" && m.s === NET.master && Number(m.v) === G.slot) brandHuman(G.slot); else if (m.t === "cshot" && isMaster() && typeof m.s === "number" && entities[Number(m.v)] && entities[m.s]) cancelCallByShot(entities[Number(m.v)], entities[m.s]); else if (m.t === "ccancel" && m.s === NET.master && m.s !== G.slot) remoteCallCancel(Number(m.v), Number(m.by)); else if (m.t === "cend" && m.s === NET.master) clearSweep(); else if ((m.t === "ds" || m.t === "dsc") && m.s === NET.master) debateRemote(m); };   // the master directs the meeting argument; everybody else performs it
 
-export interface MatchOpts { roomId: bigint; slot: number; humanCount: number; offline?: boolean; role?: 0 | 1 }
+export interface MatchOpts { roomId: bigint; slot: number; humanCount: number; offline?: boolean; role?: 0 | 1; names?: string[] }
 export async function startPvpMatch(o: MatchOpts) {
   if (started || G.phase !== "menu") return;
   started = true;
@@ -67,6 +67,7 @@ export async function startPvpMatch(o: MatchOpts) {
     showHud(); setRoleLabel(G.role); if (!o.offline) await roleSplash(G.role);
     window.bootLoad?.(true);
     await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+    NET.named.clear(); (o.names ?? []).forEach((n, i) => { if (n && i < o.humanCount) { NAMES[i] = n; NET.named.add(i); } });   // the names chosen in the lobby: name tags, meeting, votes, chat
     rebuildForMatch(); clearBlood(); resetHorses(); spawnAll();
     entities.forEach((e, i) => { const l = LAND[i]; if (l) { e.x = l.x; e.z = l.z; e.y = groundAt(l.x, l.z); e.px = NaN; e.tx = e.x; e.tz = e.z; } });
     G.phase = "play"; scheduleDummyAct();
@@ -107,11 +108,14 @@ export function pvpSelfKilled() {
 export async function pvpOpenMeeting() {
   if (NET.offline) { await sleep(500); return; }
   acted.add(G.slot); if (!G.ghost) netSend({ t: "acted" });
-  if (isMaster()) {
+  await verdictWait();   // who was kept outside this meeting (the master tells everybody)
+  const drv = meetingDriver();   // "master", or "standin" when the master itself was kept outside
+  if (drv) {
     const t0 = Date.now();
-    const waiting = () => { for (let j = 0; j < NET.humanCount; j++) if (j !== G.slot && !NET.gone.has(j) && !G.dead.has(j) && !acted.has(j)) return true; return false; };
+    const waiting = () => { for (let j = 0; j < NET.humanCount; j++) if (j !== G.slot && !NET.gone.has(j) && !G.dead.has(j) && !acted.has(j) && !keptOut(j)) return true; return false; };
     while (waiting() && Date.now() - t0 < 25000) await sleep(400);
-    if (Number((await getRoom()).phase) !== 2) await callMeeting();
+    const open = async () => { if (Number((await getRoom()).phase) !== 2) await callMeeting(); };
+    if (drv === "master") await open(); else await asBackupMaster(open);
   } else {
     const t0 = Date.now(); let lastTry = 0;
     for (;;) {

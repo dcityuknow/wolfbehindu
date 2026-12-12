@@ -1,4 +1,5 @@
 import { G } from "../state";
+import { NET } from "../net/state";
 import { emit } from "../events";
 import { entities, bodies, spawnAll } from "../world/characters";
 import { setRound, showEnd } from "../ui/hud";
@@ -24,7 +25,7 @@ export async function ensureActed() {
   await actP;
 }
 export function nextRound() {
-  G.round++; G.acted = G.killUsed = G.voted = false; G.call = null; G.reporting = false; G.reporter = -1; G.bodyKnown = false; standAll();
+  NET.meetUntil = 0; G.round++; G.acted = G.killUsed = G.voted = false; G.call = null; G.reporting = false; G.reporter = -1; G.bodyKnown = false; standAll();
   bodies.forEach((b) => (b.g.visible = false)); bodies.length = 0;
   entities.forEach((e) => { if (e.dead) e.out = true; });
   spawnAll(); resetRound(); setRound(G.round); G.phase = "play"; scheduleDummyAct();

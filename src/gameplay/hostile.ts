@@ -110,9 +110,10 @@ export function remoteSay(i: number, text: string, shout: boolean, voice: string
   say(i, text.slice(0, 160), shout, typeof voice === "string" ? voice : !!voice, false);
 }
 /** PvP: người chơi `slot` không về kịp lửa trại → bị coi là gián điệp, cả đội (bot) truy sát. Máy của người đó cũng được báo (không được ngồi họp nữa). */
+export const isBrandedSlot = (slot: number) => brandedSlots.has(slot);
 export function brandHuman(slot: number) {
   brandedSlots.add(slot);
-  if (slot === G.slot) { branded = true; emit({ type: "hunt:start" }); toast("🚫 You did not reach the campfire in time — the squad brands you the SPY. The meeting goes on without suspicion cleared: after it, they hunt you down!"); }
+  if (slot === G.slot && !branded) { branded = true; emit({ type: "hunt:start" }); toast("🚫 You did not reach the campfire in time — branded the SPY. You sit this meeting out and cannot fire until it ends; then the squad hunts you down!"); }
 }
 /** Trận PvP mới: quên người bị truy / người vừa bắn của trận trước. */
 export function resetBrands() { brandedSlots.clear(); threat = -1; branded = false; wanted.style.display = "none"; }

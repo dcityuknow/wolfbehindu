@@ -16,6 +16,8 @@ export const NET = {
   humanCount: 0,
   master: 0,            // slot that simulates the bots
   link: null as Link | null,
+  named: new Set<number>(),                 // slots whose NAMES[i] is the real player name chosen in the lobby (shown on the name tag)
+  meetUntil: 0,         // Date.now() deadline while a campfire meeting is running somewhere: nobody may fire (a player kept outside cannot lurk and shoot)
   gone: new Set<number>(),                  // humans who left (their soldier is taken over by the AI)
   lastSeen: new Map<number, number>(),      // slot -> seconds since match start of the last message
   seed: 1,              // from the room id: makes every machine spawn the same horses

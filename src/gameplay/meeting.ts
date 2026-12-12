@@ -7,13 +7,13 @@ import { G } from "../state";
 import { entities, bodies, markDead, me, setAlerts } from "../world/characters";
 import type { Entity } from "../types";
 import { nearestFreeSeat, sit, standAll } from "./seats";
-import { brandSpy, brandHuman, isBranded, beginSweep, armSweep } from "./hostile";
+import { brandSpy, brandHuman, isBranded, isBrandedSlot, beginSweep, armSweep } from "./hostile";
 import { NAMES, NO_TARGET, CALL_SECONDS, CAMP_REACH, MEET_SECONDS } from "../config";
 import { beginTribunal } from "./tribunal";
 import { locale } from "../i18n";
 import { clearCombat } from "./combat";
 import { ctx } from "../web3/context";
-import { callMeeting, castVote, fetchStatuses, getRoom, parseEvents, tallyAndFinalize, reportFriendlyKill, setBotPlan, botsCatchUp } from "../web3/chain";
+import { callMeeting, castVote, fetchStatuses, getRoom, parseEvents, tallyAndFinalize, reportFriendlyKill, setBotPlan, botsCatchUp, asBackupMaster } from "../web3/chain";
 import { ensureActed, finish, nextRound, checkpoint, scheduleDummyAct } from "./round";
 import { endBecauseVotedOut } from "./gameover";
 import { splash, hideSplash } from "../ui/hud";
@@ -23,6 +23,34 @@ import { NET, isMaster, isHuman } from "../net/state";
 import { netSend } from "../net/net";
 import { pvpOpenMeeting, pvpMeetingResult } from "../net/match";
 const PVP_BRANDED = (n: string) => `🚫 ${n} did not reach the campfire in time — branded the SPY, the squad is hunting them down!`;
+const PVP_OUT = "🚫 You did not reach the campfire — you are branded the SPY and sit this meeting out";
+/** PvP: if MORE than this share of the living humans miss the call, nobody is branded (a mass no-show is a false alarm, and one player must not be able to brand the whole room). */
+const BRAND_MAX_ABSENT = 0.5;
+/** round -> slots kept outside the meeting (decided by the master, sent to everybody as "mver") */
+const verdicts = new Map<number, number[]>();
+let keptOutRound = -1, lastMend = -1;
+export const keptOut = (slot: number) => !!verdicts.get(G.round)?.includes(slot);
+/** wait (max ms) until the master's verdict for this round has arrived */
+export async function verdictWait(ms = 3000) { const t0 = Date.now(); while (!verdicts.has(G.round) && Date.now() - t0 < ms) await sleep(100); }
+/** Who runs the on-chain steps of this meeting (open / tally)? the master; if the master was kept outside, the lowest human who is in the meeting (as a stand-in). */
+export function meetingDriver(): "master" | "standin" | null {
+  if (!NET.on) return null;
+  const out = verdicts.get(G.round) ?? [];
+  if (isMaster() && !out.includes(G.slot)) return "master";
+  if (out.includes(NET.master)) for (let j = 0; j < NET.humanCount; j++) if (!NET.gone.has(j) && !out.includes(j)) return j === G.slot ? "standin" : null;
+  return null;
+}
+/** PvP messages about who sits the meeting out ("mver") and how it ended ("mend", for the one who was kept outside) */
+export function onMeetMsg(m: any) {
+  if (m.t === "mver") { if (typeof m.s === "number" && m.s === NET.master) verdicts.set(Number(m.rd), Array.isArray(m.out) ? m.out.map(Number) : []); return; }
+  const rd = Number(m.rd);
+  if (!NET.on || G.phase !== "play" || keptOutRound !== rd || lastMend === rd || G.round !== rd) return;   // only the machine that stayed outside needs the result
+  lastMend = rd; NET.meetUntil = 0;
+  const slot = m.ej === null || m.ej === undefined ? null : Number(m.ej), end = m.end === null || m.end === undefined ? null : Number(m.end);
+  if (slot === G.slot) { endBecauseVotedOut(!!m.imp, end); return; }
+  if (slot !== null && entities[slot]) { const e = entities[slot]; G.dead.add(slot); e.out = true; e.g.visible = false; }
+  if (end !== null) finish(end); else nextRound();
+}
 
 const SEALED: Record<string, string> = {
   en: "🔒 Ballot sealed — waiting for the clock…", vi: "🔒 Phiếu đã niêm — chờ hết giờ họp…", zh: "🔒 选票已加密封存——等待倒计时结束…", ru: "🔒 Бюллетень запечатан — ждём конца таймера…", uk: "🔒 Бюлетень запечатано — чекаємо кінця таймера…",
@@ -92,10 +120,23 @@ export function updateCall(dt: number) {
 async function beginMeeting(absent: Entity[]) {
   const c = G.call; if (!c) return; G.call = null;
   $("#callbar").innerHTML = UI.callChain;
-  if (NET.on) {   // PvP: the meeting still happens for everybody (the chain needs every vote), but a HUMAN who did not reach the fire in time is branded the spy: after the meeting the squad hunts him down, like in solo
+  if (NET.on) {   // PvP: the meeting is opened for everybody who came. A HUMAN who did not reach the fire in time is branded the SPY, SITS THE MEETING OUT (he is not asked to vote: the contract does not need his ballot) and cannot fire until it ends; after it the squad hunts him down, like in solo.
     $("#callbar").style.display = "none"; setAlerts(() => false, 0);
-    if (isMaster()) for (const e of absent) if (e.i < NET.humanCount && isHuman(e.i) && !G.dead.has(e.i)) {   // the master decides (one authority → every machine agrees)
-      brandHuman(e.i); if (e.i !== G.slot) { netSend({ t: "brand", v: e.i }); toast(PVP_BRANDED(NAMES[e.i])); }
+    NET.meetUntil = Date.now() + 170000;   // nobody fires while a meeting runs (reset by nextRound / the result)
+    const iAbsent = absent.some((e) => e.i === G.slot) && !G.ghost && !G.dead.has(G.slot);
+    let out: number[] | null = null;
+    if (isMaster()) {   // the master decides (one authority → every machine agrees)
+      const hum = absent.filter((e) => e.i < NET.humanCount && isHuman(e.i) && !G.dead.has(e.i)), aliveHum = alive().filter((e) => e.i < NET.humanCount && isHuman(e.i)).length;
+      const old = hum.filter((e) => isBrandedSlot(e.i)), fresh = hum.filter((e) => !isBrandedSlot(e.i));   // already branded: stays outside; newly absent: branded unless too many missed the call
+      out = [...old, ...(fresh.length > 0 && fresh.length <= aliveHum * BRAND_MAX_ABSENT ? fresh : [])].map((e) => e.i);
+      for (const i of out) { brandHuman(i); if (i !== G.slot) { netSend({ t: "brand", v: i }); toast(PVP_BRANDED(NAMES[i])); } }
+      verdicts.set(G.round, out); netSend({ t: "mver", rd: G.round, out });
+    } else if (iAbsent) { await verdictWait(4000); out = verdicts.get(G.round) ?? []; }   // I did not come: wait (max 4 s) for the master to say whether I am branded
+    if (out && out.includes(G.slot)) {
+      keptOutRound = G.round; if (!isBranded()) brandHuman(G.slot);
+      G.reporting = false; G.reporter = -1; scheduleDummyAct();
+      splash(PVP_OUT, "", "#f55", 30, "rgba(0,0,0,.45)"); void sleep(4000).then(hideSplash);
+      return;
     }
     await startMeeting(c.why); return;
   }
@@ -122,7 +163,7 @@ const syncRoster = () => {
 /** Rút lui khi mở họp on-chain thất bại sau khi màn họp đã hiện: về lại ván chơi như trước đây. */
 function abortMeeting() {
   if (G.phase !== "meet") return;
-  stopDebate(); unmountStage(); hide("#meet"); G.phase = "play"; G.reporting = false; G.voted = false; standAll(); toast(t("toast.meetFail"));
+  stopDebate(); unmountStage(); hide("#meet"); G.phase = "play"; NET.meetUntil = 0; G.reporting = false; G.voted = false; standAll(); toast(t("toast.meetFail"));
 }
 /** Chạy NỀN trong lúc cuộc họp đã diễn ra: act (nếu chưa) -> callMeeting -> đọc trạng thái + hạn bỏ phiếu SONG SONG. Ai bị giết bí mật sẽ lộ ra khi trạng thái về tới nơi. */
 async function openOnChain(): Promise<boolean> {
@@ -210,11 +251,13 @@ async function vote(t: number | null) {
     $("#mstat").textContent = UI.tally;
     stopDebate(); hide("#meet"); unmountStage();
     trib = beginTribunal();   // clip chờ kết quả: chạy song song với giao dịch kiểm phiếu
-    const ev = NET.on ? await pvpMeetingResult(isMaster() ? () => tallyRetry() : null) : parseEvents(await tallyRetry());
+    const drv = NET.on ? meetingDriver() : null;
+    const ev = NET.on ? await pvpMeetingResult(drv === "master" ? () => tallyRetry() : drv === "standin" ? () => asBackupMaster(() => tallyRetry()) : null) : parseEvents(await tallyRetry());
     const ej = ev.find((x: any) => x.name === "PlayerEjected"), end = ev.find((x: any) => x.name === "GameEnded");
     const slot = ej ? Number(ej.args.slotId) : null;
     if (ej && ej.args.wasImpostor) emit({ type: "vote:spyEjected" });
-    await trib.resolve(slot, !!(ej && ej.args.wasImpostor)); trib = null;   // công bố + xử bắn (hoặc "hòa")
+    await trib.resolve(slot, !!(ej && ej.args.wasImpostor)); trib = null;
+    if (NET.on) netSend({ t: "mend", rd: G.round, ej: slot, end: end ? Number(end.args.winner) : null, imp: !!(ej && ej.args.wasImpostor) });   // whoever was kept outside learns the result here   // công bố + xử bắn (hoặc "hòa")
     if (slot === G.slot) { endBecauseVotedOut(!!(ej && ej.args.wasImpostor), end ? Number(end.args.winner) : null); return; }   // chính bạn bị xử bắn → GAME OVER, về màn chờ (không chơi tiếp dạng hồn ma)
     if (slot !== null) { const e = entities[slot]; G.dead.add(slot); e.out = true; e.g.visible = false; }
     if (end) finish(Number(end.args.winner)); else nextRound();

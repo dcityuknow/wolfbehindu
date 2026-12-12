@@ -41,7 +41,7 @@ export const hooks = { lethal: (_e: Entity) => {}, friendlyKill: (_e: Entity) =>
 const O = new THREE.Vector3(), D = new THREE.Vector3(), MZ = new THREE.Vector3(), P = new THREE.Vector3(), T = new THREE.Vector3(), U = new THREE.Vector3();
 const rc = new THREE.Raycaster();
 let relPrev = 0, wasBusy = false;
-const playing = () => G.phase === "play" && !G.mini && !G.ghost && me().stun <= 0 && me().seat < 0;   // ngồi họp quanh lửa: tay không, không bắn / nạp / đổi súng / ném lựu đạn
+const playing = () => G.phase === "play" && !G.mini && !G.ghost && me().stun <= 0 && me().seat < 0 && !(NET.on && NET.meetUntil > Date.now());   // ngồi họp quanh lửa: tay không, không bắn / nạp / đổi súng / ném lựu đạn
 const canAim = () => rig.locked;
 /** Hai tay bận: đang lăn hoặc đang bơi (di chuyển) thì không bắn / nạp / ném lựu đạn. Đứng yên trên nước vẫn bắn được. */
 const busy = () => MV.roll > 0 || MV.swimming;
@@ -118,6 +118,7 @@ export function applyHit(e: Entity, dmg: number, head: boolean, hit: HitInfo | n
 }
 export function netHurtBot(i: number, d: number, head: boolean, from = -1, fx = NaN, fz = NaN) {
   const e = entities[i]; if (!e || netDriven(i)) return;
+  if (NET.on && NET.meetUntil > Date.now()) return;   // a meeting is running: the soldiers at the fire cannot be hurt
   const sh = from >= 0 && entities[from] ? entities[from] : me();
   const hit = Number.isFinite(fx) && Number.isFinite(fz) ? classifyHit(e, { x: e.x, y: e.y + (head ? 1.6 : 1.1), z: e.z }, { x: e.x - fx, z: e.z - fz }, head, d) : null;   // bullet flew from the shooter to the victim
   applyHit(e, d, head, hit, false, sh);

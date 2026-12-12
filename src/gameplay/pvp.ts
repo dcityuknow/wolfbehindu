@@ -482,6 +482,8 @@ export const __preview = { S, render, home, showBoard, setRoom: (id: bigint) => 
 /** Room is Playing: leave the table screen and start the real-time 3D match (same island, same soldiers as solo). */
 async function launchMatch(v: View) {
   clearInterval(S.timer); S.inRoom = false; stopLobbyLink();
-  await startPvpMatch({ roomId: ctx.roomId, slot: S.slot, humanCount: v.humanCount });
+  try { Object.assign(S.names, await N.namesOf(v.wallets)); } catch { /* no registry: callsigns */ }
+  const names = v.wallets.slice(0, v.humanCount).map((w) => S.names[w.toLowerCase()] ?? "");
+  await startPvpMatch({ roomId: ctx.roomId, slot: S.slot, humanCount: v.humanCount, names });
 }
 PVPH.reopen = () => { $("#pvp").style.display = "flex"; void enter(ctx.roomId); };
