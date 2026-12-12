@@ -9,6 +9,8 @@ import { UI } from "../story";
 import type { Entity } from "../types";
 import { G } from "../state";
 import { busy } from "./hostile";
+import { botHorseUpdate, botHorseLost } from "./botHorse";
+import { botBombTick, botBombCancel } from "./botBomb";
 
 /** Bot đi tuần giữa các điểm quan trọng (trạm, nhà, hang, bãi biển, ao…) bằng đường A* qua đồi dốc, nghỉ 1–4s mỗi điểm. Kill/vote của Bot do contract xử lý (FHE). */
 /** Chạy tới ghế trống gần nhất quanh lửa trại rồi ngồi. Bot đi báo xác sẽ gọi họp khi ngồi xuống; sắp hết giờ thì bot kẹt đường được "dịch chuyển" tới ghế để không bị oan. */
@@ -21,9 +23,12 @@ function goSeat(e: Entity, dt: number, left: number) {
 export function updateBots(dt: number) {
   if (G.reporter >= 0 && (entities[G.reporter].dead || entities[G.reporter].out)) { G.reporter = -1; if (!G.call) G.reporting = false; }
   for (const e of entities) {
+    if (aiHere(e.i) && (e.dead || e.out || e.stun > 0 || e.seat >= 0)) botHorseLost(e);   // đang cưỡi ngựa mà chết / bị choáng / ngồi ghế → nhả ngựa
     if (!aiHere(e.i) || e.dead || e.out || e.stun > 0 || e.seat >= 0) continue;
-    if (G.call || G.reporter === e.i) { goSeat(e, dt, G.call ? G.call.t : 99); continue; }   // có cuộc họp: ai cũng chạy tới lửa trại
-    if (busy(e.i)) continue;   // Bot đang cảnh giác / thù địch do hostile.ts điều khiển
+    if (botHorseUpdate(e, dt)) continue;   // thấy ngựa → chạy lại thu phục → cưỡi → phi → nhảy → xuống (botHorse.ts); họp thì phi về lửa trại
+    if (G.call || G.reporter === e.i) { botBombCancel(e.i); goSeat(e, dt, G.call ? G.call.t : 99); continue; }   // có cuộc họp: ai cũng chạy tới lửa trại
+    if (busy(e.i)) { botBombCancel(e.i); continue; }   // Bot đang cảnh giác / thù địch do hostile.ts điều khiển
+    if (botBombTick(e, dt)) continue;   // lâu lâu: thấy rừng rậm chắn đường thì dừng lại ném bom mở đường (botBomb.ts)
     if (e.wait > 0) { e.wait -= dt; continue; }
     if (Math.hypot(e.tx - e.x, e.tz - e.z) < 1.7) {   // tới nơi: nghỉ một lát rồi chọn điểm tuần tra mới
       e.wait = 1 + Math.random() * 3;

@@ -143,19 +143,48 @@ export async function extraAct(act: string, v: View | null, slot: number): Promi
 }
 
 /** Leaderboard screen body: great detectives (crew wins), night assassins (spy wins) and the cUSDT winners who published their total. */
+type BItem = { w: string; a: string; n: number; g: number; pct: number };
+const hue = (w: string) => { let h = 0; for (let i = 2; i < w.length; i++) h = (h * 31 + w.charCodeAt(i)) % 360; return h; };
+const MEDAL = ["🥇", "🥈", "🥉"];
 export async function boardHtml(): Promise<string> {
   if (!hasStats()) return `<p class="dim">The leaderboard contract is not deployed on this build.</p>`;
   const rows = await X.leaderboard();
-  const who = (w: string) => `<code>${short(w)}</code>${w === me() ? " <em>you</em>" : ""}`;
-  const table = (title: string, head: string, items: { w: string; a: string; b: string }[]) =>
-    `<div class="card"><h3>${title}</h3>${items.length
-      ? `<table class="board"><tr><th>#</th><th>Wallet</th><th>${head}</th><th>Games</th></tr>${items.map((r, i) => `<tr><td>${i + 1}</td><td>${who(r.w)}</td><td><b>${r.a}</b></td><td>${r.b}</td></tr>`).join("")}</table>`
-      : `<p class="dim">Nobody yet. Settle a finished game to enter the board.</p>`}</div>`;
-  const det = rows.filter((r) => r.crewWins > 0).sort((a, b) => b.crewWins - a.crewWins || a.crewGames - b.crewGames).slice(0, 10).map((r) => ({ w: r.wallet, a: String(r.crewWins), b: String(r.crewGames) }));
-  const ass = rows.filter((r) => r.impWins > 0).sort((a, b) => b.impWins - a.impWins || a.impGames - b.impGames).slice(0, 10).map((r) => ({ w: r.wallet, a: String(r.impWins), b: String(r.impGames) }));
-  const ern = rows.filter((r) => r.earnings !== null).sort((a, b) => (b.earnings! > a.earnings! ? 1 : b.earnings! < a.earnings! ? -1 : 0)).slice(0, 10).map((r) => ({ w: r.wallet, a: fmt(r.earnings!) + " cUSDT", b: String(r.games) }));
-  return `<div class="rg">${table("🕵️ Great detectives <small>(crew wins)</small>", "Wins", det)}${table("🔪 Night assassins <small>(spy wins)</small>", "Wins", ass)}${table("💰 cUSDT winners <small>(published by the player)</small>", "Won", ern)}</div>
+  const mine = ctx.account ? me() : "";
+  const avatar = (w: string) => `<span class="lb-av" style="--h:${hue(w)}">${w.slice(2, 4).toUpperCase()}</span>`;
+  const you = (w: string) => (w === mine ? `<em class="lb-you">YOU</em>` : "");
+  const board = (cls: string, icon: string, title: string, sub: string, unit: string, items: BItem[], empty: string) => {
+    if (!items.length) return `<section class="lb-card ${cls}"><header><span class="lb-ic">${icon}</span><div><h3>${title}</h3><small>${sub}</small></div></header><div class="lb-empty"><span>👻</span><p>${empty}</p></div></section>`;
+    const top = Math.max(...items.map((i) => i.n), 1);
+    const pod = [1, 0, 2].filter((i) => items[i]).map((i) => {
+      const r = items[i];
+      return `<div class="lb-pod p${i + 1}${r.w === mine ? " me" : ""}" style="--i:${i}">
+        <div class="lb-medal">${MEDAL[i]}</div>${avatar(r.w)}
+        <code>${short(r.w)}</code>${you(r.w)}
+        <b class="lb-val">${r.a}</b><small>${r.g} games${r.pct >= 0 ? ` · ${r.pct}%` : ""}</small>
+        <div class="lb-step"></div></div>`;
+    }).join("");
+    const rest = items.slice(3).map((r, k) => `<li class="${r.w === mine ? "me" : ""}" style="--i:${k + 3};--w:${Math.max(4, Math.round((r.n / top) * 100))}%">
+        <span class="lb-rk">${k + 4}</span>${avatar(r.w)}<code>${short(r.w)}</code>${you(r.w)}
+        <span class="lb-bar"><i></i></span><b>${r.a}</b><small>${r.g}g${r.pct >= 0 ? ` · ${r.pct}%` : ""}</small></li>`).join("");
+    return `<section class="lb-card ${cls}"><header><span class="lb-ic">${icon}</span><div><h3>${title}</h3><small>${sub}</small></div></header>
+      <div class="lb-podium">${pod}</div>${rest ? `<ol class="lb-list">${rest}</ol>` : ""}</section>`;
+  };
+  const pct = (w: number, g: number) => (g > 0 ? Math.round((w / g) * 100) : -1);
+  const det: BItem[] = rows.filter((r) => r.crewWins > 0).sort((a, b) => b.crewWins - a.crewWins || a.crewGames - b.crewGames).slice(0, 10).map((r) => ({ w: r.wallet, a: `${r.crewWins} wins`, n: r.crewWins, g: r.crewGames, pct: pct(r.crewWins, r.crewGames) }));
+  const ass: BItem[] = rows.filter((r) => r.impWins > 0).sort((a, b) => b.impWins - a.impWins || a.impGames - b.impGames).slice(0, 10).map((r) => ({ w: r.wallet, a: `${r.impWins} wins`, n: r.impWins, g: r.impGames, pct: pct(r.impWins, r.impGames) }));
+  const ernRows = rows.filter((r) => r.earnings !== null).sort((a, b) => (b.earnings! > a.earnings! ? 1 : b.earnings! < a.earnings! ? -1 : 0)).slice(0, 10);
+  const ernMax = ernRows.length ? ernRows[0].earnings! : 1n;
+  const ern: BItem[] = ernRows.map((r) => ({ w: r.wallet, a: fmt(r.earnings!) + " cUSDT", n: ernMax > 0n ? Number((r.earnings! * 1000n) / ernMax) / 1000 : 0, g: r.games, pct: -1 }));
+  const totalGames = rows.reduce((t, r) => t + r.games, 0), totalWins = rows.reduce((t, r) => t + r.crewWins + r.impWins, 0);
+  const stat = (ico: string, v: number | string, l: string) => `<div class="lb-stat"><span>${ico}</span><b>${v}</b><small>${l}</small></div>`;
+  return `<div class="lb">
+    <div class="lb-stats">${stat("👥", rows.length, "players")}${stat("🎮", totalGames, "games played")}${stat("🏆", totalWins, "wins recorded")}</div>
+    <div class="lb-grid">
+      ${board("det", "🕵️", "Great detectives", "crew wins", "Wins", det, "No detective yet. Settle a game as crew to take the throne.")}
+      ${board("ass", "🔪", "Night assassins", "spy wins", "Wins", ass, "The night is quiet. Nobody has won as a spy yet.")}
+      ${board("ern", "💰", "cUSDT winners", "published by the player", "Won", ern, "No winnings published yet. Be the first to show off.")}
+    </div>
     <p class="dim">Win counters come from roles the contract verified with KMS signatures. Winnings are encrypted: a wallet only shows up in the cUSDT board if its owner publishes its total.</p>
-    <button class="g" data-act="publish">📣 Publish my winnings</button> <button class="g" data-act="mine">🔓 Show my winnings (decrypt)</button> <span id="pvMine"></span>`;
+    <button class="g" data-act="publish">📣 Publish my winnings</button> <button class="g" data-act="mine">🔓 Show my winnings (decrypt)</button> <span id="pvMine"></span></div>`;
 }
 export async function myWinnings(): Promise<string> { const e = await X.myEarnings(); return e === null ? "n/a" : `${fmt(e)} cUSDT`; }

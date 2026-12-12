@@ -466,3 +466,6 @@ export function updateHostile(dt: number) {
     else { m.rest -= dt; if (m.rest <= 0) { m.burst = g.id === "sniper" ? 1 : g.pellets > 1 ? 1 : g.auto ? 5 : 3; m.cd = 0; } }
   });
 }
+
+/** Bot hô câu lựu đạn ("Zama …!") bằng giọng riêng của mình — dùng cho cú ném mở đường của botBomb.ts (không đụng tới nhịp ném chiến đấu). */
+export const botNadeCall = (i: number) => say(i, nadeLine(), true, true);

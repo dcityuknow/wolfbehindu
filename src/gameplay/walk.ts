@@ -8,8 +8,9 @@ interface Walk { path: [number, number][]; i: number; gx: number; gz: number; ag
 const st = new Map<number, Walk>();
 export const resetWalk = (i?: number) => { if (i === undefined) { for (const k of st.keys()) cancelPath(k); st.clear(); } else { cancelPath(i); st.delete(i); } };
 
-export function walkTo(e: Entity, gx: number, gz: number, dt: number, speed: number, replan = 6): number {
-  const dist = Math.hypot(gx - e.x, gz - e.z); if (dist < 0.05 || (e.freeze ?? 0) > 0) return dist;   // đang khựng vì trúng đạn: đứng yên
+/** Phần tìm đường dùng chung: cập nhật A*, trả về điểm kế tiếp phải đi tới + khoảng cách còn lại tới đích. `reach` = bán kính coi là đã tới điểm đường (bot đi bộ 0,7 m · bot cưỡi ngựa rộng hơn). */
+function steer(e: Entity, gx: number, gz: number, dt: number, replan: number, reach = 0.7) {
+  const dist = Math.hypot(gx - e.x, gz - e.z);
   let s = st.get(e.i);
   s ??= { path: [], i: 0, gx: 1e9, gz: 1e9, age: 99, stuck: 0, lx: e.x, lz: e.z, wait: false, idle: 99 };
   s.age += dt; s.idle += dt;
@@ -19,8 +20,19 @@ export function walkTo(e: Entity, gx: number, gz: number, dt: number, speed: num
     requestPath(e.i, e.x, e.z, gx, gz); s.wait = true; s.gx = gx; s.gz = gz; s.age = 0; s.stuck = 0;   // đang chờ thì cứ đi theo đường cũ / thẳng tới đích
   }
   st.set(e.i, s);
-  while (s.i < s.path.length - 1 && Math.hypot(s.path[s.i][0] - e.x, s.path[s.i][1] - e.z) < 0.7) s.i++;
-  const tgt = s.path[s.i] ?? [gx, gz], dx = tgt[0] - e.x, dz = tgt[1] - e.z, l = Math.hypot(dx, dz);
+  while (s.i < s.path.length - 1 && Math.hypot(s.path[s.i][0] - e.x, s.path[s.i][1] - e.z) < reach) s.i++;
+  return { s, tgt: (s.path[s.i] ?? [gx, gz]) as [number, number], dist };
+}
+/** Bot CƯỠI NGỰA: không tự đi mà chỉ hỏi điểm kế tiếp trên đường A* tới (gx, gz) là đâu (ngựa tự di chuyển bằng vật lý của nó, xem horses.ts › botRideStep). */
+export function pathTarget(e: Entity, gx: number, gz: number, dt: number): [number, number] {
+  const r = steer(e, gx, gz, dt, 5, 3.2);
+  const far = r.s.path.length ? r.s.path[Math.min(r.s.path.length - 1, r.s.i + 1)] : null;   // nhìn trước 1 điểm: ngựa chạy nhanh, cua sớm
+  return (far && r.dist > 8 ? far : r.tgt) as [number, number];
+}
+export function walkTo(e: Entity, gx: number, gz: number, dt: number, speed: number, replan = 6): number {
+  const dist0 = Math.hypot(gx - e.x, gz - e.z); if (dist0 < 0.05 || (e.freeze ?? 0) > 0) return dist0;   // đang khựng vì trúng đạn: đứng yên
+  const { s, tgt } = steer(e, gx, gz, dt, replan);
+  const dx = tgt[0] - e.x, dz = tgt[1] - e.z, l = Math.hypot(dx, dz);
   if (l > 0.02) {
     // NHẢY: phía trước (≤ ~1,2 m) có bậc cao hơn 1 khối → nhảy lên (lực nhảy bằng người chơi; trên không được leo tối đa 2 khối, xem constrain trong characters.ts)
     const gy0 = groundAt(e.x, e.z), ux = dx / l, uz = dz / l;
