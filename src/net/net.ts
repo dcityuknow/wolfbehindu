@@ -38,7 +38,7 @@ export const NETH = {
   onMaster: () => {},                                                   // I just became the bot master (the old one left): resume what it was directing                                       // master: show / hide my WANTED sign
 };
 
-interface Tgt { nq?: number; nu?: number; x: number; y: number; z: number; r: number; l: number; b: number; p: number; a: number; k: number; e: number; h: number; g: number; q: number; u: number; d: number }
+interface Tgt { at?: number; vx?: number; vz?: number; nq?: number; nu?: number; x: number; y: number; z: number; r: number; l: number; b: number; p: number; a: number; k: number; e: number; h: number; g: number; q: number; u: number; d: number }
 const rx = new Map<number, Tgt>();
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -53,8 +53,11 @@ export function startNet(room: string, humanCount: number, offline = false) {
   link.onPeer = (slot, up) => { if (up && slot !== G.slot) sendLook(); if (slot < humanCount && slot !== G.slot) { if (up) { NET.lastSeen.set(slot, NET.t); NET.gone.delete(slot); } else NET.lastSeen.set(slot, NET.t - 100); } NETH.onPeer(slot, up); };
   link.onMsg = onMsg;
   electMaster();
+  // pose out at 20 Hz on a real timer: when the game renders at 25-30 fps the old per-frame accumulator sent only every 2nd-3rd frame (~10 Hz) = visible lag
+  clearInterval(poseTimer); poseTimer = window.setInterval(() => { if (NET.on && NET.link && NET.link.status === "open" && entities[G.slot] && G.phase !== "menu") sendState(); }, 50);
 }
-export function stopNet() { try { NET.link?.close(); } catch { /* ignore */ } NET.link = null; NET.on = false; NET.status = "closed"; netSyncSky(null); rx.clear(); }
+let poseTimer = 0;
+export function stopNet() { clearInterval(poseTimer); try { NET.link?.close(); } catch { /* ignore */ } NET.link = null; NET.on = false; NET.status = "closed"; netSyncSky(null); rx.clear(); }
 
 /** send a discrete event (the slot of the sender is added) */
 export function netSend(m: Msg) { if (NET.on && NET.link) { m.s = G.slot; NET.link.send(m); } }
@@ -86,7 +89,13 @@ function onMsg(m: Msg) {
   const s = m.s as number;
   if (typeof s === "number") NET.lastSeen.set(s, NET.t);
   switch (m.t) {
-    case "s": if (s !== G.slot && s < NET.humanCount) { NET.gone.delete(s); rx.set(s, m as unknown as Tgt); } break;
+    case "s": if (s !== G.slot && s < NET.humanCount) {
+      NET.gone.delete(s);
+      const t = m as unknown as Tgt, prev = rx.get(s);
+      t.at = NET.t;   // arrival time → velocity from the last two packets → dead-reckoning between packets (see applyTgt)
+      if (prev && prev.at !== undefined && NET.t - prev.at > 0.01 && NET.t - prev.at < 0.5) { const dtp = NET.t - prev.at; const vx = (t.x - prev.x) / dtp, vz = (t.z - prev.z) / dtp; t.vx = Math.abs(vx) < 14 ? vx : 0; t.vz = Math.abs(vz) < 14 ? vz : 0; } else { t.vx = 0; t.vz = 0; }
+      rx.set(s, t);
+    } break;
     case "b": if (NET.master !== G.slot) for (const a of m.n as number[][]) { const i = a[0]; if (i === G.slot || isHuman(i)) continue; rx.set(i, { x: a[1], y: a[2], z: a[3], r: a[4], l: a[4], b: 0, a: a[5], p: a[6], h: a[7], u: a[8], q: a[9], d: a[10], k: a[11], e: 0, g: a[12] } as Tgt); } break;
     case "look": if (typeof s === "number" && s !== G.slot && s < NET.humanCount && setPeerLook(s, m.l)) { const e = entities[s]; if (e && !e.dead && !e.out) rebuildOne(e); } break;
     case "f": onFire(m); break;
@@ -156,9 +165,11 @@ function setSeat(e: Entity, q: number) {
 function applyTgt(e: Entity, t: Tgt, dt: number) {
   const u = e.g.userData;
   if (t.d === 1 && e.i < NET.humanCount) { if (!G.dead.has(e.i)) markDead(e.i, () => {}); return; }   // a dead human is a spectator now: their pose is not shown (their body stays where they fell)
-  const k = 1 - Math.exp(-dt * 14), far = Math.hypot(t.x - e.x, t.z - e.z) > 8 || Math.abs(t.y - e.y) > 4;
+  const k = 1 - Math.exp(-dt * 24), far = Math.hypot(t.x - e.x, t.z - e.z) > 8 || Math.abs(t.y - e.y) > 4;
+  // dead-reckoning: keep moving along the last known velocity until the next packet (max 150 ms), so the other player does not "step" at 15-20 Hz or trail behind
+  const age = t.at !== undefined ? Math.min(0.15, NET.t - t.at) : 0, tx = t.x + (t.vx ?? 0) * age, tz = t.z + (t.vz ?? 0) * age;
   if (far) { e.x = t.x; e.y = t.y; e.z = t.z; e.rot = t.r; e.px = NaN; }
-  else { e.x += (t.x - e.x) * k; e.z += (t.z - e.z) * k; e.y += (t.y - e.y) * k; e.rot += wrap(t.r - e.rot) * k; }
+  else { e.x += (tx - e.x) * k; e.z += (tz - e.z) * k; e.y += (t.y - e.y) * k; e.rot += wrap(t.r - e.rot) * k; }
   e.legRot = (e.legRot ?? e.rot); e.legRot += wrap(t.l - e.legRot) * k; e.legBack = !!t.b;
   e.pitch += (t.p - e.pitch) * k; e.aim += (t.a - e.aim) * Math.min(1, dt * 10); if (t.k > e.kick) e.kick = t.k; e.rel = t.e;
   e.hp = t.h; setSeat(e, t.q);
@@ -179,7 +190,7 @@ export function netTick(dt: number) {
     else if (here && NET.gone.has(j)) NET.gone.delete(j);
   }
   electMaster();
-  if ((NET.sendAcc += dt) >= 0.066) { NET.sendAcc = 0; sendState(); }
+  NET.sendAcc = 0;   // pose is sent by a 20 Hz timer (startNet), independent of the render frame rate
   if (isMaster() && (NET.botAcc += dt) >= 0.1) { NET.botAcc = 0; sendBots(); }
   if (isMaster() && (NET.skyAcc += dt) >= 1) { NET.skyAcc = 0; const k = netSkyNow(); netSend({ t: "tm", h: k.h, sr: k.sr, ss: k.ss }); }
   if ((NET.horseAcc += dt) >= (horseBusy() ? 0.066 : 0.12)) {   // ngựa đang được cưỡi / đang nhảy: gửi dày như tư thế người (cú nhảy chỉ kéo dài ~0,6 s)
