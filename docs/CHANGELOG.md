@@ -1,4 +1,10 @@
 
+## Sửa lỗi ví, leaderboard mới, cập nhật tài liệu
+- `web3/provider.ts`: quét ví chờ tối đa 2 s (trước 0,45 s) và chỉ dừng khi danh sách ví ổn định ~400 ms, nên OKX báo danh chậm không còn bị bỏ sót (hết cảnh "chưa cài" phải F5). Luôn thêm `window.okxwallet` nếu EIP-6963 chưa báo OKX; bấm vào ví "chưa cài" sẽ quét lại trước khi báo lỗi.
+- `gameplay/pvpExtras.ts` + `pvp.css`: leaderboard làm lại — podium Top 3, avatar màu theo ví, thanh tiến độ, tỉ lệ thắng, nhãn YOU, thanh thống kê, hiệu ứng vào (tắt khi bật giảm chuyển động). Dữ liệu và logic giữ nguyên.
+- Khôi phục `src/ui/intro.ts`, `src/web3/provider.ts` bị thiếu (game không khởi động được).
+- Tài liệu: thêm `docs/COSMETICS.md`, `MARKET.md`, `PVP.md` (tách từ README); README + ARCHITECTURE thêm `PlayerNames`, `market/`, SDK `@zama-fhe/sdk`, 13 ngôn ngữ.
+
 ## Diện mạo điểm làm task + nhà trại (voxel, thay hình cũ)
 - `world/outposts.ts` (mới): bộ dựng thuần hình học (`buildStation`, `buildCabin`) dùng chung cho `map.ts`, `sanctuary.ts` và bản chụp thử. Mỗi trạm [E] là một tiền đồn nhỏ: nền bê tông 2 tầng + cọc cảnh báo vàng đen + vạch dẫn tới **bàn console có khung bao quanh màn hình** + công trình theo chủ đề: radio = hầm thu phát + cột ăng-ten giàn đỏ trắng + đĩa thu + máy phát điện; decode = bệ thờ 3 bậc, bia khắc 5×5 ký hiệu phát sáng, 2 cột trụ có lư than, vòng rune dưới sàn; fire = trạm biến áp (tháp cách điện + vòng đồng, 2 máy biến áp, hàng rào, biển cảnh báo điện, cột thu lôi); water = tấm giáp thép đóng 5 bu-lông đồng có đèn báo, ống dẫn, van, đồng hồ áp suất, bồn nước; supply = kho mái tôn trên 4 cột, kệ hòm, tủ kỹ thuật cửa mở có ma trận LED, bạt phủ, can xăng, đèn treo.
 - Nhà tranh ở trại phía Tây được thay bằng nhà gỗ (móng đá, tường ván 2 tông, cửa sổ có chớp + ánh đèn, cửa + bậc thềm, hiên, mái hai dốc có hiên đua, ống khói, đèn lồng). Làng bỏ hoang (`sanctuary.ts › ruinedHut`) dùng cùng bộ dựng ở bản đổ nát (`ruin: true`).

@@ -1,4 +1,4 @@
-# Contract architecture (v5)
+# Contract architecture
 
 The single 1000-line contract was split into **focused modules** (one file = one concern) and **separately deployed satellites**.
 Splitting into inherited modules alone would not shrink the bytecode (the EVM limit is per deployed contract, 24,576 bytes),
@@ -21,6 +21,9 @@ contracts/
 ├─ modules/LastWill.sol          encrypted last will of a proven murder victim
 ├─ modules/BribeEscrow.sol       conditional encrypted bribes, verified inside FHE
 ├─ modules/RoomChat.sol          members-only table talk
+├─ modules/PlayerNames.sol       unique on-chain player names (standalone, no FHE; deploy with `npm run deploy:names`)
+├─ market/GameItems.sol          ERC-1155 cosmetic items
+├─ market/ItemAuction.sol        sealed-bid item market (encrypted bids, cUSDT) + system shop; see docs/MARKET.md
 ├─ interfaces/                   ILostIslandGame, IStakeVault (the narrow surfaces between contracts)
 └─ mocks/MockCUSDT.sol           tests only
 ```
@@ -43,4 +46,7 @@ Addresses and ABIs go to `src/config/deployment.json`.
 
 ## Tests
 `npm test` copies `contracts/` into `hh/contracts/` (scripts/sync-hh.mjs) and runs Hardhat with the FHEVM mock:
-`game.test.ts` (game logic), `stake.test.ts` (vault stakes/payouts/refunds), `modules.test.ts` (Quick Match, leaderboard, last will, bounty, bribe, chat, wiring).
+`game.test.ts` (game logic), `stake.test.ts` (vault stakes/payouts/refunds), `modules.test.ts` (Quick Match, leaderboard, last will, bounty, bribe, chat, wiring), `market.test.ts` (sealed-bid auctions).
+
+## Related docs
+[`COSMETICS.md`](COSMETICS.md) · [`MARKET.md`](MARKET.md) · [`PVP.md`](PVP.md)

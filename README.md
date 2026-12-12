@@ -31,6 +31,7 @@
 | `RoomChat` | Members-only table talk | [`0xD1C7d9BEEA31551541183746dBe1596bBE0789B8`](https://sepolia.etherscan.io/address/0xD1C7d9BEEA31551541183746dBe1596bBE0789B8) |
 | `BountyBoard` | Secret personal tasks paid out of the pot | [`0x792f5a894945fCde86b84281C3507927BE0514A8`](https://sepolia.etherscan.io/address/0x792f5a894945fCde86b84281C3507927BE0514A8) |
 | `BribeEscrow` | Conditional encrypted bribes verified inside FHE | [`0x420F2b2363EbCc0fc04540aE70183FeFe8d6B514`](https://sepolia.etherscan.io/address/0x420F2b2363EbCc0fc04540aE70183FeFe8d6B514) |
+| `PlayerNames` | Unique on-chain player names (one per game wallet) | [`0x0d1648562aed6ef7aD94e33C0894e5D5cf80C5bC`](https://sepolia.etherscan.io/address/0x0d1648562aed6ef7aD94e33C0894e5D5cf80C5bC) |
 | `GameItems` | Cosmetic item tokens (ERC-1155): skins, horse armor sets | [`0x17B9950d1d88F5F879027eBD5C602bCDF3d2eeDd`](https://sepolia.etherscan.io/address/0x17B9950d1d88F5F879027eBD5C602bCDF3d2eeDd) |
 | `ItemAuction` | Sealed-bid item market + system shop | [`0xE70176694F423C05CFfEF88bA3dBe8FeD52DD409`](https://sepolia.etherscan.io/address/0xE70176694F423C05CFfEF88bA3dBe8FeD52DD409) |
 | cUSDT (ERC-7984) | Confidential stake token (Zama protocol registry) | [`0x4E7B06D78965594eB5EF5414c357ca21E1554491`](https://sepolia.etherscan.io/address/0x4E7B06D78965594eB5EF5414c357ca21E1554491) |
@@ -78,7 +79,7 @@ Three modes, one engine:
 
 **Controls:** `WASD` move · `Space` jump / swim up · `Shift` roll / dive · `E` interact / deploy parachute · `Q` assassinate (spy) · `Left Click` shoot · `Right Click` aim · `R` reload · `G` grenade · `1–4` weapons · `M` minimap.
 
-**Extra layers** (all optional, all built on the same encrypted core): in-game **chat**, a **last will** for murder victims, a **secret task bounty** paid from the pot, and **bribes** that only pay if you really vote as asked. The UI supports 11 languages (EN, VI, ZH, KO, RU, UK, HI, BN, ID, FIL, NG).
+**Extra layers** (all optional, all built on the same encrypted core): in-game **chat**, a **last will** for murder victims, a **secret task bounty** paid from the pot, and **bribes** that only pay if you really vote as asked. The UI supports 13 languages (EN, VI, ZH, KO, RU, UK, HI, BN, ID, FIL, NG, FR, AR).
 
 ---
 
@@ -176,7 +177,7 @@ A member can register a throw-away session key (kept in the browser) that may pl
 ┌────────────────────────────────────────────────────────────────────┐
 │                   Frontend (Vite + TypeScript + Three.js)          │
 │  ┌──────────────────────┐   ┌───────────────────────────────────┐  │
-│  │  3D Voxel Engine     │   │  Zama Relayer SDK (CDN, 0.4.5)    │  │
+│  │  3D Voxel Engine     │   │  Zama SDK (@zama-fhe/sdk 3.x)     │  │
 │  │  • Island & physics  │   │  • Input encryption (ZKPoK)       │  │
 │  │  • AI squad & combat │   │  • userDecrypt (private role)     │  │
 │  │  • Cutscenes & audio │   │  • publicDecrypt (KMS proofs)     │  │
@@ -201,17 +202,18 @@ A member can register a throw-away session key (kept in the browser) that may pl
 │   ├── core/                     # GameTypes, GameStorage, Room/Play/Meeting/Settlement modules, ModuleApi
 │   ├── stake/StakeVault.sol      # encrypted stakes, pot, payouts, refunds
 │   ├── stats/LostIslandStats.sol # leaderboard + opt-in encrypted earnings
-│   ├── modules/                  # LastWill, RoomChat, BountyBoard, BribeEscrow
+│   ├── modules/                  # LastWill, RoomChat, BountyBoard, BribeEscrow, PlayerNames
+│   ├── market/                   # GameItems (ERC-1155), ItemAuction (sealed-bid market)
 │   ├── interfaces/               # narrow surfaces between contracts
 │   └── mocks/MockCUSDT.sol       # tests only
 ├── hh/                           # Hardhat + FHEVM mock tests (64 tests)
-├── scripts/                      # deploy.mjs · run.mjs (one-command setup) · sync-hh.mjs
+├── scripts/                      # deploy.mjs · run.mjs (one-command setup) · sync-hh.mjs · keeper.mjs · relay.mjs · deploy-names.mjs
 ├── src/
 │   ├── web3/                     # wallet, FHE encrypt/decrypt helpers, chain sync
 │   ├── gameplay/                 # solo rules, combat, meetings, PvP table state
 │   ├── world/                    # Three.js voxel island, weather, characters, cutscenes
 │   ├── ui/                       # HUD, minimap, role-reveal overlays, lobby
-│   └── i18n/                     # 11 languages
+│   └── i18n/                     # 13 languages
 └── docs/                         # ARCHITECTURE · COSMETICS · MARKET · PVP
 ```
 
@@ -254,6 +256,7 @@ npm test
 
 ## 🧩 More Features
 
+* **Player names:** unique on-chain names (3–16 characters, one per game wallet). Deploy with `npm run deploy:names`.
 * **Appearance & wardrobe:** 86 cosmetic items and 16 achievements. Items change looks only, never stats. → [`docs/COSMETICS.md`](docs/COSMETICS.md)
 * **Sealed-bid item market:** ERC-1155 items auctioned with FHE-encrypted bids, paid in cUSDT, with a background keeper that closes and settles auctions. → [`docs/MARKET.md`](docs/MARKET.md)
 * **PvP with friends:** 2–11 real players share one first-person 3D island over a non-secret WebSocket relay; roles, secret kills, and votes stay on-chain and encrypted. → [`docs/PVP.md`](docs/PVP.md)
@@ -264,7 +267,7 @@ npm test
 
 | Criterion | Where to look |
 | :--- | :--- |
-| **Gameplay & UX** | 3D voxel island, parachute drop, campfire meetings, 11 UI languages, no pop-ups during play (session wallets), solo mode for instant play. |
+| **Gameplay & UX** | 3D voxel island, parachute drop, campfire meetings, 13 UI languages, no pop-ups during play (session wallets), solo mode for instant play. |
 | **Confidentiality design** | [What stays encrypted vs. public](#-what-stays-encrypted-vs-public) — roles, kills, ballots, progress and money are encrypted; only the minimum is decrypted. |
 | **Fairness** | On-chain `FHE.randEuint8` role deal + [verification steps](#-verify-the-fairness-yourself) with KMS-checked reveal and settlement. |
 | **Functionality** | Full round on Sepolia: create/join → play → vote → finish → reveal → settle → payout/refund. |
