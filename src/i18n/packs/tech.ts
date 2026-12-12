@@ -10,7 +10,7 @@ export const TECH_EN: Dict = {
   "play.tagSolo": "SOLO", "play.tagPvp": "PvP",
   "play.go": "Deploy", "play.live": "Live from the game engine",
   "tk.close": "Close", "tk.scroll": "Scroll", "tk.back": "Back to the game",
-  "tk.ch.0": "Intro", "tk.ch.1": "Wallets", "tk.ch.2": "Roles", "tk.ch.3": "Voting", "tk.ch.4": "Market", "tk.ch.5": "Summary",
+  "tk.ch.0": "Overview", "tk.ch.1": "Wallets", "tk.ch.2": "Roles", "tk.ch.3": "Voting", "tk.ch.4": "Market", "tk.ch.5": "Summary",
 
   "tk.h.eyebrow": "ZAMA FHE · FULLY HOMOMORPHIC ENCRYPTION",
   "tk.h.title": "A game that computes on secrets",
@@ -70,7 +70,7 @@ export const TECH_VI: Dict = {
   "play.tagSolo": "CHƠI ĐƠN", "play.tagPvp": "PvP",
   "play.go": "Xuất kích", "play.live": "Cảnh quay trực tiếp từ engine game",
   "tk.close": "Đóng", "tk.scroll": "Cuộn xuống", "tk.back": "Quay lại game",
-  "tk.ch.0": "Giới thiệu", "tk.ch.1": "Ví", "tk.ch.2": "Vai trò", "tk.ch.3": "Bỏ phiếu", "tk.ch.4": "Chợ", "tk.ch.5": "Tổng kết",
+  "tk.ch.0": "Tổng quan", "tk.ch.1": "Ví", "tk.ch.2": "Vai trò", "tk.ch.3": "Bỏ phiếu", "tk.ch.4": "Chợ", "tk.ch.5": "Tổng kết",
 
   "tk.h.eyebrow": "ZAMA FHE · MÃ HOÁ ĐỒNG HÌNH TOÀN PHẦN",
   "tk.h.title": "Game biết tính toán trên những bí mật",

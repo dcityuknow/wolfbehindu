@@ -9,11 +9,12 @@ import { publicDecryptPending } from "../web3/fhe";
 import { NO_TARGET, TASKS_PER_PLAYER, seedSquad, restoreSquad } from "../config";
 import { peerLooks, myLookData } from "../profile/apply";
 import { emptyLook } from "../profile/look";
-import { startLobbyLink, stopLobbyLink, slotHere } from "../net/lobbyLink";
+import { startLobbyLink, stopLobbyLink, slotHere, sendLobbyChat, setChatHandler } from "../net/lobbyLink";
 import * as E from "./pvpExtras";
 import { sfx } from "../audio";
 import { ensurePvpSession } from "../web3/operator";
 import * as U from "../ui/pvpUi";
+import { mountCabin, resetCabin, cabinSay } from "../ui/lobbyCabin";
 import { startPvpMatch, pvpStarted, PVPH } from "../net/match";
 import * as N from "../net/names";
 
@@ -31,6 +32,14 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 
 /** Display name of the player in slot i: their registered name, or "Player N" while they have none. */
 const dname = (w: string, i: number) => { const n = S.names[w.toLowerCase()]; return `<span class="pl-nm" title="${esc(n || "Player " + (i + 1))}">${esc(n || "Player " + (i + 1))}</span>`; };
+const pname = (w: string, i: number) => S.names[w.toLowerCase()] || "Player " + (i + 1);
+/** Waiting-room chat: instant over the relay, shown above the soldier's head. */
+function sayInRoom(text: string) {
+  if (S.slot < 0) return;
+  if (!sendLobbyChat(text)) { toast("Chat is not connected yet, try again"); return; }
+  cabinSay(S.slot, text);
+}
+setChatHandler((slot, text) => { if (!cabinSay(slot, text)) toast(`Player ${slot + 1}: ${esc(text)}`); });
 /** outfit of the player sitting in slot i (mine, or the one they sent over the relay; plain nation skin until it arrives) */
 const lk = (i: number) => (i === S.slot ? myLookData() : peerLooks.get(i) ?? emptyLook());
 type View = Awaited<ReturnType<typeof P.roomView>>;
@@ -161,7 +170,7 @@ async function showBoard() {
 
 async function enter(id: bigint) {
   if (!pvpStarted()) { seedSquad(Number(id % 4294967296n)); peerLooks.clear(); }   // every machine draws the same soldier in each seat (same seed the match uses)
-  ctx.roomId = id; S.inRoom = true; S.role = null; S.myStatus = null; S.roles = null; S.statuses = []; S.prevPhase = -1; S.prevDead = null; S.deathTries = 0; E.resetExtras();
+  ctx.roomId = id; S.inRoom = true; S.role = null; S.myStatus = null; S.roles = null; S.statuses = []; S.prevPhase = -1; S.prevDead = null; S.deathTries = 0; E.resetExtras(); resetCabin();
   try { const rv = await P.roomView(id); if (rv.wallets.includes(ctx.account.toLowerCase()) && (rv.phase === PH.Lobby || rv.phase === PH.Playing || rv.phase === PH.Voting)) await ensurePvpSession(id); } catch { /* keep the player's wallet */ }
   await refresh(); clearInterval(S.timer); S.timer = setInterval(() => void refresh(), 6000);
 }
@@ -219,10 +228,9 @@ const roster = (v: View) => `<div class="pv-roster">${v.wallets.map((w, i) => {
 
 function render() {
   const v = S.v; if (!v) return;
-  const link = `${location.origin}${location.pathname}?room=${ctx.roomId}`;
   const stakeChip = v.stake > 0n ? U.chip(`${U.iconSvg("coins")} ${fmt(v.stake)} cUSDT / player`, "gold") : U.chip("Free room", "green");
   const top = `<div class="pv-top"><button class="g" data-act="leave">← Leave table</button>${v.phase === PH.Cancelled ? "" : U.stepper(v.phase)}<span class="sp"></span>${U.chip("Room #" + ctx.roomId)}${stakeChip}</div>`;
-  let main = "";
+  let main = "", cabinSlots = "";
   const pending = v.pendingKind !== PK.None
     ? `<div class="card warn">${U.cardHead(U.ico("scroll", "#ffd24d"), "A decryption proof is waiting", "The KMS has to sign a public value before the game can go on. Anyone can submit it.")}<button class="big" data-act="finishPending">Fetch KMS proof &amp; submit</button></div>` : "";
 
@@ -235,26 +243,20 @@ function render() {
       : i < v.wallets.length
       ? `<div class="pv-slot${i === S.slot ? " me" : ""}">${U.avatar(i, false, "pv-av", lk(i))}<div class="nm">${dname(v.wallets[i], i)}${i === 0 ? `<em class="host">HOST</em>` : ""}${i === S.slot ? `<em class="you">YOU</em>` : ""}</div><code>${short(v.wallets[i])}</code></div>`
       : `<div class="pv-slot empty${i < 2 ? " need" : ""}"><span class="plus">+</span><small>${i < 2 ? "Needed to start" : "Waiting for friends…"}</small></div>`).join("");
-    main = `<div class="pv-grid pv-g-lobby pv-lobby">
-      <div class="pv-stack">
-        <section class="pv-card">${U.cardHead(U.ico("users", "#9fb0ff"), "Players", "2 to 11 players — the remaining soldiers are bots (always 11 on the island). The spy is chosen when the host starts.", U.chip(`${nHere} / ${MAXP}`, can ? "green" : "gold"))}
-          <div class="pv-slots">${slots}</div>
-          <div class="pv-meter"><div class="lbl"><span>${can ? "Ready to start" : `Waiting for ${2 - nHere} more player${2 - nHere === 1 ? "" : "s"}`}</span><span>minimum 2</span></div>
-            <div class="pv-bar${can ? "" : " warn"}"><i style="width:${Math.round((nHere / MAXP) * 100)}%"></i><u style="left:${(2 / MAXP) * 100}%"></u></div></div></section>
-        ${E.chatCard(v, S.slot)}
-      </div>
-      <section class="pv-card">
-        <div class="pv-code"><div class="l">ROOM CODE</div><div class="c">${ctx.roomId}</div>
-          <div class="btns"><button class="g" data-act="copycode">📋 Copy ID</button><button class="g" data-act="copylink">🔗 Copy invite link</button></div></div>
-        <p class="dim" style="text-align:center;margin-top:10px">Send the ID or link to friends. They open <b>Join a room</b> and enter it.</p>
-        <ul class="pv-info"><li>Players<b>${nHere} / ${MAXP}</b></li><li>Entry stake<b${v.stake > 0n ? ` class="gold"` : ""}>${v.stake > 0n ? fmt(v.stake) + " cUSDT" : "Free"}</b></li><li>Visibility<b>${v.isPublic ? "⚡ Public (Quick Match)" : "🔒 Private"}</b></li></ul>
-        <div class="pv-link"><input readonly value="${esc(link)}" onclick="this.select()" aria-label="Invite link"></div>
-        <div class="pv-btnrow col" style="margin-top:14px">
-          ${mayStart ? `<button class="big go" data-act="start" ${can ? "" : "disabled"}>${can ? "▶ Start the game" : "Need at least 2 players"}</button><p class="dim" style="text-align:center">Deals the encrypted roles with FHE.</p>` : `<div class="pv-note">${U.iconSvg("users")}<span>Waiting for the host to start…${v.isPublic ? " Anyone in a public lobby can start it 2 minutes after it opened." : ""}</span></div>`}
-          ${isHost && v.stake > 0n ? `<button class="g" data-act="cancel">Cancel room (refunds)</button>` : ""}
-          ${v.stake > 0n && !isHost ? `<button class="g" data-act="cancel">Cancel (only after 24h)</button>` : ""}
-        </div>
-      </section></div>`;
+    const crew = v.wallets.map((w, i) => here[i] ? `<span class="pl-crewman${i === S.slot ? " me" : ""}" style="--c:${U.hex(i)}"><i></i><b>${esc(pname(w, i))}</b>${i === 0 ? `<em>HOST</em>` : ""}<code>${short(w)}</code></span>` : "").join("");
+    cabinSlots = `<div class="pv-slots">${slots}</div>`;
+    main = `<section class="pv-card pl-cabin">
+        <div class="pl-cabin-top"><h3>✈ Boarding · Room #${ctx.roomId}</h3><span>2 to ${MAXP} players, empty seats become bots</span>${U.chip(`${nHere} / ${MAXP}`, can ? "green" : "gold")}</div>
+        <div id="pvCabin" class="pl-cabin-view"></div>
+        <div class="pl-cabin-foot"><div class="pl-crew">${crew}</div>
+          ${mayStart ? `<button class="big go" data-act="start" ${can ? "" : "disabled"}>${can ? "▶ Start the game" : "Need at least 2 players"}</button>` : `<div class="pv-note">${U.iconSvg("users")}<span>Waiting for the host to start…${v.isPublic ? " Anyone in a public lobby can start it 2 minutes after it opened." : ""}</span></div>`}
+        </div></section>
+      <section class="pv-card pl-roombar">
+        <span class="pl-codechip">Room code <b>${ctx.roomId}</b></span>
+        <button class="g" data-act="copycode">📋 Copy ID</button><button class="g" data-act="copylink">🔗 Copy invite link</button>
+        <span class="pl-kv">Players<b>${nHere} / ${MAXP}</b></span><span class="pl-kv">Entry<b${v.stake > 0n ? ` class="gold"` : ""}>${v.stake > 0n ? fmt(v.stake) + " cUSDT" : "Free"}</b></span><span class="pl-kv">Visibility<b>${v.isPublic ? "⚡ Public" : "🔒 Private"}</b></span>
+        ${v.stake > 0n ? `<button class="g pl-cancel" data-act="cancel">${isHost ? "Cancel room (refunds)" : "Cancel (only after 24h)"}</button>` : ""}
+      </section>`;
   } else if (v.phase === PH.Playing) {
     const dead = S.myStatus === 0, tasks = getN("tasks"), acted = getN("acted") >= v.round;
     const roleTxt = S.role === null ? `<span class="dim">Decrypting your role…</span>` : S.role === 1 ? `<p>You are the <b class="bad">SPY</b>.<br><span class="dim">Nobody else can see this.</span></p>` : `<p>You are a <b class="ok">Commando</b>.<br><span class="dim">Nobody else can see this.</span></p>`;
@@ -330,6 +332,11 @@ function render() {
   const focusId = (document.activeElement as HTMLElement | null)?.id ?? "";
   body().innerHTML = `${top}${main}
     ${stalled ? `<div class="pv-btnrow end" style="margin-top:16px"><button class="g" data-act="abort">Abort stalled game (after 2 days) &amp; refund</button></div>` : ""}${logBox(keepLog)}`;
+  const cabin = document.getElementById("pvCabin");
+  if (cabin) {
+    const seats = v.wallets.flatMap((w, i) => (slotHere(i) ? [{ slot: i, name: pname(w, i), host: i === 0, me: i === S.slot, look: lk(i) }] : []));
+    if (!mountCabin(cabin, String(ctx.roomId), seats, sayInRoom)) { cabin.innerHTML = cabinSlots; cabin.classList.add("plain"); }
+  }
   for (const [n, val] of [["vote", keepVote], ["tgt", keepTgt]] as const) if (val !== null) { const r = document.querySelector<HTMLInputElement>(`input[name=${n}][value="${val}"]`); if (r) r.checked = true; }
   for (const [id, val] of Object.entries(keepIn)) { const el = document.getElementById(id) as HTMLInputElement | null; if (el && val !== "") el.value = val; }
   if (focusId) { const f = document.getElementById(focusId) as HTMLInputElement | null; if (f && "value" in f) { f.focus(); try { f.setSelectionRange(f.value.length, f.value.length); } catch { /* select / number inputs */ } } }

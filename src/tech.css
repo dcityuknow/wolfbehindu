@@ -162,3 +162,8 @@ html.tk-lock #ob{overflow:hidden}
 #tkv .tk-3d.tall{height:420px;margin-top:26px}#tkv .tk-3d.sm{height:300px;margin-bottom:22px}
 #tkv .tk-vis{padding:12px}#tkv .tk-vis .tk-3d{height:340px}
 @media(max-width:980px){#tkv .tk-3d,#tkv .tk-vis .tk-3d{height:300px}#tkv .tk-3d.tall{height:320px}}
+
+/* trạng thái ví / mạng nằm trong bảng Wallet */
+#gw .gwchk{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 10px}
+#gw .gwchk .chip{display:inline-flex;align-items:center;margin:0;padding:5px 10px;border-radius:999px;font-size:12px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#cdd6ff}
+#gw .gwchk .chip:empty{display:none}

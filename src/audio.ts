@@ -322,6 +322,12 @@ export const bombSfx = {
   }),
   beep: safe((last: boolean = false) => { tone(last ? 1500 : 1100, last ? 0.5 : 0.13, 0.16, "square"); thump(80, 50, 0.12, 0.3); }),
   nuke: safe(() => { boom(0); boom(0); thump(70, 16, 3.2, 1.6); hiss(1800, 0.5, 0.9, "lowpass"); hiss(300, 4, 0.7, "lowpass", 0.2); boom(60); }),
+  /** Sóng xung kích quét qua đảo: ầm trầm kéo dài + tiếng nén khí. */
+  wave: safe(() => { thump(46, 16, 5, 1.1); hiss(220, 6, 0.8, "lowpass", 0.1); hiss(90, 8, 0.7, "lowpass", 0.6); }),
+  /** Đất đá vỡ vụn: nhiều tiếng rền/nứt rời rạc trong `d` giây. */
+  crumble: safe((d: number = 8) => { for (let k = 0; k < 22; k++) { const t = Math.random() * d; hiss(250 + Math.random() * 1100, 0.5 + Math.random() * 0.9, 0.3 + Math.random() * 0.25, "bandpass", t); if (k % 3 === 0) thump(70 + Math.random() * 40, 22, 0.7, 0.45, t); } }),
+  /** Biển nuốt hòn đảo: tiếng nước ào kéo dài, dâng rồi lắng. */
+  sink: safe((d: number = 14) => { hiss(700, d, 0.4, "lowpass", 0.2); hiss(2400, d * 0.7, 0.14, "bandpass", 1.2); thump(38, 20, d * 0.5, 0.5, 0.5); }),
   seal: safe(() => { thump(110, 45, 0.5, 0.9); hiss(1200, 0.12, 0.4, "highpass"); tone(196, 1.6, 0.1, "sine", 0.2); tone(294, 1.5, 0.08, "sine", 0.35); tone(392, 1.8, 0.07, "sine", 0.5); }),
 };
 

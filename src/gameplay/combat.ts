@@ -8,6 +8,7 @@ import { W, M, MV, refillAmmo, resetNade } from "../weaponState";
 import { entities, me, suitMat, layEntity, reviveEntity, markDead } from "../world/characters";
 import { rig, muzzleWorld, magWorld, nadeWorld, firstNow, viewGuns } from "../world/camera";
 import { camera, scene, canvasEl } from "../world/scene";
+import { BOMB } from "../world/cineState";
 import { wallMeshes, WALLS, intersectWalls } from "../world/map";
 import { voxelRay } from "../world/voxhit";
 import { bulletRay, type TreeRec, type TreeBox } from "../world/shootable";
@@ -346,6 +347,7 @@ export function updateCombat(dt: number) {
   }
 
   const g = GUNS[W.cur];
+  if (BOMB.active) M.left = M.pressed = false;   // cảnh bom đang chiếu: không bắn súng / ném lựu đạn
   if (ok && canAim() && busy() && M.pressed) busyHint();
   if (ok && canAim() && !busy() && !W.nade && W.lock <= 0 && W.reload <= 0 && W.cd <= 0 && (g.auto ? M.left : M.pressed)) {
     if (W.ammo[W.cur] > 0) fire(); else { if (M.pressed) sfx.empty(); startReload(); }
@@ -392,7 +394,7 @@ export function resetRound() {
 }
 
 export function initCombat() {
-  canvasEl.addEventListener("mousedown", (e) => { if (e.button === 0) { M.left = true; M.pressed = true; } if (e.button === 2) M.right = true; });
+  canvasEl.addEventListener("mousedown", (e) => { if (BOMB.active) return; if (e.button === 0) { M.left = true; M.pressed = true; } if (e.button === 2) M.right = true; });
   addEventListener("mouseup", (e) => { if (e.button === 0) M.left = false; if (e.button === 2) M.right = false; });
   canvasEl.addEventListener("contextmenu", (e) => e.preventDefault());
   addEventListener("mousemove", (e) => { M.x = e.clientX; M.y = e.clientY; });

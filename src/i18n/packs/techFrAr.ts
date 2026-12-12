@@ -4,7 +4,7 @@ import type { Dict, Lang } from "../index";
 export const TECH_FRAR: Partial<Record<Lang, Dict>> = {
   fr: {
     "tk.close": "Fermer", "tk.scroll": "Défiler", "tk.back": "Retour au jeu",
-    "tk.ch.0": "Intro", "tk.ch.1": "Portefeuilles", "tk.ch.2": "Rôles", "tk.ch.3": "Vote", "tk.ch.4": "Marché", "tk.ch.5": "Résumé",
+    "tk.ch.0": "Aperçu", "tk.ch.1": "Portefeuilles", "tk.ch.2": "Rôles", "tk.ch.3": "Vote", "tk.ch.4": "Marché", "tk.ch.5": "Résumé",
     "tk.h.eyebrow": "ZAMA FHE · CHIFFREMENT TOTALEMENT HOMOMORPHE",
     "tk.h.title": "Un jeu qui calcule sur des secrets",
     "tk.h.sub": "Rôles, cibles, votes et enchères restent chiffrés — même pendant que la blockchain calcule avec eux. Personne ne peut regarder : ni les joueurs, ni les validateurs, ni nous.",
@@ -54,7 +54,7 @@ export const TECH_FRAR: Partial<Record<Lang, Dict>> = {
   },
   ar: {
     "tk.close": "سكّر", "tk.scroll": "انزل", "tk.back": "ارجع عاللعبة",
-    "tk.ch.0": "مقدّمة", "tk.ch.1": "المحافظ", "tk.ch.2": "الأدوار", "tk.ch.3": "التصويت", "tk.ch.4": "السوق", "tk.ch.5": "الخلاصة",
+    "tk.ch.0": "نظرة عامة", "tk.ch.1": "المحافظ", "tk.ch.2": "الأدوار", "tk.ch.3": "التصويت", "tk.ch.4": "السوق", "tk.ch.5": "الخلاصة",
     "tk.h.eyebrow": "ZAMA FHE · تشفير متماثل بالكامل",
     "tk.h.title": "لعبة بتحسب على أسرار",
     "tk.h.sub": "الأدوار وأهداف القتل والأصوات والمزايدات بتضل مشفّرة — حتى وقت الـ blockchain عم تحسب فيها. حدا ما بيقدر يتطلّع: لا اللاعبين ولا الـ validators ولا نحنا.",

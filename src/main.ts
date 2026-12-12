@@ -47,7 +47,7 @@ import { canvasEl } from "./world/scene";
 import { lethal, friendlyKill } from "./gameplay/actions";
 import { cineUpdate } from "./world/cine3d";
 import { updateHostile } from "./gameplay/hostile";
-import { CINE } from "./world/cineState";
+import { CINE, BOMB } from "./world/cineState";
 import { tribunalUpdate } from "./gameplay/tribunal";
 import { preloadVoices } from "./meetVoice";
 import { tickDeath } from "./ui/deathSeq";
@@ -70,6 +70,7 @@ const TWIST_MAX = 1.35, TWIST_WALK = 1.0;   // rad: thân vặn tối đa so v�
 function update(dt: number) {
   const m = me();
   if (G.phase !== "menu") { const mn = $("#menu"); if (mn.style.display !== "none") mn.style.display = "none"; }   // chốt chặn: đang trong ván thì màn chờ luôn ẩn
+  { const dc = $("#disc"), want = G.phase === "menu" ? "" : "none"; if (dc.style.display !== want) dc.style.display = want; }   // dòng "not audited by Zama" chỉ hiện ở dashboard, vào ván thì ẩn
   if (G.phase !== "play") { MV.roll = 0; MV.swimming = false; MV.swimK = 0; MV.inWater = false; MV.depth = 0; MV.under = false; MV.air = 1; }
   if (G.phase === "play") {
     MV.rollCd = Math.max(0, MV.rollCd - dt);
@@ -170,7 +171,7 @@ function update(dt: number) {
   updateDayCycle(dt);   // giờ thật của người chơi (IP → múi giờ + vị trí): nắng/trăng/sao/màu trời/sương; nhường cho cảnh phim khi CINE.active
   if (!CINE.hero) followSun(m.x, m.y, m.z);   // cú máy bung dù tự đặt đèn mặt trời (backlight)
   torch.position.set(m.x, m.y + 3, m.z);
-  if (!CINE.active) (scene.fog as THREE.FogExp2).density = G.ghost ? LIGHT.fogGhost : LIGHT.fogPlay;
+  if (BOMB.active) (scene.fog as THREE.FogExp2).density = BOMB.fog; else if (!CINE.active) (scene.fog as THREE.FogExp2).density = G.ghost ? LIGHT.fogGhost : LIGHT.fogPlay;
   updateWater(dt, tNow);      // lặn + nín thở + màn nước + âm thanh nước (sau camera và sau khi đặt sương)
   updateBlizzard(dt, tNow);   // gió thổi + tuyết bay trên đỉnh núi
 }

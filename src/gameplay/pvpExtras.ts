@@ -26,7 +26,7 @@ export function resetExtras() {
 /** Poll the cheap, signature-free state of every extra (decrypting anything is always an explicit click). */
 export async function loadExtras(v: View, slot: number) {
   const jobs: Promise<unknown>[] = [];
-  if (hasModule("chat") && v.phase <= 3 && slot >= 0) {
+  if (hasModule("chat") && v.phase > 0 && v.phase <= 3 && slot >= 0) {
     jobs.push(X.chatHistory().then((m) => { if (XS.seenChat && m.length > XS.seenChat) sfx.tick(); XS.seenChat = m.length; XS.chat = m; }));
   }
   if (hasModule("will") && v.phase >= 1 && v.phase <= 4 && slot >= 0) {
