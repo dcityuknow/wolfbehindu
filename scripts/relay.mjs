@@ -72,7 +72,7 @@ export const relayStats = () => ({ rooms: rooms.size, sockets: [...rooms.values(
 // Standalone:  node scripts/relay.mjs
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const port = Number(process.env.PORT || 8787);
-  const server = http.createServer((req, res) => { if (namesHandler(req, res) || lobbiesHandler(req, res)) return; res.writeHead(200, { "content-type": "text/plain" }); res.end("Lost Island relay OK " + JSON.stringify(relayStats()) + "\n"); });
+  const server = http.createServer((req, res) => { if (namesHandler(req, res) || lobbiesHandler(req, res)) return; res.writeHead(200, { "content-type": "text/plain" }); res.end("Z Delta-Wolfbehindu relay OK " + JSON.stringify(relayStats()) + "\n"); });
   attachRelay(server);
-  server.listen(port, () => console.log(`✓ Lost Island relay listening on ws://0.0.0.0:${port}/relay`));
+  server.listen(port, () => console.log(`✓ Z Delta-Wolfbehindu relay listening on ws://0.0.0.0:${port}/relay`));
 }

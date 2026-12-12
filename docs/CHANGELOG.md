@@ -1,14 +1,9 @@
+## Cảnh xử bắn gián điệp: dây trói làm lại
+- `world/ropeFx.ts` (mới): dây thừng bện thật (ống tròn có vân xoắn) quấn nhiều vòng sát nhau, đi theo bao lồi bo góc của thân cây + cơ thể nên ôm khít cả hai; có nút thắt ở phía trước và hai đầu dây thừa rủ xuống. Chỉ phụ thuộc `three`.
+- `gameplay/tribunal.ts`: thay 3 "khung chữ nhật" hộp dẹt lơ lửng bằng 3 băng dây (gối · hông/cổ tay · ngực ôm luôn hai cánh tay). Dây quấn dần từng vòng rồi mới thắt nút (kèm `sfx.pin`), thay vì hiện ra cả khung.
+- `makeTree` nhận `yaw`: thân cây xoay cùng hướng người bị trói, nên mặt cây luôn song song với lưng người (trước đây góc thân cây có thể đâm xuyên lưng). Khoảng cách người–tâm cây 0,68 → `TREE_OFF` = 0,62 m cho khít.
+- Không đổi luật chơi, contract, lời thoại hay camera; chỉ ngoại hình + nhịp trói (~2,4 s thay vì 2,1 s).
 
-## v5.8 — bot lính biết thu phục / cưỡi / nhảy ngựa + ném bom phá rừng mở đường
-**Bot cưỡi ngựa (solo lẫn PvP)** — trước đây ngựa chỉ dành cho người chơi, bot hoàn toàn không biết tới ngựa.
-- `gameplay/botHorse.ts` (mới): vòng đời của bot với ngựa: đi tuần ngẫu nhiên → THẤY ngựa hoang trong tầm 32 m (không bị vật cản che) → chạy lại → đứng yên thu phục `HORSE.tameTime` giây (ngựa dịu lại, quay mặt về phía bot, có tia sáng) → leo lên yên → phi ngẫu nhiên giữa các điểm tuần tra (đường A*, tăng tốc dần tới x3 như người chơi) → cưỡi 28–65 s rồi xuống đi bộ. Tối đa `MAX_ENGAGED` = 5 bot cùng lúc để không biến cả đội thành kỵ binh. Bot chỉ thu phục ngựa hoang; ngựa người chơi đã thu phục thì không đụng tới; mỗi ngựa chỉ một bot nhắm tới.
-- Có họp: bot đang cưỡi phi thẳng về lửa trại, tới gần (hoặc còn < 6 s) thì xuống ngựa để vào ghế. Bị bắn / choáng / chết / hết ván / người chơi giành ngựa: xuống ngay.
-- `world/horses.ts`: phần thân cho bot — `botFindHorse`, `botTame`, `botMount`, `botRideStep` (cùng luật `rideStep` của người chơi: **tự nhảy** khi đang đà gần tối đa gặp vật cản, **nhảy** khi bị chặn bởi vật cản thấp / bậc cao hơn 1 khối ≤ `maxRise`, cua gắt thì phanh; kẹt > 2,2 s thì xuống ngựa đi bộ), `botDismount`. Thêm trường `bot / own / tb / stk / hf` cho ngựa.
-- `world/riders.ts` (mới): `RID` = ai đang cưỡi ngựa nào (người chơi, bot, và người/bot máy khác). `characters.ts` vẽ tư thế ngồi yên ngựa cho MỌI lính cưỡi (trước chỉ mình), không đẩy nhau (`separate`), `footsteps.ts` bỏ tiếng bước chân, `main.ts` không áp trọng lực lên người đang cưỡi.
-- PvP: bot do bot-master điều khiển; bản tin ngựa `hz` thêm phần tử [13] = chỉ số lính đang ngồi trên yên + cờ "có người cưỡi" tính cả bot → máy khác thấy bot cưỡi đúng tư thế và đúng vị trí. Người thật bấm E giành ngựa với bot thì bot nhường. Không đổi contract / relay.
-- `gameplay/walk.ts`: tách phần tìm đường A* thành `steer()` dùng chung; thêm `pathTarget()` cho bot cưỡi ngựa (`walkTo` giữ nguyên hành vi).
-**Bot ném bom mở đường** — `gameplay/botBomb.ts` (mới): lâu lâu (mỗi bot 30–80 s lần đầu, sau đó 70–160 s, tối đa 3 quả / bot / ván), bot đang đi tuần thấy RỪNG RẬP RẠP (≥ 5 cây trong bán kính 6 m) chắn trên đường tới điểm tuần tra thì dừng, quay về phía đó, hô "Zama grenade!" rồi ném (cây trong vùng nổ trụi lá / gãy thân / bắt lửa). **Không có độ trễ chung giữa các bot**: mỗi bot đếm giờ riêng và khi một bot ném thì bot rảnh gần đó (50 %) ném CÙNG LÚC vào khu rừng. Không ném khi người chơi / ngựa / bot khác trong vùng nổ, không ném gần lửa trại, trạm, nhà, mặt nước. Dùng lựu đạn riêng (không trừ lựu đạn chiến đấu của `hostile.ts`, thêm `botNadeCall` export).
-- Tinh chỉnh ở đầu `botHorse.ts` (`SEE`, `MAX_ENGAGED`, `RIDE_T`, `REST_T`) và `botBomb.ts` (`DENSE`, `DENSE_R`, `FIRST`, `NEXT`, `MAX_PER_BOT`).
 
 ## Sửa lỗi ví, leaderboard mới, cập nhật tài liệu
 - `web3/provider.ts`: quét ví chờ tối đa 2 s (trước 0,45 s) và chỉ dừng khi danh sách ví ổn định ~400 ms, nên OKX báo danh chậm không còn bị bỏ sót (hết cảnh "chưa cài" phải F5). Luôn thêm `window.okxwallet` nếu EIP-6963 chưa báo OKX; bấm vào ví "chưa cài" sẽ quét lại trước khi báo lỗi.
@@ -188,7 +183,7 @@
 
 # Development changelog (old README, kept for history)
 
-# Lost Island — Paratroopers, Storm, Desert Island & a Spy (3D + Zama FHEVM, Vite + TypeScript)
+# Z Delta-Wolfbehindu — Paratroopers, Storm, Desert Island & a Spy (3D + Zama FHEVM, Vite + TypeScript)
 
 **Story:** ALPHA Squad parachutes into a secret mission zone, is blown by a storm onto a desert island and loses contact; 1 of the 4+ survivors is a spy. All text/dialogue/cutscene lives in `src/story.ts` (the game is fully in English).
 
