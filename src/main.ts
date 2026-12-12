@@ -9,6 +9,7 @@ import { updateSanctuary } from "./world/sanctuary";
 import { updateDoors } from "./world/nddoors";
 const DW: [number, number, number, boolean][] = Array.from({ length: 64 }, () => [0, 0, 0, false]);
 import { updateDebris } from "./world/debris";
+import { updateNdBreak } from "./world/ndBreak";
 import { updateFire } from "./world/fire";
 import { navPump } from "./world/nav";
 import { warmFx } from "./world/fx";
@@ -165,7 +166,7 @@ function update(dt: number) {
     if (ej.t > 3) { e.g.scale.setScalar(1); ejecting.cur = null; ej.done(); }
   }
   shake.v = Math.max(0, shake.v - dt);
-  tNow += dt; updateFx(dt); updateDebris(dt); updateFire(dt); updateWeaponHud(); updateMinimap(dt); animateCrew(dt, tNow); tribunalUpdate(dt); updateMap(tNow, dt); updateSanctuary(tNow); { let n = 0; for (const e of entities) { if (e.dead || e.out) continue; const t = DW[n++]; t[0] = e.x; t[1] = e.z; t[2] = e.y; t[3] = e.i !== G.slot; } updateDoors(dt, DW, n); } updateTerrain(tNow, dt);
+  tNow += dt; updateFx(dt); updateDebris(dt); updateNdBreak(dt); updateFire(dt); updateWeaponHud(); updateMinimap(dt); animateCrew(dt, tNow); tribunalUpdate(dt); updateMap(tNow, dt); updateSanctuary(tNow); { let n = 0; for (const e of entities) { if (e.dead || e.out) continue; const t = DW[n++]; t[0] = e.x; t[1] = e.z; t[2] = e.y; t[3] = e.i !== G.slot; } updateDoors(dt, DW, n); } updateTerrain(tNow, dt);
   cineUpdate(dt); tickDeath(dt);
   updateHorses(dt, tNow);   // 11 con ngựa hoang rải khắp đảo (world/horses.ts)
   updateCamera(dt, tNow, shake.v); updateBomb(dt);   // updateBomb: cảnh vỡ vỏ tượng → lộ bom → nổ (tự đặt camera khi chạy)

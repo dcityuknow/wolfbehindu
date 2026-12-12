@@ -201,3 +201,8 @@
 #pvp .pl-roombar button.pl-cancel{margin-left:auto}
 @keyframes plsay{from{opacity:0;margin-top:8px}}
 @media (max-width:640px){#pvp .pl-cabin-foot button.big{flex:1 1 100%}.pl-cabin-view{height:58vh}}
+
+/* realtime server picker (Server 1 / Server 2) */
+.pl-srvrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px}
+#pvp .pl-srv{padding:7px 12px;font-size:13px;font-weight:700;border-radius:10px;border:1px solid rgba(143,160,255,.35);background:rgba(20,28,82,.7);color:inherit;cursor:pointer}
+#pvp .pl-srvrow .pl-hint{margin:0;font-size:12px}

@@ -96,7 +96,11 @@ export function stopAllVoices() { [...live].forEach((c) => c.stop()); try { if (
 /** Câu hô ngoài chiến trường: file mp3 Kokoro của chính lính đó (public/voice/bark/<lính>_<slug>.mp3). */
 export const barkUrl = (i: number, text: string) => `voice/bark/${i}_${text.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "")}.mp3`;
 let barkCur: Clip | null = null;
-export function playBark(i: number, text: string, shout: boolean, pitch: number) {
+/** dist = khoảng cách (m) từ người nghe tới lính đang hô: gần → to, xa → nhỏ dần, quá tầm (hô to 60 m, nói thường 40 m) → KHÔNG nghe. dist = 0: như cũ (tiếng của chính mình). */
+export function playBark(i: number, text: string, shout: boolean, pitch: number, dist = 0) {
+  const R = shout ? 60 : 40;
+  if (dist >= R) return;   // quá xa: không phát (và cũng không cắt câu hô của lính ở gần đang phát)
+  const k = dist <= 0 ? 1 : (1 / (1 + dist / 10)) * (1 - dist / R);
   barkCur?.stop();
-  barkCur = playClip(barkUrl(i, text), { text, gain: shout ? 1.25 : 1, pan: 0, lang: "en-US", pitch, onEnd: () => {} });
+  barkCur = playClip(barkUrl(i, text), { text, gain: (shout ? 1.25 : 1) * k, pan: 0, lang: "en-US", pitch, onEnd: () => {} });
 }

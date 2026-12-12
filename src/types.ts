@@ -6,7 +6,8 @@ export interface Entity { i: number; g: THREE.Group; x: number; z: number; rot: 
   /** vị trí hợp lệ ở lần va chạm trước (để chặn leo vách / lội xuống biển) */ px: number; pz: number;
   /** hướng CHÂN (rad) + đang lùi: thân (rot) xoay theo chuột, chân giữ nguyên tới khi di chuyển */ legRot?: number; legBack?: boolean;
   /** giây còn lại bị khựng do trúng đạn (khuỵu gối, giật mình): bot không đi lại trong lúc này */ freeze?: number;
-  hp: number; stun: number; aim: number; pitch: number; kick: number; rel: number; flash: number }
+  hp: number; stun: number; aim: number; pitch: number; kick: number; rel: number; flash: number;
+  /** PvP (người chơi ở máy khác): giai đoạn lựu đạn 0 = cầm súng · 1 = móc túi · 2 = giữ / giật chốt · 3 = vung tay ném · nu = tiến độ của giai đoạn đó (giây) · nlast = bản tin đã áp */ nq?: number; nu?: number; nlast?: object }
 export interface Body { x: number; z: number; g: THREE.Group; own?: boolean; pose?: number; yaw?: number }
 export interface Station { x: number; z: number; type: TaskType; m: THREE.Mesh; active: boolean; done: boolean }
 export interface GameState {

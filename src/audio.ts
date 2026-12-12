@@ -117,9 +117,10 @@ function sniperShot(vol: number) {
   tone("sine", 150, 30, 0.9, 1.5); tone("sawtooth", 900, 70, 0.14, 0.7); tone("square", 320, 50, 0.35, 0.3);
 }
 /** Tiếng nổ lựu đạn của game tham khảo: nhiều lớp + vang vọng. dist = khoảng cách tới người nghe (m). */
-function boom(dist: number) {
+function boom(dist: number, range = 90) {
+  if (dist >= range) return;   // nổ quá xa: không nghe gì (range = Infinity cho cảnh kịch bản: nghe toàn đảo)
   const a = A(), B = boomBus(a), n = a.currentTime, bus = a.createGain();
-  bus.gain.value = 0.3 + 2.2 / (1 + dist / 8);   // xa vẫn nghe tiếng ầm, gần thì cực lớn
+  bus.gain.value = range === Infinity ? 0.3 + 2.2 / (1 + dist / 8) : (2.5 / (1 + dist / 8)) * (1 - dist / range);   // gần thì cực lớn, xa nhỏ dần về 0 ở mép tầm nghe
   bus.connect(B.comp); bus.connect(B.send);
   const ns = a.createBufferSource(), lp = a.createBiquadFilter(), ng = a.createGain(); ns.buffer = noise2(a); lp.type = "lowpass";
   lp.frequency.setValueAtTime(4000, n); lp.frequency.exponentialRampToValueAtTime(90, n + 1.6);
@@ -159,7 +160,8 @@ function wadeSnd(k = 1) {
   noiseBurst("lowpass", 800, 160, 0.24, 0.3 * k, 0.5, 0.02);                    // nước xào xạc, mềm, không chói
 }
 /** Hệ số to nhỏ theo khoảng cách tới người nghe (game tham khảo dùng loa 3D; ở đây chỉ giảm âm lượng). */
-const nearK = (d: number) => 2.5 / (1 + d / 8);
+/** Quá tầm nghe thì im hẳn: giữ nguyên tới 50 m rồi nhỏ dần về 0 ở 80 m. */
+const nearK = (d: number) => (d >= 80 ? 0 : (2.5 / (1 + d / 8)) * (d <= 50 ? 1 : (80 - d) / 30));
 
 export const sfx = {
   /** Tiếng bắn: pistol / rifle (AK) / sniper, đúng như game tham khảo. v = hệ số to nhỏ (bot ở xa nhỏ hơn). */
@@ -169,7 +171,21 @@ export const sfx = {
   swap: safe(() => hiss(3000, 0.05, 0.22, "bandpass")),
   roll: safe(() => { hiss(700, 0.22, 0.35, "lowpass"); thump(160, 70, 0.12, 0.3, 0.3); }),   // vút gió + tiếp đất
   pin: safe(() => snd(240, 0.08, "sine", 0.03)),            // giật chốt lựu đạn (game tham khảo)
-  nadeThrow: safe(() => snd(300, 0.1, "sine", 0.04)),       // vung tay ném
+  /** Kính vỡ: "xoảng" chói rồi loạt mảnh kính rơi leng keng. v = hệ số to nhỏ (xa thì nhỏ). */
+  glassBreak: safe((v: number = 1) => {
+    noiseBurst("highpass", 2600, 7000, 0.22, 0.5 * v, 0.7, 0);
+    noiseBurst("bandpass", 4200, 2200, 0.35, 0.25 * v, 1.2, 0.02);
+    tone2("sine", 3100, 2400, 0.09, 0.16 * v, 0);
+    for (let i = 0; i < 7; i++) { const f = 2200 + Math.random() * 4200; tone2("sine", f, f * 0.93, 0.05 + Math.random() * 0.09, (0.05 + Math.random() * 0.06) * v, 0.05 + Math.random() * 0.6); }
+  }),
+  /** Ghế gỗ gãy: "rắc" khô + thịch trầm + vài mảnh gỗ rơi lách cách. */
+  woodBreak: safe((v: number = 1) => {
+    noiseBurst("bandpass", 1800, 420, 0.12, 0.55 * v, 1.4, 0);
+    tone2("triangle", 190, 70, 0.14, 0.4 * v, 0.01);
+    noiseBurst("lowpass", 700, 150, 0.22, 0.35 * v, 0.6, 0.03);
+    for (let i = 0; i < 3; i++) tone2("square", 520 + Math.random() * 380, 200, 0.03, 0.05 * v, 0.1 + i * 0.07 + Math.random() * 0.05);
+  }),
+  nadeThrow: safe((dist: number = 0) => { const k = dist <= 0 ? 1 : nearK(dist) / 2.5; if (k > 0.02) snd(300, 0.1, "sine", 0.04 * k); }),   // vung tay ném (bot ở xa: nhỏ / im)
   nadeLaunch: safe(() => snd(200, 0.12, "sine", 0.05)),     // lựu đạn rời tay
   hit: safe(() => thump(900, 400, 0.06, 0.18)),
   /** Ngựa: thu phục (chuông ngân lên) · hí (kêu đau / hoảng) · vó (một nhịp gõ đất) */
@@ -182,11 +198,11 @@ export const sfx = {
   wade: safe((k: number = 1) => wadeSnd(k)),
   dive: safe(() => snd(150, 0.25, "sine", 0.05)),                                        // đầu chìm xuống dưới mặt nước
   bubble: safe(() => tone2("sine", 380 + Math.random() * 260, 980, 0.05, 0.045)),        // bong bóng khí nổi lên khi lặn
-  waterShot: safe((dist: number = 0) => { const k = nearK(dist); snd(650, 0.08, "sine", 0.12 * k); snd(260, 0.16, "triangle", 0.1 * k); }),   // đạn chạm mặt nước
-  waterBlast: safe((dist: number = 0) => { const k = nearK(dist); splashSnd(true, Math.min(1.6, k)); snd(220, 0.3, "sine", 0.14 * k); snd(120, 0.5, "triangle", 0.12 * k); }),   // lựu đạn nổ dưới nước
+  waterShot: safe((dist: number = 0) => { const k = nearK(dist); if (k <= 0) return; snd(650, 0.08, "sine", 0.12 * k); snd(260, 0.16, "triangle", 0.1 * k); }),   // đạn chạm mặt nước
+  waterBlast: safe((dist: number = 0) => { const k = nearK(dist); if (k <= 0) return; splashSnd(true, Math.min(1.6, k)); snd(220, 0.3, "sine", 0.14 * k); snd(120, 0.5, "triangle", 0.12 * k); }),   // lựu đạn nổ dưới nước
   drown: safe(() => snd(110, 0.3, "sawtooth", 0.07)),                                      // hết hơi, bị mất máu
   explode: safe((dist: number = 0) => boom(dist)),
-  ignite: safe((dist: number = 0) => { const k = nearK(dist); hiss(900, 0.7, 0.2 * k, "lowpass"); thump(110, 55, 0.25, 0.14 * k, 0); }),   // cây bắt lửa: vụt + trầm
+  ignite: safe((dist: number = 0) => { const k = nearK(dist); if (k <= 0) return; hiss(900, 0.7, 0.2 * k, "lowpass"); thump(110, 55, 0.25, 0.14 * k, 0); }),   // cây bắt lửa: vụt + trầm
   crackle: safe((v: number = 1) => { hiss(1500 + Math.random() * 2600, 0.02 + Math.random() * 0.05, 0.1 * v, "bandpass"); }),            // lửa tí tách
   /** Footstep: v = loudness 0..1 (bots far away are quieter). Soft thud + a little crunch. */
   step: safe((v: number = 1) => { hiss(520 + Math.random() * 220, 0.06, 0.2 * v, "lowpass"); thump(125 + Math.random() * 30, 62, 0.055, 0.2 * v); }),
@@ -312,7 +328,7 @@ export const underSfx = {
 export const bombSfx = {
   rumble: safe((d: number = 3) => { thump(48, 24, d, 0.6); hiss(140, d, 0.35, "lowpass"); }),
   crack: safe(() => { hiss(3800, 0.14, 0.45, "highpass"); thump(95, 40, 0.3, 0.7); hiss(900, 0.4, 0.3, "bandpass", 0.05); }),
-  shatter: safe(() => { hiss(2600, 0.9, 0.7, "bandpass"); thump(70, 22, 1.4, 1.2); boom(20); hiss(500, 1.6, 0.5, "lowpass", 0.1); }),
+  shatter: safe(() => { hiss(2600, 0.9, 0.7, "bandpass"); thump(70, 22, 1.4, 1.2); boom(20, Infinity); hiss(500, 1.6, 0.5, "lowpass", 0.1); }),
   alarm: safe((sec: number = 6) => {
     const a = A(), o = a.createOscillator(), f = a.createBiquadFilter(), g = a.createGain(), t = a.currentTime;
     o.type = "sawtooth"; f.type = "lowpass"; f.frequency.value = 2000;
@@ -321,7 +337,7 @@ export const bombSfx = {
     o.connect(f); f.connect(g); g.connect(a.destination); o.start(t); o.stop(t + sec + 0.05);
   }),
   beep: safe((last: boolean = false) => { tone(last ? 1500 : 1100, last ? 0.5 : 0.13, 0.16, "square"); thump(80, 50, 0.12, 0.3); }),
-  nuke: safe(() => { boom(0); boom(0); thump(70, 16, 3.2, 1.6); hiss(1800, 0.5, 0.9, "lowpass"); hiss(300, 4, 0.7, "lowpass", 0.2); boom(60); }),
+  nuke: safe(() => { boom(0, Infinity); boom(0, Infinity); thump(70, 16, 3.2, 1.6); hiss(1800, 0.5, 0.9, "lowpass"); hiss(300, 4, 0.7, "lowpass", 0.2); boom(60, Infinity); }),
   /** Sóng xung kích quét qua đảo: ầm trầm kéo dài + tiếng nén khí. */
   wave: safe(() => { thump(46, 16, 5, 1.1); hiss(220, 6, 0.8, "lowpass", 0.1); hiss(90, 8, 0.7, "lowpass", 0.6); }),
   /** Đất đá vỡ vụn: nhiều tiếng rền/nứt rời rạc trong `d` giây. */
