@@ -34,9 +34,19 @@ function legacyName(p: any): string {
 /** Danh sách ví tìm thấy (đã gỡ trùng). Đợi ngắn để các ví kịp báo danh. */
 export async function listWallets(): Promise<WalletOpt[]> {
   const w = window as any;
-  for (let i = 0; i < 4; i++) { window.dispatchEvent(new Event("eip6963:requestProvider")); await sleep(i === 0 ? 150 : 100); if (announced.length && i >= 1) break; }
+  // Chờ tối đa 2s cho các ví kịp báo danh (OKX hay báo chậm hơn MetaMask). Có ví rồi thì chỉ dừng khi danh sách đã ổn định ~400ms (không đổi thêm).
+  const t0 = Date.now(); let lastCount = -1, stableSince = t0;
+  while (Date.now() - t0 < 2000) {
+    window.dispatchEvent(new Event("eip6963:requestProvider"));
+    await sleep(100);
+    if (announced.length !== lastCount) { lastCount = announced.length; stableSince = Date.now(); }
+    if (announced.length && Date.now() - stableSince >= 400) break;
+  }
   const out: WalletOpt[] = [...announced];
-  if (out.length) return out;   // ví hiện đại đều báo danh EIP-6963 → không dùng kiểu cũ (OKX từng giả danh MetaMask ở window.ethereum)
+  // OKX có lúc không báo danh EIP-6963 nhưng vẫn inject window.okxwallet → luôn bổ sung nếu chưa có trong danh sách
+  const okx = w.okxwallet;
+  if (okx && typeof okx.request === "function" && !out.some((o) => o.provider === okx || /okx/i.test(o.name + o.id))) out.push({ id: "okx-legacy", name: "OKX Wallet", provider: okx });
+  if (out.length) return out;   // ví hiện đại đều báo danh EIP-6963 → không dùng window.ethereum kiểu cũ (OKX từng giả danh MetaMask ở window.ethereum)
   const addLegacy = (p: any, id: string, name?: string) => {
     if (!p || typeof p.request !== "function" || out.some((o) => o.provider === p)) return;
     out.push({ id, name: name || legacyName(p), provider: p });
@@ -84,8 +94,10 @@ function pickDialog(list: WalletOpt[]): Promise<WalletOpt | null> {
       const n = document.createElement("span"); n.textContent = r.name; n.style.flex = "1"; b.append(n);
       if (!r.opt) { const tag = document.createElement("span"); tag.textContent = T.notInst; tag.style.cssText = "font-size:11px;opacity:.6"; b.append(tag); b.style.opacity = ".8"; }
       b.onmouseenter = () => (b.style.background = "#2a3470"); b.onmouseleave = () => (b.style.background = "#1d2552");
-      b.onclick = () => {
+      b.onclick = async () => {
         if (r.opt) return done(r.opt);
+        // ví có thể vừa nạp xong → quét lại trước khi kết luận "chưa cài"
+        try { const again = (await listWallets()).find((o) => isKnown(o, KNOWN.find((k) => k.name === r.name) || ({ name: r.name, rdns: "" } as any))); if (again) return done(again); } catch { /* bỏ qua */ }
         err.replaceChildren(document.createTextNode(T.missing(r.name) + " "));
         if (r.url) { const a = document.createElement("a"); a.href = r.url; a.target = "_blank"; a.rel = "noopener"; a.textContent = T.install + " " + r.name; a.style.cssText = "color:#ffd0d6;text-decoration:underline"; err.append(a); }
         err.style.display = "block";
