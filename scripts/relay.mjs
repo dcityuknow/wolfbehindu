@@ -10,7 +10,7 @@ import { namesHandler } from "./names.mjs";
 
 const MAX_ROOM = 16;          // sockets per room (11 soldiers max + spare for reconnects)
 const MAX_BYTES = 16 * 1024;  // one message
-const RATE = 90;              // messages per second per socket (state ~15/s + bots ~10/s + events), excess is dropped
+const RATE = 120;             // messages per second per socket (state ~15/s + bots ~10/s + events), excess is dropped
 const rooms = new Map();      // roomKey -> Set<ws>
 
 const started = Date.now(), emptied = new Map();   // lobby room key -> when its last player disconnected
@@ -30,7 +30,7 @@ export function lobbiesHandler(req, res) {
 
 /** Attach the relay to an existing http(s) server (Vite dev / preview, or the standalone server below). */
 export function attachRelay(server, path = "/relay") {
-  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_BYTES });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_BYTES, perMessageDeflate: false });   // no compression: it adds CPU + latency to ~200-byte packets
   server.on("upgrade", (req, socket, head) => {
     let u; try { u = new URL(req.url, "http://x"); } catch { return; }
     if (u.pathname !== path) return;   // not ours (Vite's own HMR socket keeps working)
@@ -42,10 +42,13 @@ export function attachRelay(server, path = "/relay") {
     let set = rooms.get(room); if (!set) rooms.set(room, (set = new Set()));
     if (set.size >= MAX_ROOM) return ws.close(1013, "room full");
     for (const o of set) if (o.slot === slot) { try { o.close(4000, "replaced"); } catch {} set.delete(o); }   // reconnect of the same slot replaces the old socket
+    try { _req.socket.setNoDelay(true); } catch {}   // no Nagle: small packets leave immediately
     ws.slot = slot; ws.alive = true; ws.tokens = RATE; ws.stamp = Date.now();
     const peers = [...set].map((o) => o.slot);
     set.add(ws);
     const send = (s, m) => { if (s.readyState === 1) s.send(m); };
+    // "latest wins" packets (pose / bot snapshot / horses / clock): a slow receiver must not queue stale ones — queued packets are what makes lag GROW over time
+    const isStream = (t) => t.startsWith('{"t":"s"') || t.startsWith('{"t":"b"') || t.startsWith('{"t":"hz"') || t.startsWith('{"t":"tm"');
     send(ws, JSON.stringify({ t: "welcome", peers }));
     for (const o of set) if (o !== ws) send(o, JSON.stringify({ t: "+", s: slot }));
     ws.on("pong", () => { ws.alive = true; });
@@ -54,7 +57,13 @@ export function attachRelay(server, path = "/relay") {
       const now = Date.now(); ws.tokens = Math.min(RATE, ws.tokens + ((now - ws.stamp) / 1000) * RATE); ws.stamp = now;
       if (ws.tokens < 1) return; ws.tokens--;
       const txt = data.toString();
-      for (const o of set) if (o !== ws) send(o, txt);
+      const stream = isStream(txt);
+      for (const o of set) {
+        if (o === ws || o.readyState !== 1) continue;
+        if (stream && o.bufferedAmount > 32 * 1024) continue;                       // receiver is behind: skip this stale update, the next one replaces it
+        if (o.bufferedAmount > 1024 * 1024) { try { o.terminate(); } catch {} continue; }   // hopeless connection: drop it, the client reconnects
+        o.send(txt);
+      }
     });
     ws.on("close", () => {
       if (!set.delete(ws)) return;   // already replaced by a reconnect
