@@ -13,6 +13,7 @@ import { camera } from "../world/scene";
 import { wallMeshes, WALLS, intersectWalls } from "../world/map";
 import { tracer } from "../world/fx";
 import { sfx } from "../audio";
+import { musicCombat } from "../music";
 import { GUNS, COMBAT, BOT_SPEED, type GunDef, type GunId } from "../config";
 import { W } from "../weaponState";
 import { G } from "../state";
@@ -152,6 +153,7 @@ function alertBot(e: Entity, hurt: boolean) {
 /** Người chơi nổ súng: ghi nhớ hướng đạn bay; bot bị trúng / bị đạn lướt gần thì tìm người bắn. O = đầu nòng/mắt, D = hướng (chuẩn hoá), len = quãng đạn đi. */
 export function onPlayerShot(O: THREE.Vector3, D: THREE.Vector3, len: number, by: Entity = me()) {
   if (G.phase !== "play" || (by.i === G.slot ? G.ghost : G.dead.has(by.i))) return;
+  if (by.i === G.slot) musicCombat();
   if (NET.on) threat = by.i;
   if (sweep && by.i === sweep.by) { endSweep(); return; }   // vừa bị quét mà còn bắn tiếp: lộ ngay
   const h = Math.hypot(D.x, D.z);
@@ -320,7 +322,7 @@ const gunOf = (e: Entity): GunDef => { const r = e.g.userData.gunRig as GunRig; 
 
 export function hurtPlayer(d: number, from: { x: number; z: number } | null = null, blast = false) {
   if (G.phase !== "play" || W.hp <= 0) return;
-  W.hp = Math.max(0, W.hp - d); flashRed(d);
+  W.hp = Math.max(0, W.hp - d); flashRed(d); musicCombat();
   hitPlayer(me(), from, d, blast);   // giật camera / súng / avatar theo vùng trúng + nhớ hướng đạn cho cảnh chết
   if (W.hp <= 0) { if (NET.on) { if (COMBAT.pvpLethal) { NET.gunDeath = true; markDead(G.slot, toast); } else { const m = me(); if (m.stun <= 0) { m.stun = COMBAT.stunTime; m.hp = 0; } } } else executed(branded ? ENDING.absent : ENDING.shot); }   // PvP: bị hạ = ngất tạm, không phải chết
 }
