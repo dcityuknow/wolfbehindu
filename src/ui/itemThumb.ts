@@ -55,7 +55,7 @@ function buildItem(it: Item): { g: THREE.Object3D; yaw: number; k: number; frame
     const rh = buildRobloxHead(def, vmat(), undefined, "eyes"); rh.face(0);
     return { g: rh.neck, yaw: 0.28, k: 1, frame: { c: new THREE.Vector3(0, 1.5, 0.1), size: 0.3 } };
   }
-  if (it.slot === "head" || it.slot === "face") { const rh = buildRobloxHead(def, vmat(), undefined, it.slot === "head" ? "hat" : "face"); return { g: rh.neck, yaw: it.slot === "head" ? 0.55 : 0.35, k: 0.6 }; }
+  if (it.slot === "head" || it.slot === "face") { const rh = buildRobloxHead(def, vmat(), undefined, it.slot === "head" ? "hat" : "face"); return { g: rh.neck, yaw: it.slot === "head" ? 0.55 : 0.35, k: rh.neck.userData.hatFx ? 1.0 : 0.6 }; }   // nón có hiệu ứng (hào quang, lửa, tia điện…): lùi camera cho vừa khung
   if (it.slot === "back") return { g: packModel(def.pack ?? 0x5a6a3a), yaw: Math.PI - 0.55, k: 0.62 };
   const s = buildSoldier(def, vmat(), COLORS[0]);
   if (it.slot === "gloves") {   // một chiếc găng, bàn tay mở, ngón hướng lên
@@ -84,7 +84,12 @@ function shoot(it: Item): string {
   pivot!.add(g); pivot!.rotation.y = yaw; pivot!.updateMatrixWorld(true);
   let c: THREE.Vector3, sz: THREE.Vector3;
   if (frame) { c = frame.c.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw); sz = new THREE.Vector3(frame.size, frame.size, frame.size); }
-  else { const box = new THREE.Box3().setFromObject(pivot!); c = box.getCenter(new THREE.Vector3()); sz = box.getSize(new THREE.Vector3()); }   // tự lấy khung theo kích thước món đồ
+  else {   // tự lấy khung theo kích thước món đồ — hào quang / hạt của nón (userData.noFrame) không tính vào khung, chỉ tính phần mũ thật
+    const fxs: [THREE.Object3D, THREE.Object3D][] = []; pivot!.traverse((o) => { if (o.userData.noFrame && o.parent) fxs.push([o, o.parent]); });
+    for (const [o] of fxs) o.removeFromParent(); pivot!.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(pivot!); c = box.getCenter(new THREE.Vector3()); sz = box.getSize(new THREE.Vector3());
+    for (const [o, par] of fxs) par.add(o);
+  }
   const d = (Math.max(sz.x, sz.y, sz.z) * Math.max(k, 0.7)) / Math.tan((30 * Math.PI) / 360);
   cam!.position.set(c.x, c.y + sz.y * 0.08, c.z + d); cam!.lookAt(c); cam!.updateProjectionMatrix();
   renderer!.render(scene!, cam!);
