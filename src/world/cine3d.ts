@@ -279,43 +279,15 @@ function cabinFace(o: FaceOpt, i: number, t: number, c: number) {
 }
 
 import { buildParaPack, type Pack } from "./parapack";   // ba lô dù mịn kiểu ảnh mẫu
+import { buildParachute } from "./parachute";
 interface Fx { g: THREE.Group; pilot: THREE.Group; bridle: THREE.Mesh; ring: THREE.Mesh; puffs: THREE.Mesh[]; drops: THREE.Mesh[]; puffM: THREE.MeshBasicMaterial; dropM: THREE.MeshBasicMaterial; ringM: THREE.MeshBasicMaterial }
 interface Rig { face: Face; rig: THREE.Group; s: ReturnType<typeof buildSoldier>; chute: THREE.Group; gun: GunRig; pack: Pack; fx: Fx }
 let knuckM: THREE.MeshStandardMaterial, photo: THREE.Group, photoTex: THREE.CanvasTexture, ball: THREE.Group, scanner: THREE.Group;   // + quả bóng chày của Hotel · máy dò cầm tay của India   // bàn tay bấu ghế trắng bệch (Echo) · tấm ảnh gia đình Foxtrot cầm trên tay
 const rigs: Rig[] = [];
-/** Dù cánh (ram-air) như ảnh minh họa: tán cong hình cánh gồm nhiều ô xanh olive có gân tối màu, miệng hút gió phía trước, dây xoè hình quạt dồn về đai yên, túi dù phụ nhỏ treo giữa. */
+/** Dù cánh (ram-air): tán cong gồm nhiều ô phồng xanh olive, miệng hút gió phía trước, vây hai đầu, dây tầng dồn về đai yên, logo Z Delta trên nóc. */
 /** Dù phóng to CK lần cho dễ thấy logo; HANG = khoảng cách từ tán dù xuống người treo. */
 const CK = 1.5, HANG = 3.55 * CK;
-const makeChute = (_c: number) => {
-  const g = new THREE.Group(), cell = mt(0xa3b08a, 0.9), cell2 = mt(0x91a077, 0.9), rib = mt(0x4c5a3a, 0.95), mouth = mb(0x1a1f14), bag = mt(0xd2ccb4, 0.95);
-  const C = 9, R = 5.4, SP = 0.84, CH = 2.9;
-  for (let k = 0; k < C; k++) {
-    const u = (k + 0.5) / C * 2 - 1, th = u * 0.78, x = R * Math.sin(th), y = R * (Math.cos(th) - 1) + 0.3;
-    const c = bx(g, SP - 0.05, 0.42, CH, x, y, 0, k % 2 ? cell2 : cell); c.rotation.z = -th;
-    const m = bx(g, SP - 0.16, 0.16, 0.06, x, y - 0.02, -CH / 2 - 0.02, mouth); m.rotation.z = -th;                       // miệng hút gió phía trước
-  }
-  /* Logo "Z" voxel (nền vàng, chữ Z đen) in trên nóc dù, đọc đúng chiều khi nhìn từ trên xuống (đầu chữ hướng về phía miệng hút gió). */
-  const ZM = ["111111111", "111111111", "000001110", "000011100", "000111000", "001110000", "011100000", "111111111", "111111111"], GN = 11, VS = 0.26;
-  const yellow = new THREE.InstancedMesh(new THREE.BoxGeometry(VS, 0.05, VS), mb(0xffd21a), GN * GN), black = new THREE.InstancedMesh(new THREE.BoxGeometry(VS, 0.09, VS), mb(0x0b0b0b), 81);
-  const dm = new THREE.Object3D(); let ny = 0, nk = 0;
-  for (let r = 0; r < GN; r++) for (let q = 0; q < GN; q++) {
-    const x = (q - (GN - 1) / 2) * VS, th = Math.asin(x / R), yb = R * (Math.cos(th) - 1) + 0.3 + 0.21;   // bám theo đường cong của tán dù
-    dm.rotation.set(0, 0, -th); dm.position.set(x, yb + 0.025, (r - (GN - 1) / 2) * VS); dm.updateMatrix(); yellow.setMatrixAt(ny++, dm.matrix);
-    if (r >= 1 && r <= 9 && q >= 1 && q <= 9 && ZM[r - 1][q - 1] === "1") { dm.position.set(x, yb + 0.07, (r - (GN - 1) / 2) * VS); dm.updateMatrix(); black.setMatrixAt(nk++, dm.matrix); }
-  }
-  black.count = nk; g.add(yellow, black);
-  const pts: number[] = [], hx = 0.28;
-  for (let k = 0; k <= C; k++) {
-    const u = k / C * 2 - 1, th = u * 0.78, x = R * Math.sin(th), y = R * (Math.cos(th) - 1) + 0.3;
-    if (k > 0 && k < C) { const r = bx(g, 0.07, 0.5, CH, x, y, 0, rib); r.rotation.z = -th; }
-    for (const z of [-CH / 2 + 0.2, 0, CH / 2 - 0.2]) pts.push(x, y - 0.22, z, Math.sign(x) * hx, -2.3, z * 0.12);               // dây xoè hình quạt xuống đai yên
-  }
-  pts.push(-hx, -2.3, 0, -hx, -3.1, 0, hx, -2.3, 0, hx, -3.1, 0);                                                           // dây đai vai
-  const lg = new THREE.BufferGeometry(); lg.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
-  g.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0xe6e6dc })));
-  bx(g, 0.5, 0.42, 0.5, 0, -0.9, 0.5, bag); bx(g, 0.04, 1.0, 0.04, 0, -0.2, 0.5, rib);                                      // túi dù phụ treo giữa các dây
-  return g;
-};
+const makeChute = (_c: number) => buildParachute();   // dù cánh chi tiết + logo Z Delta: xem world/parachute.ts (hình học & texture dùng chung cho cả đội)
 /** Hiệu ứng dù bung: dù phụ (kéo dù chính ra), dây nối, vòng khí, khói/bụi bung ra từ ba lô, nước mưa văng khỏi tán dù. Tất cả là hàm thuần của ou (giây kể từ lúc bung). */
 const FXR = (() => { let sd = 11; return () => ((sd = (sd * 16807) % 2147483647) / 2147483647); })();
 const PUFF = Array.from({ length: 16 }, () => { const a = FXR() * 6.283, e = FXR() * 1.2 - 0.3; return { dx: Math.cos(a) * Math.cos(e), dy: Math.sin(e) + 0.4, dz: Math.sin(a) * Math.cos(e), k: 0.5 + 0.5 * FXR(), s: 0.35 + 0.35 * FXR() }; });
