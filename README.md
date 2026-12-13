@@ -15,7 +15,7 @@
 
 | | |
 | :--- | :--- |
-| 🎮 **Live Demo** | `[https://your-demo-link]` |
+| 🎮 **Live Demo** | `zdelta.vercel.app` |
 | 🎬 **Video Pitch** | `[https://youtu.be/your-video-id]` |
 | 🐦 **X (Twitter) Post** | `[https://x.com/your-handle/status/...]` |
 | 📖 **Architecture Docs** | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
