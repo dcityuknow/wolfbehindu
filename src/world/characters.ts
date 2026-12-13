@@ -1,4 +1,5 @@
 import { t } from "../i18n";
+import { silenceHatFx } from "./hatFx";
 import * as THREE from "three";
 import { scene } from "./scene";
 import { wallsNear } from "./map";
@@ -94,7 +95,7 @@ function constrain(e: Entity) {
   }
   e.px = e.x; e.pz = e.z;
 }
-const gray = (g: THREE.Group) => { suitMat(g).color.setHex(0x8a8a8a); g.userData.tag.visible = false; };
+const gray = (g: THREE.Group) => { suitMat(g).color.setHex(0x8a8a8a); g.userData.tag.visible = false; silenceHatFx(g.userData.head); };   // xác không còn bốc lửa / giật điện từ nón hiệu ứng
 /** Đánh dấu người chơi `i` đã chết: Bot thành xác tại chỗ; người chơi thật thành hồn ma + để lại xác. */
 /** main.ts gán: người chơi bị giết -> kết thúc ván (tránh import vòng với gameplay). */
 export const deathHooks = { selfKilled: () => {} };

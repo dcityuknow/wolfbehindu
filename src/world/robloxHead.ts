@@ -3,6 +3,8 @@ import { PX, shade, camoFn, hb, vn } from "./vxutil";
 import type { EyeLook } from "../profile/types";
 import { SB, T, rbox, superRound, tube, rrect, extrude, cylZ } from "./smooth";
 import { HAT_MODELS, FACE_MODELS } from "../items";
+import { HatFxBuilder } from "./hatFx";
+import type { HatFx } from "../items/types";
 import { buildEyeRig, type EyeRig } from "./eyeRig";
 
 /**
@@ -107,11 +109,11 @@ function addHair(M: SB, hair: number) {
   M.add(rbox(5.8, 1.0, 0.9, 0.4, 3), f, T(0, 5.2, surfZ(0, 5.2) - 0.05));
 }
 /** Mũ theo `def.hat.kind` (trừ "helmet"): pith · beret · cap · boonie · ushanka. Toạ độ đầu (PX), đỉnh đầu y ≈ 6.15. */
-function addHat(M: SB, def: any, camo: ColF) {
+function addHat(M: SB, def: any, camo: ColF, E: SB, GL: SB, fx: HatFx) {
   const h = def.hat, solid = typeof h.c === "number";
   const col = (f = 1): ColF => (solid ? numCol(h.c, f) : (x, y, z) => shade(camo(x + 1.3, y, z - 2.1), f));
   // MŨ RIÊNG TỪNG MÓN: mỗi món là 1 tệp trong src/items/** (h.kind === "item", h.id = id món) — sửa hình dạng ngay trong tệp đó
-  if (h.kind === "item") { HAT_MODELS[h.id]?.({ M, h, col, numCol, lathe, V }); return; }
+  if (h.kind === "item") { HAT_MODELS[h.id]?.({ M, E, GL, fx, h, col, numCol, lathe, V }); return; }
   switch (h.kind) {
     case "pith": {   // mũ cối: vành rộng + chỏm tròn + dải viền + sao
       M.add(lathe([[0, 5.0], [6.2, 4.7], [6.55, 4.87], [6.35, 5.13], [4.0, 5.27], [0, 5.27]], 1, 0.15), numCol(h.brim));
@@ -170,7 +172,7 @@ export function buildRobloxHead(def: any, mat: THREE.Material, _U?: unknown, onl
   const shell = new THREE.Group(); shell.scale.setScalar(PX * HK);
   const neck = new THREE.Group(); neck.position.set(0, 24 * PX, 0); neck.add(shell);
 
-  const M = new SB(), G = new SB(), SH = new SB(), SHG = new SB(), GL = new SB(), E = new SB();   // GL = kính trong suốt · E = tự phát sáng (chỉ kính vật phẩm dùng)   // chính (mat) · kính bóng · kính râm (tắt được) · kính râm bóng
+  const M = new SB(), G = new SB(), SH = new SB(), SHG = new SB(), GL = new SB(), E = new SB(), HFX = new HatFxBuilder();   // GL = kính trong suốt · E = tự phát sáng (chỉ kính vật phẩm dùng)   // chính (mat) · kính bóng · kính râm (tắt được) · kính râm bóng
   const BLK = 0x1b1c1f, BLK2 = 0x2a2c30, GREY = 0x4a4d52;
 
   /* ── đầu: da mịn, hơi tối ở cằm ── */
@@ -235,12 +237,15 @@ export function buildRobloxHead(def: any, mat: THREE.Material, _U?: unknown, onl
   }
 
   }
-  if (!us) { if (!only || only === "eyes") addHair(M, def.hair); if (only !== "face" && only !== "eyes") { if (helmet) addHelmetBadge(M, def.hat); else addHat(M, def, camo); } }   // nước khác: tóc + mũ riêng
+  if (!us) { if ((!only || only === "eyes") && !(def.hat?.nohair && !only)) addHair(M, def.hair); if (only !== "face" && only !== "eyes") { if (helmet) addHelmetBadge(M, def.hat); else addHat(M, def, camo, E, GL, HFX); } }   // nước khác: tóc + mũ riêng · mũ có `nohair` (mũ trụ ôm đầu) thì ẩn tóc, vì mái / tóc hai bên nhô xuyên qua vỏ mũ
   if (!us && def.face && only !== "hat" && only !== "eyes") addGlasses(M, G, GL, E, def.face);   // kính ngoại hình (vật phẩm slot face): chỉ vùng mắt, mỏng
   shell.add(M.mesh(mat)); const gm = G.mesh(gloss); shell.add(gm);
   const extra: THREE.Material[] = [];
   if (!GL.empty) { const gl = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.06, metalness: 0.2, transparent: true, opacity: 0.4, side: THREE.DoubleSide, depthWrite: false }); shell.add(GL.mesh(gl, false)); extra.push(gl); }   // tròng kính trong suốt
-  if (!E.empty) { const em = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, toneMapped: false }); shell.add(E.mesh(em, false)); extra.push(em); }   // phần tự phát sáng (lửa, neon…)
+  let em: THREE.MeshBasicMaterial | undefined;
+  if (!E.empty) { em = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, toneMapped: false }); shell.add(E.mesh(em, false)); extra.push(em); }   // phần tự phát sáng (lửa, neon…)
+  const hatFx = HFX.finish(em);   // hiệu ứng ĐỘNG của nón (hào quang, lửa, tia điện, hạt…) — vòng lặp chung ở world/hatFx.ts
+  if (hatFx) { shell.add(HFX.root); neck.userData.hatFx = hatFx; extra.push(...HFX.mats); }
   const shades = new THREE.Group(); shades.add(SH.mesh(mat), SHG.mesh(gloss)); shell.add(shades);
   const fx = only && only !== "eyes" ? { face: () => {}, expr: () => {} } : buildFaceFx(shell, skin, shades, def.hair, us && !def.eyes, def.eyes);   // có món mắt → kính râm tích hợp của lính Mỹ tự gỡ để lộ mắt
   return { neck, face: fx.face, expr: fx.expr, mats: [gloss, ...extra] as THREE.Material[], shades };
