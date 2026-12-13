@@ -54,11 +54,8 @@ export function initMusic(isSweeping: () => boolean) {
   const toggle = () => { muted = !muted; try { localStorage.setItem("si_music_off", muted ? "1" : "0"); } catch { /* */ } label(); };
   label(); btn.onclick = () => { toggle(); btn.blur(); };
 
-  // Dòng ghi công (CC BY 4.0 bắt buộc) — chỉ hiện ở màn chờ
-  const credit = document.createElement("div");
-  credit.textContent = "Music: 'Legionnaire' by Scott Buckley (CC-BY 4.0, scottbuckley.com.au) · 'Battle Theme A' by cynicmusic · 'Epic Boss Battle' by Juhani Junkala · 'Battle RPG Theme' by Cleyton Kauffman (CC0)";
-  credit.style.cssText = "position:fixed;left:6px;bottom:4px;z-index:99999;max-width:48vw;font-size:11px;color:#cfd6ff;background:rgba(8,10,30,.78);padding:3px 8px;border-radius:8px;pointer-events:none";
-  document.body.append(btn, credit);
+  // Ghi công nhạc: xem docs/CREDITS_AUDIO.md và README.
+  document.body.append(btn);
 
   // Trình duyệt chỉ cho phát nhạc sau khi người chơi bấm chuột / phím
   const unlock = () => { unlocked = true; };
@@ -71,8 +68,6 @@ export function initMusic(isSweeping: () => boolean) {
   place();
   setInterval(() => {
     place();
-    const show = G.phase === "menu" ? "" : "none";
-    if (credit.style.display !== show) credit.style.display = show;
     const want = muted || document.hidden ? null : pick(isSweeping());
     const duck = VO.speaker >= 0 ? 0.4 : 1;   // có người đang nói → giảm nhạc
     for (const id of IDS) {
