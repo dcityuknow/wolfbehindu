@@ -15,7 +15,7 @@
 
 | | |
 | :--- | :--- |
-| 🎮 **Live Demo** | `zdelta.vercel.app` |
+| 🎮 **Live Demo** | [https://zdelta.vercel.app/](https://zdelta.vercel.app/) |
 | 🎬 **Video Pitch** | `[https://youtu.be/your-video-id]` |
 | 🐦 **X (Twitter) Post** | `[https://x.com/your-handle/status/...]` |
 | 📖 **Architecture Docs** | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
@@ -31,7 +31,7 @@
 | `RoomChat` | Members-only table talk | [`0xc60AbDa382026F7c75C032c0f9c1743c60d6F094`](https://sepolia.etherscan.io/address/0xc60AbDa382026F7c75C032c0f9c1743c60d6F094) |
 | `BountyBoard` | Secret personal tasks paid out of the pot | [`0x2DB68E15E28c1D8fb5BFB20C96Cc38fdbD067316`](https://sepolia.etherscan.io/address/0x2DB68E15E28c1D8fb5BFB20C96Cc38fdbD067316) |
 | `BribeEscrow` | Conditional encrypted bribes verified inside FHE | [`0xc28482A8323b6efd14b2bdB24aAD2d3844066ef9`](https://sepolia.etherscan.io/address/0xc28482A8323b6efd14b2bdB24aAD2d3844066ef9) |
-| `PlayerNames` | Unique on-chain player names (one per game wallet) | [`0x42553AD0b88AB11A1C5192F737500811b8a01c3B`](https://sepolia.etherscan.io/address/0x42553AD0b88AB11A1C5192F737500811b8a01c3B) |
+| `PlayerNames` | Unique on-chain player names (one per game wallet) | [`0x1549F2a8EF46ae82E6a6f264530c754F816ab78d`](https://sepolia.etherscan.io/address/0x1549F2a8EF46ae82E6a6f264530c754F816ab78d) |
 | `GameItems` | Cosmetic item tokens (ERC-1155): skins, horse armor sets | [`0xe8eFF027A67398f6C1119bF7206439caee2Da42E`](https://sepolia.etherscan.io/address/0xe8eFF027A67398f6C1119bF7206439caee2Da42E) |
 | `ItemAuction` | Sealed-bid item market + system shop | [`0xd0311c1d400058D4fe65c26a5B4355a5dEFeca56`](https://sepolia.etherscan.io/address/0xd0311c1d400058D4fe65c26a5B4355a5dEFeca56) |
 | cUSDT (ERC-7984) | Confidential stake token (Zama protocol registry) | [`0x4E7B06D78965594eB5EF5414c357ca21E1554491`](https://sepolia.etherscan.io/address/0x4E7B06D78965594eB5EF5414c357ca21E1554491) |
