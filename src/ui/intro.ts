@@ -4,6 +4,7 @@ import { openWardrobe } from "./wardrobe";
 import { openMarket } from "./marketUi";
 import { clipHtml, mountClips } from "./ruleStage";
 import { mountTech, TK_BTN } from "./techKnowledge";
+import { creditsHtml, mountCredits } from "./credits";
 import { loadThumbs, peekThumbs } from "./modeThumbs";
 import { walletPanelHtml, mountWalletPanel } from "./walletPanel";
 import { t, LANGS, locale, chooseLang, type Lang } from "../i18n";
@@ -110,7 +111,7 @@ export function initIntro(onPlay: () => void, onPvp?: () => void) {
   <div id="obTop"><div class="brand"><span class="logo"><img src="${BRAND_LOGO}" alt="Z Delta" style="display:block;height:44px;width:auto"></span>${langBar()}<button id="tkBtn" aria-expanded="false">🧬 ${TK_BTN[locale.lang]}</button></div>
    <div class="obR"><nav id="obSteps"><b data-s="0">1 · ${stripNum(t("intro.step0"))} &amp; ${stripNum(t("intro.step1"))}</b><b data-s="1">2 · ${stripNum(t("intro.step2"))}</b></nav><button id="obWardrobe" class="wbtn">👕 ${t("wd.btn")}</button><button id="obMarket" class="wbtn">🏪 ${t("mk.btn")}</button><button id="obWallet" class="wbtn" aria-expanded="false">👛 ${t("gw.tab")} ▾</button></div></div>
   <div id="gwDrop" style="display:none">${walletPanelHtml()}</div>
-  <section data-s="0"><h2>${t("intro.rulesH")}</h2>${rulesHtml()}</section>
+  <section data-s="0"><h2>${t("intro.rulesH")}</h2>${rulesHtml()}${creditsHtml()}</section>
   <section data-s="1">${connectHtml()}</section>
   <div id="obNav"><button id="obBack" class="g">${t("intro.back")}</button><button id="obNext">${t("intro.next1")}</button></div>`;
 
@@ -147,7 +148,7 @@ export function initIntro(onPlay: () => void, onPvp?: () => void) {
   $("#obBack").onclick = () => set(step - 1); $("#obNext").onclick = () => set(step + 1);
   $("#bPlay").onclick = onPlay;
   $("#bPvp").onclick = () => onPvp?.();
-  mountClips(ob); mountWalletPanel(); mountTech($("#tkBtn"));
+  mountClips(ob); mountCredits(ob); mountWalletPanel(); mountTech($("#tkBtn"));
   // Ví: bấm nút ở góc trên phải → bảng ví xổ xuống đè lên trang (không phải một bước riêng); bấm ra ngoài / Esc để đóng
   const drop = $("#gwDrop"), wbtn = $("#obWallet");
   const place = () => { const r = wbtn.getBoundingClientRect(); drop.style.top = r.bottom + 6 + "px"; drop.style.maxHeight = `calc(100vh - ${r.bottom + 18}px)`; };
