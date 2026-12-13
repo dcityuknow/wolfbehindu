@@ -440,3 +440,24 @@ html[lang="ar-LB"] .rg .txt, html[lang="ar-LB"] #ed, html[lang="ar-LB"] #chat di
 #mk .mk-chip.clr{width:54px;height:24px;background:#141b44;color:#c9d3ff;font-size:12px;border-color:#34407a}
 #mk .mk-chip .mk-x{position:absolute;top:2px;right:2px;width:17px;height:17px;border-radius:50%;background:#000b;color:#fff;font-size:10px;line-height:17px;text-align:center;z-index:2;cursor:pointer;opacity:.85}
 #mk .mk-chip .mk-x:hover{background:#e33;opacity:1}
+
+/* ═════ Credits (cuối trang Giới thiệu & Luật chơi; bấm nút mới xổ ra) ═════ */
+.cr{max-width:1100px;margin:28px auto 8px;padding-inline:12px;text-align:center}
+.crbtn{display:inline-flex;align-items:center;gap:8px;padding:8px 18px;border-radius:999px;border:1px solid #34407a;background:#10163a;color:#9fb0ff;font:600 14px/1 inherit;letter-spacing:.04em;cursor:pointer;transition:background .2s,color .2s,border-color .2s,box-shadow .2s}
+.crbtn:hover{border-color:#5666f0;color:#fff}.crbtn.a{background:#3a4bd6;border-color:#3a4bd6;color:#fff;box-shadow:0 0 18px #3a4bd666}
+.crbtn i{font-style:normal;transition:transform .25s}.crbtn.a i{transform:rotate(180deg)}
+.crbody{margin-top:18px;padding:26px 22px 22px;text-align:left;border:1px solid #34407a;border-radius:18px;background:radial-gradient(ellipse at 50% 0,#1d2766 0,#10163a 55%,#0a0e28 100%);box-shadow:0 10px 40px #0009;animation:crIn .45s cubic-bezier(.2,.8,.3,1) both}
+.crbody[hidden]{display:none}@keyframes crIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.crhead{text-align:center;margin-bottom:20px}.crhead h3{margin:0 0 6px;font-size:22px;color:#ffd24d;letter-spacing:.03em;text-shadow:0 0 18px #ffd24d44}.crhead p{margin:0;color:#9fb0ff;font-size:14px}
+.crgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));gap:14px}
+.crcard{background:#0b1034cc;border:1px solid #2a346e;border-radius:14px;padding:14px 16px}
+.crcard h4{display:flex;align-items:center;gap:8px;margin:0 0 10px;padding-bottom:8px;border-bottom:1px solid #2a346e;font-size:15px;color:#fff;letter-spacing:.05em;text-transform:uppercase}.crcard h4 span{font-size:18px}
+.crcard ul{list-style:none;margin:0;padding:0}.crcard li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px dashed #ffffff14}.crcard li:last-child{border-bottom:0}
+.crn{min-width:0;display:flex;flex-direction:column;gap:2px}.crn b{font-size:14px;color:#e8ecff}.crn span{font-size:12px;color:#8e9bd8;overflow-wrap:anywhere}
+.crn a{color:#9fb0ff;text-decoration:none;border-bottom:1px dotted #9fb0ff88}.crn a:hover{color:#fff;border-bottom-color:#fff}
+.crl{flex:none;padding:3px 10px;border-radius:999px;font:700 11px/1.4 inherit;font-style:normal;letter-spacing:.04em;text-decoration:none;white-space:nowrap;border:1px solid}
+.crl.by{color:#ffd24d;background:#ffd24d1a;border-color:#ffd24d77}.crl.cc0{color:#6fe3a0;background:#6fe3a01a;border-color:#6fe3a066}.crl.mit{color:#9fb0ff;background:#5666f01f;border-color:#5666f088}
+a.crl:hover{filter:brightness(1.25)}
+.crnote{margin:18px 0 4px;color:#8e9bd8;font-size:12.5px;line-height:1.55;text-align:center}.crmade{margin:0;color:#6c78b8;font-size:12px;text-align:center}
+@media(max-width:600px){.crgrid{grid-template-columns:1fr}.crbody{padding:20px 14px}}
+html[lang="ar-LB"] .crbody{direction:rtl}
