@@ -30,6 +30,7 @@ import { initPvp, open as openPvp } from "./gameplay/pvp";
 import { PLAYER_SPEED, LIGHT, NAMES, WATER } from "./config";
 import { PV } from "./world/hitreact";
 import { sfx } from "./audio";
+import { initMusic } from "./music";
 import { updateFootsteps } from "./world/footsteps";
 import { UI } from "./story";
 import { $, toast } from "./ui/dom";
@@ -180,6 +181,7 @@ function update(dt: number) {
 
 /** TEST (Solo): mở console → testBomb() xem cảnh Commando THUA (vỡ vỏ → lộ bom → nổ) · testSeal() xem cảnh Commando THẮNG (phong ấn giữ vững). */
 (window as any).testBomb = () => playBombCollapse(true); (window as any).testSeal = () => playSealHold();
+initMusic(sweeping);   // nhạc nền theo cảnh (music.ts)
 preloadVoices();   // giọng 11 lính (audio sprite) nạp nền ngay khi vào game
 let tNow = 0;
 let last = performance.now();
