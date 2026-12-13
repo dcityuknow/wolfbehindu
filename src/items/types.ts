@@ -15,11 +15,34 @@ export type ColF = (x: number, y: number, z: number) => number;
 /** Dữ liệu cho build() của MŨ. Toạ độ tính bằng PX trong hệ đầu: đỉnh đầu y ≈ 6.15, mắt y ≈ 2.75, mặt nhìn +z (z ≈ 2.85 là mặt trước), bề ngang ±3.25. */
 export interface HatCtx {
   M: SB;                                                     // M.add(hình, màu, ma trận T(...)) — thêm 1 mảnh vào mũ
+  E: SB;                                                     // TỰ PHÁT SÁNG (không tối đi trong bóng): vân dung nham, mạch điện, tinh thể… (cùng bộ dựng E của kính)
+  GL: SB;                                                    // KÍNH TRONG SUỐT (mờ ~40%): băng, pha lê
+  fx: HatFx;                                                 // hào quang · lửa · tia điện · hạt bay — hiệu ứng ĐỘNG (world/hatFx.ts)
   h: any;                                                    // tham số mũ trong look (c, plume, fur…)
   col: (f?: number) => ColF;                                 // màu chính của mũ (look.def.hat.c), f = độ sáng
   numCol: (c: number, f?: number) => ColF;                   // màu hex bất kỳ có nhiễu nhẹ
   lathe: (profile: number[][], zs?: number, zc?: number, seg?: number) => THREE.BufferGeometry;   // khối tròn xoay từ đường viền [[bán kính, y], …]
   V: (x: number, y: number, z: number) => THREE.Vector3;
+}
+/** Bộ hiệu ứng ĐỘNG gắn lên mũ (hào quang, lửa, tia điện, hạt bay, vật thể quay quanh). Toạ độ PX trong hệ đầu như HatCtx. Chỉ ngoại hình, không đụng chiến đấu. */
+export type V3 = [number, number, number];
+/** Một lưỡi lửa: gốc `p`, hướng `d`, dài `L`, rộng `W` (PX); `sw` = độ đung đưa, `hot` = độ sáng, `ph` = pha dao động (đặt pha lệch dần dọc một dải lửa → gợn lửa CHẠY dọc theo dải). */
+export interface Tongue { p: V3; d: V3; L: number; W: number; sw?: number; hot?: number; ph?: number }
+export interface HatFx {
+  /** Quầng sáng cộng màu (additive) luôn quay mặt về camera: `size` = đường kính (PX), `op` = độ đậm 0..1. */
+  halo(color: number, size: number, op: number, o?: { at?: V3; pulse?: number; speed?: number; rainbow?: boolean }): void;
+  /** Hạt bay (tàn lửa, tuyết, bong bóng, sao…): mỗi hạt trôi theo `dir` trong `life` giây rồi mờ dần, vòng lại. `ring` > 0 = sinh hạt trên vòng tròn bán kính đó quanh `origin`. */
+  emitter(o: { map: "glow" | "star" | "smoke"; color: number; n: number; size: number; op: number; origin: V3; spread: V3; dir: V3; life: number; additive?: boolean; grow?: number; sway?: number; ring?: number; rainbow?: boolean; twinkle?: boolean }): void;
+  /** Lưỡi lửa bập bùng mọc thành vòng (hoặc 1 ngọn nếu n = 1): cao `h`, rộng `w`, màu từ chân → giữa → ngọn. */
+  flames(o: { at: V3; n: number; ring: number; h: number; w: number; colors: [number, number, number]; speed?: number; lean?: number; zs?: number }): void;
+  /** Cụm lưỡi lửa đặt tự do (bờm lửa, lửa vuốt ra sau…), cùng kiểu lửa với bộ ngựa. */
+  tongues(list: Tongue[], colors: [number, number, number], speed?: number): void;
+  /** Tia điện giật ngẫu nhiên (đổi hình ~`rate` lần/giây): `a()` / `b()` trả hai đầu tia mỗi lần giật; `rr()` là số ngẫu nhiên 0..1. `chance` = xác suất có tia ở mỗi lần giật. */
+  arcs(o: { color: number; n: number; segs?: number; thick?: number; rate?: number; chance?: number; jitter?: number; a: (rr: () => number) => V3; b: (rr: () => number) => V3 }): void;
+  /** Vật thể rời quay / lơ lửng: vòng hào quang, tinh thể, mảnh vỡ quay quanh đầu… `n` bản chia đều trên quỹ đạo bán kính `orbit` (0 = đứng yên tại `at`). */
+  orbit(o: { geo: THREE.BufferGeometry; color: number; n?: number; at: V3; orbit?: number; orbitSpeed?: number; rz?: number; spin?: V3; rot?: V3; scale?: number; bob?: [number, number]; additive?: boolean; opacity?: number; rainbow?: boolean; flicker?: number }): void;
+  /** Làm phần tự phát sáng (E) của mũ "thở": nhân màu với hệ số dao động lo..hi (rainbow = đổi sắc liên tục). */
+  breathe(lo: number, hi: number, speed: number, rainbow?: boolean): void;
 }
 type VoxCol = number | ((i: number, j: number, k: number, nx: number, ny: number, nz: number) => number);
 export interface OutfitPart { box(x: number, y: number, z: number, w: number, h: number, d: number, col: VoxCol): void; done(): void }

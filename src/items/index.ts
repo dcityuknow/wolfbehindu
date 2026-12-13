@@ -27,6 +27,25 @@ import * as medBarbuta from "./medieval/barbuta-helm";
 import * as medKettle from "./medieval/kettle-hat";
 import * as medVisored from "./medieval/visored-barbute";
 
+// Mũ giáp hiệp sĩ NGUYÊN TỐ (lửa · sấm sét · điện · băng · bóng đêm) — hình mũ giáp trung cổ + hào quang / hiệu ứng động
+import * as elemInferno from "./elemental/inferno-helm";
+import * as elemThunder from "./elemental/thunder-helm";
+import * as elemPlasma from "./elemental/plasma-helm";
+import * as elemFrost from "./elemental/frost-helm";
+import * as elemMagma from "./elemental/magma-helm";
+import * as elemStorm from "./elemental/storm-helm";
+import * as elemBlizzard from "./elemental/blizzard-helm";
+import * as elemShadow from "./elemental/shadow-helm";
+
+// Mũ giáp SAMURAI (kabuto): bản gốc + nguyên tố
+import * as samClassic from "./samurai/classic-kabuto";
+import * as samThunder from "./samurai/thunder-kabuto";
+import * as samFire from "./samurai/fire-kabuto";
+import * as samFrost from "./samurai/frost-kabuto";
+import * as samShadow from "./samurai/shadow-kabuto";
+import * as samSakura from "./samurai/sakura-kabuto";
+import * as samVenom from "./samurai/venom-kabuto";
+
 // Kính (slot face) — mỗi mẫu một hình riêng
 import * as faceFire from "./face/fire";
 import * as faceCyber from "./face/cyber";
@@ -52,6 +71,8 @@ export const ITEM_MODULES: ItemModule[] = [
   medRoyal, medPaladin, medCrusader, medVanguard, medDread, medTunic, medKnight, medSallet, medBascinet, medBarbuta, medKettle, medVisored,
   faceFire, faceCyber, faceGhost, faceSteam, faceHypno, faceMatrix, faceSnake, facePrism,
   horseLava, horseFrost, horseRoyal, horseVenom, horseVoid, horseSteel, horseReindeer, horseStorm,
+  elemInferno, elemThunder, elemPlasma, elemFrost, elemMagma, elemStorm, elemBlizzard, elemShadow,
+  samClassic, samThunder, samFire, samFrost, samShadow, samSakura, samVenom,
 ];
 /** id món → hàm dựng (robloxHead.ts gọi cho mũ, soldier.ts gọi cho áo). */
 export const HAT_MODELS: Record<string, (c: HatCtx) => void> = {};
