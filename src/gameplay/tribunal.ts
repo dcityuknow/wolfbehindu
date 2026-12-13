@@ -8,6 +8,7 @@ import { TRIB } from "../world/cineState";
 import { buildSoldier, defOf, PX } from "../world/soldier";
 import { buildGun, setFlash } from "../world/guns";
 import { reach, SH, curlArm } from "../world/gunpose";
+import { ballotHands, newHandRig, buildPapers, squareSheets, type PaperRef, type CountMood, type HandRig } from "../world/handGesture";
 import { tracer, burst, bloodPool, clearBlood } from "../world/fx";
 import { ropeBand } from "../world/ropeFx";
 import { sfx } from "../audio";
@@ -26,7 +27,8 @@ import type { Entity } from "../types";
 /**
  * PHIÊN TÒA Ở ĐỐNG LỬA — chạy ngay SAU KHI đồng hồ họp (100 s) về 0, trong lúc giao dịch kiểm phiếu (tallyVotes) còn đang chờ xác nhận on-chain:
  *  1) CLIP CHỜ KẾT QUẢ: một người (bot hoặc chính người chơi, random) đứng cầm xấp phiếu, chăm chú đọc → ngạc nhiên → giận dữ…, nói thoại (phụ đề + giọng đọc). Lặp tới khi có kết quả.
- *  2) CÔNG BỐ: đúng lúc giao dịch trả về ai bị loại, người đó đọc tên.
+ *     Cử chỉ tay (world/handGesture.ts): tay trái cầm xấp, tay phải kẹp–lật–nhét từng tờ, từng ngón có nhịp riêng; khi giận dữ / đọc tên thì CHỈ TAY (không giơ nắm đấm lên trời).
+ *  2) CÔNG BỐ: đúng lúc giao dịch trả về ai bị loại, người đó đọc tên — xoay người, duỗi tay, ngón trỏ chỉ thẳng vào kẻ bị bầu (giữ nguyên tới khi cả nhóm xông vào lột đồ).
  *  3) XỬ BẮN: cả nhóm xúm lại lột áo + tước vũ khí → lôi ra gốc cây → trói → xếp hàng xạ thủ → "Nạp đạn! Nhắm! BẮN!".
  * Hoàn toàn là diễn xuất ở máy: kết quả thật (ai bị loại, có phải gián điệp) đến từ contract; module này chỉ hiển thị.
  */
@@ -65,7 +67,8 @@ const S = {
   ents: [] as Entity[], holder: null as Entity | null, victim: null as Entity | null, vClone: null as null | ReturnType<typeof makeBare>, pivot: null as THREE.Group | null,
   emo: new Map<number, Emo>(), speaking: new Set<number>(), look: new Map<number, number>(),
   goals: new Map<number, Goal>(), aim: new Map<number, number>(),
-  papers: null as null | { g: THREE.Group; sheets: THREE.Mesh[]; cyc: number }, paperMode: "read" as "read" | "up" | "low", grab: new Set<number>(),
+  papers: null as null | PaperRef, paperMode: "read" as "read" | "up" | "low", grab: new Set<number>(),
+  point: null as Entity | null, hands: newHandRig() as HandRig,   // point = người đọc đang chỉ tay vào ai (chính nó = chỉ vào ngực mình)
   shot: null as Shot | null, cur: new THREE.Vector3(), curLook: new THREE.Vector3(), cut: true,
   props: [] as THREE.Object3D[], slump: 0, tied: false, ropes: 0,
 };
@@ -121,15 +124,9 @@ const mat = (c: number) => { let m = matCache.get(c); if (!m) { m = new THREE.Me
 const box = (w: number, h: number, d: number, c: number, x = 0, y = 0, z = 0, parent?: THREE.Object3D) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c)); m.position.set(x, y, z); m.castShadow = true; (parent ?? scene).add(m); if (!parent) S.props.push(m); return m; };
 const group = (x: number, y: number, z: number) => { const g = new THREE.Group(); g.position.set(x, y, z); scene.add(g); S.props.push(g); return g; };
 
-/** Xấp phiếu bầu (các mảnh giấy) trên tay người đọc. */
-function makePapers(holder: Entity) {
-  const g = new THREE.Group(), sheets: THREE.Mesh[] = [];
-  for (let k = 0; k < 9; k++) { const s = box(0.27, 0.006, 0.36, k % 2 ? 0xf1ead2 : 0xfaf4de, (Math.random() - 0.5) * 0.012, k * 0.0075, (Math.random() - 0.5) * 0.012, g); s.rotation.y = (Math.random() - 0.5) * 0.12; sheets.push(s); }
-  const ink = box(0.2, 0.002, 0.012, 0x2b2b2b, 0, 9 * 0.0075 + 0.001, -0.1, g); void ink;   // vài dòng chữ nguệch ngoạc trên tờ trên cùng
-  box(0.2, 0.002, 0.012, 0x2b2b2b, 0, 9 * 0.0075 + 0.001, -0.03, g); box(0.14, 0.002, 0.012, 0xb02020, 0, 9 * 0.0075 + 0.001, 0.05, g);
-  holder.g.add(g); S.papers = { g, sheets, cyc: 0 };
-}
-function dropPapers() { if (S.papers) { S.papers.g.parent?.remove(S.papers.g); S.papers = null; } }
+/** Xấp phiếu bầu (9 tờ, mỗi tờ có chữ riêng — world/handGesture.ts) trên tay người đọc. */
+function makePapers(holder: Entity) { const P = buildPapers(9); holder.g.add(P.g); S.papers = P; S.hands = newHandRig(); }
+function dropPapers() { if (S.papers) { squareSheets(S.papers); S.papers.g.parent?.remove(S.papers.g); S.papers = null; } }
 
 /** Bản "cởi trần, không mũ, không vũ khí" của người bị xử — thay vào chỗ model cũ lúc bị lột đồ. */
 function makeBare(e: Entity) {
@@ -194,7 +191,12 @@ const shotFace = (e: Entity, dist = 1.5, side = 0.35, push = 0.05, h = 0) => cut
   look: () => headOf(e).setY(e.y + 1.5 + h * 0.6), k: 4,
 });
 const shotChest = (e: Entity, dist = 2.4, side = 0.6) => cut({ pos: () => V3(e.x, e.y + 1.35, e.z).addScaledVector(fwd(e.rot), dist).addScaledVector(rgt(e.rot), side), look: () => V3(e.x, e.y + 1.35, e.z) });
-const shotPapers = (e: Entity) => cut({ pos: () => V3(e.x, e.y + 1.62, e.z).addScaledVector(fwd(e.rot), 1.25).addScaledVector(rgt(e.rot), 0.25).setY(e.y + 1.95), look: () => V3(e.x, e.y + 1.22, e.z).addScaledVector(fwd(e.rot), 0.34) });
+const shotPapers = (e: Entity) => cut({ pos: () => V3(e.x, e.y + 1.62, e.z).addScaledVector(fwd(e.rot), 1.35).addScaledVector(rgt(e.rot), 0.3).setY(e.y + 1.9), look: () => V3(e.x, e.y + 1.12, e.z).addScaledVector(fwd(e.rot), 0.46) });
+/** Chỉ tay: máy đứng bên phải người đọc, hơi lệch về phía mục tiêu → thấy trọn cánh tay duỗi thẳng + ngón trỏ + gương mặt giận dữ nhìn nghiêng; mục tiêu ở rìa khung. */
+const shotPoint = (e: Entity, v: Entity) => cut({
+  pos: () => { const d = V3(v.x - e.x, 0, v.z - e.z).normalize(); return V3(e.x, e.y + 1.62, e.z).addScaledVector(V3(d.z, 0, -d.x), 2.1).addScaledVector(d, -0.25); },
+  look: () => { const d = V3(v.x - e.x, 0, v.z - e.z), L = d.length(); d.normalize(); return V3(e.x, e.y + 1.4, e.z).addScaledVector(d, Math.min(2.6, L * 0.45)); }, k: 3.2,
+});
 /** Cảnh rộng trên cao, quay chậm quanh vòng lửa. */
 const shotWide = (a0: number, r = 8.5, h = 4.6) => cut({ pos: (t) => V3(Math.sin(a0 + t * 0.07) * r, CAMP_Y + h, Math.cos(a0 + t * 0.07) * r), look: () => V3(0, CAMP_Y + 0.9, 0), k: 2.2 });
 const centroid = (es: Entity[]) => { const c = V3(); es.forEach((e) => c.add(V3(e.x, e.y, e.z))); return c.multiplyScalar(1 / Math.max(1, es.length)); };
@@ -209,7 +211,6 @@ function updateCamera(dt: number) {
 }
 
 /* ───────────── mỗi khung hình (gọi từ main.ts sau animateCrew) ───────────── */
-const HAND = { r: V3(0.13, 1.2, 0.36), l: V3(-0.13, 1.2, 0.36) }, _t = V3();
 export function tribunalUpdate(dt: number) {
   if (!S.on) return; S.t += dt;
   stepGoals(dt);
@@ -217,6 +218,7 @@ export function tribunalUpdate(dt: number) {
   for (const e of S.ents) {
     const u = e.g.userData, vic = e === S.victim && S.vClone;
     if (vic) { e.g.visible = false; continue; }
+    if (e === S.holder && S.point && S.point !== e) e.rot = angLerp(e.rot, Math.atan2(S.point.x - e.x, S.point.z - e.z), damp(5, dt));   // quay cả người về phía kẻ bị bầu rồi mới chỉ
     e.g.visible = true; e.g.position.set(e.x, e.y, e.z); e.g.rotation.y = e.rot;
     const emo = S.emo.get(e.i) ?? "idle", talking = S.speaking.has(e.i), [eyes, quiet, loud] = EMO_FACE[emo];
     // mặt: miệng nhép theo nhịp khi đang nói
@@ -230,7 +232,7 @@ export function tribunalUpdate(dt: number) {
     const aim = S.aim.get(e.i); if (aim !== undefined) { e.aim = lerp(e.aim, aim, damp(7, dt)); e.pitch = lerp(e.pitch, -0.03, damp(6, dt)); }
     if (e.kick > 0) e.kick = Math.max(0, e.kick - dt * 7);
     if (S.grab.has(e.i)) grabPose(e, victimTarget());
-    if (e === S.holder && S.papers) holderPose(e, dt, emo, talking);
+    if (e === S.holder && (S.papers || S.point || emo === "rage")) holderPose(e, dt, emo, talking);
     else if (u.head && e !== S.victim) u.head.rotation.x = lerp(u.head.rotation.x, emo === "shock" ? -0.12 : 0, damp(6, dt));
   }
   victimPose(dt);
@@ -246,22 +248,26 @@ function grabPose(e: Entity, tg: THREE.Vector3) {
   reach(u.armR, SH.r, R); reach(u.armL, SH.l, L); curlArm(u.armR, 1.4, 0.9); curlArm(u.armL, 1.4, 0.9);
 }
 
-/** Người cầm phiếu: hai tay nâng xấp giấy, đầu cúi đọc / ngẩng lên khi sốc / tay còn lại đấm vào không khí khi giận dữ. */
+/** Điểm người đọc đang chỉ vào, ở toạ độ THÂN của họ: đã biết ai bị bầu → chỉ thẳng người đó (chính mình → chỉ vào ngực); đang "rage" mà chưa có tên → quét ngón tay buộc tội qua từng người trước mặt. */
+const toBody = (e: Entity, wx: number, wy: number, wz: number) => { const dx = wx - e.x, dz = wz - e.z, c = Math.cos(e.rot), s = Math.sin(e.rot); return V3(dx * c - dz * s, wy - e.y, dx * s + dz * c); };
+function pointTarget(e: Entity, emo: Emo): THREE.Vector3 | null {
+  if (S.point) return S.point === e ? V3(0.02, 1.2, 0.14) : toBody(e, S.point.x, S.point.y + 1.25, S.point.z);
+  if (emo !== "rage") return null;
+  const os = S.ents.filter((o) => o !== e).map((o) => toBody(e, o.x, o.y + 1.25, o.z)).filter((p) => p.z > 0.4 && Math.abs(p.x) < p.z * 1.8);
+  if (!os.length) return V3(0.3, 1.3, 3);
+  const k = S.t * 0.55, i = Math.floor(k) % os.length, f = k - Math.floor(k);
+  return V3().lerpVectors(os[i], os[(i + 1) % os.length], f * f * (3 - 2 * f));
+}
+
+/** Người cầm phiếu (world/handGesture.ts): tay trái cầm xấp, tay phải kẹp–lật–nhét từng tờ, ngón tay cử động riêng; khi giận dữ / công bố tên thì CHỈ TAY (duỗi thẳng, ngón trỏ) thay vì giơ nắm đấm lên trời. */
 function holderPose(e: Entity, dt: number, emo: Emo, talking: boolean) {
-  const u = e.g.userData, P = S.papers!, tt = S.t, down = emo === "read" ? 0.55 : emo === "tense" ? 0.16 : emo === "anger" || emo === "rage" ? 0.05 : emo === "shock" ? -0.05 : 0.08;
-  const shake = emo === "shock" ? 0.012 : emo === "rage" ? 0.02 : emo === "anger" ? 0.01 : 0.002, lift = S.paperMode === "up" ? 0.22 : S.paperMode === "low" ? -0.12 : 0;
-  if (u.head) u.head.rotation.x = lerp(u.head.rotation.x, down + (talking ? Math.sin(tt * 9) * 0.04 : 0), damp(7, dt));
-  const lh = _t.set(HAND.l.x + Math.sin(tt * 31) * shake, HAND.l.y + lift + Math.cos(tt * 27) * shake, HAND.l.z), rh = V3(HAND.r.x + Math.sin(tt * 29) * shake, HAND.r.y + lift + Math.cos(tt * 33) * shake, HAND.r.z);
-  if (emo === "rage") { rh.set(0.32, 1.78 + Math.sin(tt * 14) * 0.08, 0.26 + Math.cos(tt * 14) * 0.05); lh.set(-0.1, 1.3, 0.3); }
-  reach(u.armR, SH.r, rh); reach(u.armL, SH.l, lh); curlArm(u.armL, 1.1, 0.9); curlArm(u.armR, emo === "rage" ? 1.5 : 1.1, 0.9);
-  const gr = u.gunRig; if (gr) { gr.pivot.visible = false; if (gr.extra) gr.extra.visible = false; }   // đang cầm giấy: súng đã cất
-  // xấp giấy nằm giữa hai tay, nghiêng cho mặt giấy hướng lên mắt; mỗi ~1,3 s lật một tờ sang sau
-  const cx = emo === "rage" ? lh.x + 0.1 : 0, cy = emo === "rage" ? lh.y : (lh.y + rh.y) / 2 + 0.02, cz = emo === "rage" ? lh.z + 0.02 : 0.37;
-  P.g.position.set(cx, cy, cz); P.g.rotation.set(emo === "rage" ? -0.5 : -0.72, 0, emo === "shock" ? Math.sin(tt * 40) * 0.04 : 0);
-  P.cyc += dt / (emo === "read" ? 1.0 : 1.7);
-  const top = P.sheets[P.sheets.length - 1], lf = Math.sin(Math.PI * Math.min(1, P.cyc * 1.6));
-  if (top) { top.position.x = lf * 0.2; top.position.y = (P.sheets.length - 1) * 0.0075 + lf * 0.05; top.rotation.z = lf * 0.7; }
-  if (P.cyc >= 1) { P.cyc = 0; if (top) { top.position.x = 0; top.rotation.z = 0; P.sheets.unshift(P.sheets.pop()!); P.sheets.forEach((q, k) => (q.position.y = k * 0.0075)); } }   // lật xong: tờ trên cùng xuống đáy xấp
+  const u = e.g.userData, tt = S.t, at = pointTarget(e, emo);
+  const down = emo === "read" ? 0.55 : emo === "tense" ? 0.16 : emo === "anger" || emo === "rage" ? 0.05 : emo === "shock" ? -0.05 : 0.08;
+  if (u.head) u.head.rotation.x = lerp(u.head.rotation.x, (at ? 0.03 : down) + (talking ? Math.sin(tt * 9) * 0.04 : 0), damp(7, dt));
+  const mood: CountMood = emo === "tense" || emo === "shock" || emo === "anger" ? emo : emo === "read" ? "read" : "hold";
+  const lift = S.paperMode === "up" ? 0.2 : S.paperMode === "low" ? -0.1 : 0;
+  const gr = u.gunRig; if (gr) { gr.pivot.visible = false; if (gr.extra) gr.extra.visible = false; }   // đang cầm giấy / chỉ tay: súng đã cất
+  ballotHands(u.armL, u.armR, S.hands, S.papers, tt, dt, { mood, lift, at, talk: talking });
 }
 
 /** Người bị xử: đứng dựa gốc cây tay bị trói ra sau; sau loạt đạn thì gục xuống treo trên dây. */
@@ -305,7 +311,7 @@ function pickTreeSpot() {
 const NAME = (i: number) => NAMES[i];
 
 export function beginTribunal(): Tribunal {
-  S.on = true; S.t = 0; S.abort = false; TRIB.active = true; S.props = []; S.goals.clear(); S.aim.clear(); S.emo.clear(); S.speaking.clear(); S.look.clear(); S.victim = null; S.vClone = null; S.pivot = null; S.slump = 0; S.tied = false; S.ropes = 0; S.paperMode = "read"; S.grab.clear();
+  S.on = true; S.t = 0; S.abort = false; TRIB.active = true; S.props = []; S.goals.clear(); S.aim.clear(); S.emo.clear(); S.speaking.clear(); S.look.clear(); S.victim = null; S.vClone = null; S.pivot = null; S.slump = 0; S.tied = false; S.ropes = 0; S.paperMode = "read"; S.grab.clear(); S.point = null;
   S.ents = entities.filter((e) => !e.dead && !e.out && !(e.i === G.slot && G.ghost));
   S.ents.forEach((e) => { e.g.visible = true; (e.g.userData.tag as THREE.Object3D).visible = false; });   // ẩn nhãn tên lơ lửng khi quay cận cảnh
   S.holder = rnd(S.ents);
@@ -349,11 +355,11 @@ export function beginTribunal(): Tribunal {
       }
       const victim = entities[v.slot], self = victim === h;
       if (self) {
-        S.emo.set(h.i, "shock"); await say(h, TXT(A.self, "self"), { shout: true, hold: 0.8 });
+        S.emo.set(h.i, "shock"); S.point = h; await say(h, TXT(A.self, "self"), { shout: true, hold: 0.8 });   // "...là TÔI?!" — ngón trỏ tự chỉ vào ngực mình
       } else {
         shotFace(h, 1.7, 0.3, 0.1); await say(h, TXT(A.before, "before"), { hold: 1.3 });
-        S.emo.set(h.i, "rage"); S.paperMode = "up"; shotFace(h, 1.5, 0.2, 0.08);
-        await say(h, TXT(A.name, "name" + v.slot, NAME(v.slot)), { shout: true, hold: 0.4 });
+        S.emo.set(h.i, "rage"); S.paperMode = "read"; S.point = victim; shotPoint(h, victim);   // xoay người + duỗi thẳng tay, ngón trỏ chỉ thẳng vào kẻ bị bầu
+        await say(h, TXT(A.name, "name" + v.slot, NAME(v.slot)), { shout: true, hold: 0.9 });
       }
       flash(); sfx.kill();
       // người bị loại sững sờ, những người còn lại quay phắt nhìn
@@ -380,12 +386,13 @@ export function beginTribunal(): Tribunal {
     makeTree(tree.x, tree.z, yaw);
 
     // a) cả nhóm xúm lại quanh người bị loại
-    S.emo.set(cmd.i, "rage"); S.look.clear(); others.forEach((e) => S.look.set(e.i, victim.i));
+    S.emo.set(cmd.i, "grim"); S.point = victim; S.look.clear(); others.forEach((e) => S.look.set(e.i, victim.i));   // "Lột đồ hắn!" — vẫn chỉ tay vào kẻ bị xử
     const ring = others.map((e, k) => { const a = (k / others.length) * Math.PI * 2; return { e, x: victim.x + Math.cos(a) * 1.15, z: victim.z + Math.sin(a) * 1.15 }; });
     ring.forEach((r) => walk(r.e, r.x, r.z, 3.6, Math.atan2(victim.x - r.x, victim.z - r.z)));
     shotWide(Math.atan2(victim.x, victim.z) + 0.5, 7, 3.8);
     void say(cmd, TXT(LINES.strip[0], "strip0"), { shout: true, hold: 0.2 });
     await walkWait(others, 5); await wait(0.4);
+    S.point = null; releaseHolder();   // tới nơi: thôi chỉ tay, cả nhóm xông vào lột đồ (grabPose)
     // b) lột áo + tước vũ khí
     shotChest(victim, 2.6, 0.9);
     for (const r of ring) { S.emo.set(r.e.i, "anger"); S.grab.add(r.e.i); }
@@ -398,7 +405,7 @@ export function beginTribunal(): Tribunal {
     others.forEach((e) => S.grab.delete(e.i));
     // c) lôi ra gốc cây (hai người kẹp hai bên, những người còn lại theo sau)
     const esc = others.slice(0, 2), rest = others.slice(2);
-    S.emo.set(cmd.i, "anger"); void say(cmd, TXT(LINES.tie[0], "tie0"), { shout: true, hold: 0.2 });
+    S.emo.set(cmd.i, "anger"); S.point = null; releaseHolder(); void say(cmd, TXT(LINES.tie[0], "tie0"), { shout: true, hold: 0.2 });
     const pathV = ringPath(victim.x, victim.z, spot.x, spot.z);
     S.goals.set(victim.i, { path: pathV.map((p) => [...p] as [number, number]), sp: 2.6, face: null, done: false });
     esc.forEach((e, k) => S.goals.set(e.i, { path: pathV.map((p) => [p[0] + vx * (k ? 0.9 : -0.9) + ux * 0.3, p[1] + vz * (k ? 0.9 : -0.9) + uz * 0.3] as [number, number]), sp: 2.6, face: null, done: false }));
@@ -480,8 +487,11 @@ export function beginTribunal(): Tribunal {
     if (ui) ui.fade.style.opacity = "1"; await wait(1.5);
   }
 
+  /** Người đọc thôi chỉ tay / cầm phiếu: trả tay về tư thế buông thường (animateCrew lo tiếp). */
+  function releaseHolder() { const u = h.g.userData; for (const a of [u.armL, u.armR] as THREE.Object3D[]) { if (!a) continue; a.scale.y = 1; curlArm(a, 0.9, 0.5); } S.hands = newHandRig(); }
+
   const cleanup = () => {
-    S.on = false; TRIB.active = false; speakSeq++; captionOff();
+    S.on = false; S.point = null; releaseHolder(); TRIB.active = false; speakSeq++; captionOff();
     try { speechSynthesis.cancel(); } catch { /* không có giọng đọc */ }
     dropPapers(); S.goals.clear(); S.aim.clear(); S.grab.clear();
     for (const e of S.ents) { const tg = e.g.userData.tag as THREE.Object3D | undefined; if (tg) tg.visible = !e.dead; }
