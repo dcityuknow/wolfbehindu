@@ -1,3 +1,8 @@
+## Credits button at the bottom of the Intro & Rules page
+- `ui/credits.ts` (new): a small "© Credits" button (multi-language) at the bottom of the page. Clicking it expands an attribution panel with Music, Sound effects (horse sounds), 3D model and Built with, including licenses and links to the authors. Opening it scrolls to the very bottom. To add a new asset, add one line to `SECTIONS`.
+- Why: "Legionnaire" (CC BY 4.0) and the horse sounds (CC BY 3.0) require attribution, and credits kept only in `docs` are not visible to players.
+- `ui/intro.ts` mounts this block after the rules list (not in the in-game ❓ button); `styles.css` adds the `.cr*` styles. UI only, no change to rules or contracts.
+
 ## 8 mũ giáp hiệp sĩ nguyên tố (lửa · sấm sét · điện · băng · bóng đêm)
 - `items/elemental/*.ts` (mới, tokenId **136–143**): Hỏa Ngục, Sấm Sét, Điện Từ, Băng Giá, Dung Nham, Bão Tố, Bão Tuyết, Bóng Đêm. Mỗi món dùng lại đúng hình mũ giáp trung cổ có sẵn (`medieval/_helms.ts`: Spartan / Bách Phu Trưởng / Hoàng Gia) đổi vật liệu + màu, thêm vân phát sáng quanh đai và vòm. Độ hiếm: legendary ×4 (Hỏa Ngục, Sấm Sét, Băng Giá, Bóng Đêm), epic ×4 — giá chợ tự theo `PRICE` trong `scripts/shop.mjs`.
 - `items/elemental/_elemental.ts` (mới): các công thức hiệu ứng dùng chung `glowRings`, `fire`, `lightning`, `frost`, `shadow` — thêm nguyên tố mới = vài dòng.
