@@ -304,3 +304,12 @@ npm test
 Created by **Keng** (`@Apollo_sync` / [`dcityuknow`](https://github.com/dcityuknow)) for the **Zama Developer Program — Season 5 (Confidential Gaming)**.
 
 Built with **Zama FHEVM**, **ERC-7984 Confidential Tokens**, **Solidity 0.8.27**, **Hardhat**, **Three.js** and **Vite**. Released under the [MIT License](LICENSE).
+
+### 🎵 Music
+
+* "Legionnaire" by Scott Buckley – released under [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/). www.scottbuckley.com.au
+* "Battle Theme A" by cynicmusic (CC0)
+* "Epic Boss Battle" by Juhani Junkala (CC0)
+* "Battle RPG Theme" by Cleyton Kauffman (CC0)
+
+Music files keep their own licenses and are not covered by the MIT License. If you post gameplay or trailers on YouTube, put the Scott Buckley line in the video description.
