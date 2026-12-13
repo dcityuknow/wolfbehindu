@@ -36,7 +36,7 @@ handle({ type: "hunt:start" }); handle({ type: "round:end", winner: 1, role: 0, 
 for (let i = 0; i < 3; i++) handle({ type: "round:end", winner: 2, role: 1, alive: true, hunted: false, rounds: 1 }); assert(owns("face.shades")); ok("3 lần thắng gián điệp");
 handle({ type: "summit", frost: 0.1 }); assert(owns("outfit.desert")); ok("đỉnh núi");
 setActiveAddress("0xother"); assert(!owns("outfit.desert")); ok("hồ sơ tách theo ví");
-import { HAT_MODELS, OUTFIT_MODELS, ITEM_MODULES } from "../src/items";
-for (const m of ITEM_MODULES.filter((x) => x.meta.slot !== "horse")) { assert.equal(typeof m.build, "function", m.meta.id); assert(BY_ID[m.meta.id], m.meta.id); assert(m.meta.slot === "head" ? HAT_MODELS[m.meta.id] : OUTFIT_MODELS[m.meta.id], m.meta.id); }
+import { HAT_MODELS, OUTFIT_MODELS, FACE_MODELS, ITEM_MODULES } from "../src/items";
+for (const m of ITEM_MODULES.filter((x) => x.meta.slot !== "horse")) { assert.equal(typeof m.build, "function", m.meta.id); assert(BY_ID[m.meta.id], m.meta.id); assert(m.meta.slot === "head" ? HAT_MODELS[m.meta.id] : m.meta.slot === "face" ? FACE_MODELS[m.meta.id] : OUTFIT_MODELS[m.meta.id], m.meta.id); }
 ok("mỗi món riêng tệp (trừ ngựa) đều có hàm dựng hình: " + ITEM_MODULES.filter((x) => x.meta.slot !== "horse").length);
 console.log("TẤT CẢ ĐẠT");

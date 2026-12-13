@@ -1,3 +1,12 @@
+## 8 mũ giáp hiệp sĩ nguyên tố (lửa · sấm sét · điện · băng · bóng đêm)
+- `items/elemental/*.ts` (mới, tokenId **136–143**): Hỏa Ngục, Sấm Sét, Điện Từ, Băng Giá, Dung Nham, Bão Tố, Bão Tuyết, Bóng Đêm. Mỗi món dùng lại đúng hình mũ giáp trung cổ có sẵn (`medieval/_helms.ts`: Spartan / Bách Phu Trưởng / Hoàng Gia) đổi vật liệu + màu, thêm vân phát sáng quanh đai và vòm. Độ hiếm: legendary ×4 (Hỏa Ngục, Sấm Sét, Băng Giá, Bóng Đêm), epic ×4 — giá chợ tự theo `PRICE` trong `scripts/shop.mjs`.
+- `items/elemental/_elemental.ts` (mới): các công thức hiệu ứng dùng chung `glowRings`, `fire`, `lightning`, `frost`, `shadow` — thêm nguyên tố mới = vài dòng.
+- `items/types.ts`: `HatCtx` có thêm `E` (tự phát sáng), `GL` (trong suốt) và `fx` (hiệu ứng động). Các mũ cũ không bị ảnh hưởng.
+- `world/hatFx.ts` (mới): hào quang (sprite cộng sáng), lưỡi lửa bập bùng, tia điện (`InstancedMesh`, 1 draw call / cụm tia), hạt bay, vật thể quay quanh đầu. Cùng kiểu vòng lặp với skin găng tay. Chỉ cập nhật nón đang hiện trong Scene; không dùng đèn thật. Nhân vật chết thì `silenceHatFx` tắt hiệu ứng (`world/characters.ts`).
+- `world/robloxHead.ts`: truyền `E` / `GL` / `fx` vào hàm dựng mũ, gắn nhóm hiệu ứng vào đầu. `ui/itemThumb.ts`: ảnh xem trước ở chợ không tính hào quang vào khung hình, lùi camera cho vừa hiệu ứng.
+- `tests/profile.test.ts`: sửa kiểm tra "mỗi món có hàm dựng" để biết cả slot `face` (kính) — trước đó test này đã fail sẵn ở `face.fire`.
+- Chỉ ngoại hình; không đổi chiến đấu, contract hay luật chơi. Để đưa lên chợ: `npm run shop:new` (ví trong `PRIVATE_KEY` phải là chủ chợ).
+
 ## Cảnh xử bắn gián điệp: dây trói làm lại
 - `world/ropeFx.ts` (mới): dây thừng bện thật (ống tròn có vân xoắn) quấn nhiều vòng sát nhau, đi theo bao lồi bo góc của thân cây + cơ thể nên ôm khít cả hai; có nút thắt ở phía trước và hai đầu dây thừa rủ xuống. Chỉ phụ thuộc `three`.
 - `gameplay/tribunal.ts`: thay 3 "khung chữ nhật" hộp dẹt lơ lửng bằng 3 băng dây (gối · hông/cổ tay · ngực ôm luôn hai cánh tay). Dây quấn dần từng vòng rồi mới thắt nút (kèm `sfx.pin`), thay vì hiện ra cả khung.
