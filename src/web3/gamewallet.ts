@@ -20,6 +20,8 @@ export const FUND = "0.05";   // ví game trả gas cho MỌI thứ (mint/approv
 export const MIN = ethers.parseEther("0.008");
 export const GUEST_MIN = ethers.parseEther("0.002");   // chế độ khách: faucet chỉ cấp 0.005 ETH/lần nên ngưỡng "đủ gas" thấp hơn
 export const GUEST_FUND = "0.005";
+/** Dưới mức này mới coi là "hết gas thật": ở trên mức này mà nạp (faucet) bị từ chối thì vẫn cho chơi tiếp. */
+export const HARD_MIN = ethers.parseEther("0.0004");
 const minGas = () => (ctx.guest ? GUEST_MIN : MIN);
 export const fundAmount = () => (ctx.guest ? GUEST_FUND : FUND);
 export const provider = new ethers.JsonRpcProvider(RPC);
@@ -184,9 +186,15 @@ export async function ensureGas(onNote: (m: string) => void = () => {}) {
   const min = minGas();
   if ((await provider.getBalance(w.address)) >= min) { await unstickGameWallet(onNote).catch((e) => console.warn("[unstick]", e)); return; }
   onNote(lt("⛽ Funding game wallet…"));
-  await (await ctx.mainSigner.sendTransaction({ to: w.address, value: ethers.parseEther(fundAmount()) })).wait();   // khách: mainSigner giả → faucet backend gửi ETH
-  for (let i = 0; i < 40 && (await provider.getBalance(w.address)) < min; i++) await new Promise((r) => setTimeout(r, 1000));   // RPC công cộng có thể trễ
-  if ((await provider.getBalance(w.address)) < min) throw new Error(lt("Game wallet has no gas yet"));
+  try {
+    await (await ctx.mainSigner.sendTransaction({ to: w.address, value: ethers.parseEther(fundAmount()) })).wait();   // khách: mainSigner giả → faucet backend gửi ETH
+    for (let i = 0; i < 40 && (await provider.getBalance(w.address)) < min; i++) await new Promise((r) => setTimeout(r, 1000));   // RPC công cộng có thể trễ
+  } catch (e) {
+    // Nạp thất bại (vd faucet 429 "đã xin trong 48h"). Nếu ví game vẫn còn đủ gas tối thiểu (Sepolia gas rẻ: mint/approve/wrap chỉ tốn ~0.0001–0.0003 ETH) thì KHÔNG chặn người chơi.
+    if ((await provider.getBalance(w.address)) < HARD_MIN) throw e;
+    console.warn("[gas] nạp thất bại nhưng ví game còn đủ gas tối thiểu → tiếp tục:", e);
+  }
+  if ((await provider.getBalance(w.address)) < HARD_MIN) throw new Error(lt("Game wallet has no gas yet"));
   await unstickGameWallet(onNote).catch((e) => console.warn("[unstick]", e));
 }
 
