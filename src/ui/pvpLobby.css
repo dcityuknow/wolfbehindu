@@ -73,7 +73,7 @@
 .pl-title{font:900 clamp(18px,2.4vw,24px)/1.2 system-ui,sans-serif;margin-left:6px!important;background:linear-gradient(90deg,#fff 30%,#7ff4ff 50%,#fff 70%) 0 0/250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:plshimmer 5s linear infinite}
 #pvp .pl-board:hover{box-shadow:0 0 18px #ffd24d88;border-color:#ffd24d}
 .pl-aurora{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:0}
-.pl-aurora i{position:absolute;width:46vmax;height:46vmax;border-radius:50%;opacity:.28;background:radial-gradient(circle,var(--a),transparent 65%);animation:pldrift 16s ease-in-out infinite alternate}
+.pl-aurora i{position:absolute;width:46vmax;height:46vmax;border-radius:50%;opacity:.12;background:radial-gradient(circle,var(--a),transparent 65%);animation:pldrift 16s ease-in-out infinite alternate}
 .pl-aurora i:nth-child(1){--a:#5666f0;left:-14vmax;top:-12vmax}
 .pl-aurora i:nth-child(2){--a:#8b45d6;right:-16vmax;top:20%;animation-delay:-6s}
 .pl-aurora i:nth-child(3){--a:#1f9d9d;left:22%;bottom:-26vmax;animation-delay:-11s}

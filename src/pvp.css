@@ -6,8 +6,8 @@
   --bg:#070b24;--card:#101745;--card2:#141d55;--line:#2c3878;--line2:#3d4c9e;--ink:#eef1ff;--dim:#9fb0ff;--mute:#7c89d6;
   --acc:#5666f0;--acc2:#3a4bd6;--gold:#ffd24d;--green:#6be39a;--red:#ff6b6b;--violet:#c77dff;--cyan:#3ef0ff;
   z-index:11;justify-content:flex-start;align-items:center;overflow:auto;padding:18px 12px 46px;text-align:left;
-  background:radial-gradient(ellipse 80% 50% at 50% -10%,#1d2a82 0,transparent 70%),linear-gradient(180deg,rgba(5,8,28,.92),rgba(5,8,28,.97));
-  backdrop-filter:blur(3px);scrollbar-width:thin;scrollbar-color:#34407a transparent;
+  background:radial-gradient(ellipse 80% 50% at 50% -10%,rgba(29,42,130,.45) 0,transparent 70%),linear-gradient(180deg,rgba(5,8,28,.42),rgba(5,8,28,.62));
+  backdrop-filter:blur(1px);scrollbar-width:thin;scrollbar-color:#34407a transparent;
 }
 #pvp .pn.wide{width:min(1120px,100%);max-width:100%;max-height:none;overflow:visible;background:none;border:0;padding:0;text-align:left;color:var(--ink)}
 #pvp *{box-sizing:border-box}
