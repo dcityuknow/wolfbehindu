@@ -10,6 +10,8 @@ export interface LookData {
   guns: Partial<Record<GunKind, GunSkin>>;
   horse?: HorseCoatLook; saddle?: SaddleLook; horseSet?: HorseSetLook; trail?: number;
 }
+/** "Không đội mũ" (`bare`): đầu dựng đủ kiểu tóc. */
+export const BARE_HAT = { kind: "none", c: 0, bare: true };
 export const emptyLook = (): LookData => ({ def: {}, guns: {} });
 
 /** `owns` = hàm kiểm tra sở hữu (món không sở hữu bị bỏ qua — chống khai gian ở hồ sơ cục bộ). `tryOn` = món xem thử (phòng thay đồ), bỏ qua kiểm tra sở hữu. */
@@ -35,6 +37,7 @@ export function lookOf(equipped: Partial<Record<Slot, string>>, owns: (id: strin
       case "trail": out.trail = l.color; break;
     }
   }
+  if (out.def.hairStyle && !out.def.hat) out.def.hat = { ...BARE_HAT };   // đã chọn tóc mà không chọn mũ → để đầu trần (mũ mặc định của nước sẽ che mất tóc)
   if (out.horse && !out.horseSet) out.horseSet = lightSet(out.horse, out.saddle);   // ngựa đổi màu: giáp thường cùng khung với bộ Hắc Kim (xem horseLight.ts)
   if (out.horseSet) { out.horse ??= { ...out.horseSet.coat }; out.saddle ??= { ...out.horseSet.saddle }; }   // ngựa trọn bộ kèm màu lông + yên
   return out;
@@ -43,7 +46,7 @@ export function lookOf(equipped: Partial<Record<Slot, string>>, owns: (id: strin
 /** Bot dùng skin ngẫu nhiên từ danh mục MIỄN PHÍ (không cần sở hữu). `rnd` truyền vào để kiểm thử được. */
 export function botLook(freeIds: string[], rnd: () => number = Math.random): LookData {
   const bySlot = new Map<Slot, string[]>();
-  for (const id of freeIds) { const it = BY_ID[id]; if (it) { const a = bySlot.get(it.slot) ?? []; a.push(id); bySlot.set(it.slot, a); } }
+  for (const id of freeIds) { const it = BY_ID[id]; if (it && it.slot !== "hair") { const a = bySlot.get(it.slot) ?? []; a.push(id); bySlot.set(it.slot, a); } }
   const eq: Partial<Record<Slot, string>> = {};
   for (const [slot, ids] of bySlot) if (rnd() < 0.6) eq[slot] = ids[Math.floor(rnd() * ids.length)];   // 40% giữ đồ mặc định của quốc gia
   return lookOf(eq, () => true);

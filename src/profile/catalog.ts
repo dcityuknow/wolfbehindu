@@ -8,7 +8,7 @@ const I = (id: string, slot: Slot, tokenId: number, rarity: Rarity, vi: string, 
 
 function previewOf(l: Look): string {
   switch (l.t) {
-    case "def": { const d = l.def as any; const c = d.hat?.c ?? d.uni?.pal?.[1] ?? d.gloveColor ?? d.pack ?? d.face?.c; return typeof c === "number" ? hx(c) : "#6b7a4a"; }
+    case "def": { const d = l.def as any; if (d.hairStyle) return d.hairColor != null ? hx(d.hairColor) : "#6a4a2a"; const c = d.hat?.c ?? d.uni?.pal?.[1] ?? d.gloveColor ?? d.pack ?? d.face?.c; return typeof c === "number" ? hx(c) : "#6b7a4a"; }
     case "gun": return hx(l.skin.furniture ?? l.skin.body ?? l.skin.accent ?? 0x777777);
     case "horse": return hx(l.coat.body);
     case "horseSet": return hx(l.set.glow);
@@ -18,6 +18,23 @@ function previewOf(l: Look): string {
 }
 const hat = (kind: string, c: number | "uni", extra: Record<string, unknown> = {}): Look => ({ t: "def", def: { hat: { kind, c, ...extra } } });
 const uni = (pal: number[], kind: string, seed: number, extra: Record<string, unknown> = {}): Look => ({ t: "def", def: { uni: { pal, kind, seed }, ...extra } });
+/** Kiểu tóc (world/hairStyles.ts). */
+const hair = (hairStyle: string, extra: Record<string, unknown> = {}): Look => ({ t: "def", def: { hairStyle, ...extra } });
+/** Màu nhuộm tóc. `accent` = màu móc lai (các lọn sáng). `no` cố định vì tokenId tính từ nó — chỉ thêm màu mới ở cuối. */
+export const HAIR_COLORS: { key: string; no: number; vi: string; en: string; c: number; accent?: number }[] = [
+  { key: "black", no: 0, vi: "Đen tuyền", en: "Jet black", c: 0x17141a },
+  { key: "brown", no: 1, vi: "Nâu hạt dẻ", en: "Chestnut", c: 0x7a4524 },
+  { key: "blonde", no: 2, vi: "Vàng nắng", en: "Blonde", c: 0xe0ac3c },
+  { key: "platinum", no: 3, vi: "Bạch kim", en: "Platinum", c: 0xddd8cc },
+  { key: "red", no: 4, vi: "Đỏ rực", en: "Crimson", c: 0xb3202a },
+  { key: "pink", no: 5, vi: "Hồng anh đào", en: "Cherry pink", c: 0xee6fa8 },
+  { key: "blue", no: 6, vi: "Xanh dương", en: "Azure blue", c: 0x2a74d8 },
+  { key: "emerald", no: 7, vi: "Xanh ngọc", en: "Emerald", c: 0x169c7c },
+  { key: "violet", no: 8, vi: "Tím", en: "Violet", c: 0x7a42c0 },
+  { key: "blackred", no: 9, vi: "Đen móc đỏ", en: "Black & red", c: 0x1a151a, accent: 0xe0262e },
+  { key: "blackblue", no: 10, vi: "Đen móc xanh", en: "Black & blue", c: 0x141722, accent: 0x2fb8ff },
+  { key: "violetpink", no: 11, vi: "Tím móc hồng", en: "Violet & pink", c: 0x5a2a98, accent: 0xff7ac8 },
+];
 const eye = (e: EyeLook): Look => ({ t: "eyes", eyes: e });
 /** Găng có skin (giáp / hào quang / hiệu ứng): gloveColor = màu nền (các chỗ cũ vẫn đọc được), gloveSkin = kiểu dáng + bảng màu (world/gloveSkin.ts). */
 const glove = (g: GloveSkin): Look => ({ t: "def", def: { gloveColor: g.c1, gloveSkin: { ...g } } });
@@ -36,6 +53,15 @@ export const ITEMS: Item[] = [
   I("outfit.desert", "outfit", 6, "rare", "Rằn ri sa mạc", "Desert camo", uni([0x8a7447, 0xb5a06a, 0x6d5c38, 0xcdb98a], "blob", 301, { vest: 0x8a7a58, pouch: 0x6e6044, boots: 0x6b5a3c, belt: 0x4a3f2a }), { unlock: "ach.summit" }),
   I("outfit.ember", "outfit", 7, "epic", "Rằn ri than hồng", "Ember camo", uni([0x2b1a14, 0x6b2a18, 0x1a1a1a, 0x8a3a1c], "pix", 311, { vest: 0x3a2a22, pouch: 0x2a1c16, boots: 0x1a1a1a, belt: 0x2a1c16 }), { unlock: "ach.huntSurvive" }),
   I("outfit.parade", "outfit", 8, "legendary", "Lễ phục diễu binh", "Parade dress", uni([0x1f3a2a, 0x2c5a3e], "plain", 321, { tabs: 0xffd23f, belt: 0xd9b13b, boots: 0x1c1c1c }), { unlock: "ach.horseAll" }),
+  /* ── kiểu tóc (hair): tất cả MIỄN PHÍ ── */
+  I("hair.slicked", "hair", 151, "common", "Vuốt ngược", "Slicked back", hair("slicked"), { free: true }),
+  I("hair.swept_curls", "hair", 152, "common", "Xoăn vuốt lệch", "Swept curls", hair("swept_curls"), { free: true }),
+  I("hair.pompadour", "hair", 153, "common", "Pompadour", "Pompadour", hair("pompadour"), { free: true }),
+  I("hair.frost_sweep", "hair", 154, "common", "Mái dài vuốt lệch", "Long swept bangs", hair("frost_sweep"), { free: true }),
+  I("hair.emerald_sweep", "hair", 155, "common", "Mái xéo", "Side sweep", hair("emerald_sweep"), { free: true }),
+  I("hair.tousled_fringe", "hair", 156, "common", "Mái rối", "Tousled fringe", hair("tousled_fringe"), { free: true }),
+  I("hair.spiky_crown", "hair", 157, "common", "Đầu đinh dựng", "Spiky crown", hair("spiky_crown"), { free: true }),
+  I("hair.flame_spiky", "hair", 158, "common", "Gai lửa", "Flame spikes", hair("flame_spiky"), { free: true }),
   /* ── mũ (head) ── */
   I("head.beret.green", "head", 9, "common", "Mũ nồi xanh", "Green beret", hat("beret", 0x2a4a2a, { badge: 0xd9b13b }), { free: true }),
   I("head.cap.navy", "head", 10, "common", "Mũ lưỡi trai xanh than", "Navy cap", hat("cap", 0x1f2a44, { visor: 0x141a2a, badge: 0xd9b13b }), { free: true }),
@@ -138,15 +164,22 @@ export const ITEMS: Item[] = [
   ...ITEM_MODULES.map((m) => I(m.meta.id, m.meta.slot, m.meta.tokenId, m.meta.rarity, m.meta.vi, m.meta.en, m.look)),
 ];
 
+/* tóc nhuộm: mỗi kiểu tóc × mỗi màu (tokenId 1000+), miễn phí */
+for (const base of ITEMS.filter((i) => i.slot === "hair")) for (const k of HAIR_COLORS) {
+  const style = base.id.split(".")[1];
+  ITEMS.push(I(`${base.id}.${k.key}`, "hair", 1000 + k.no * 20 + (base.tokenId - 151), k.accent ? "rare" : "common", `${base.name.vi} · ${k.vi}`, `${base.name.en} · ${k.en}`,
+    hair(style, { hairColor: k.c, ...(k.accent != null ? { hairAccent: k.accent } : {}) }), { free: true }));
+}
+
 export const BY_ID: Record<string, Item> = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
 export const itemsOf = (slot: Slot) => ITEMS.filter((i) => i.slot === slot);
 export const FREE_ITEMS = ITEMS.filter((i) => i.free);
 /** Biểu tượng từng slot (phòng thay đồ + chợ dùng chung). */
-export const SLOT_ICON: Record<Slot, string> = { outfit: "🪖", head: "🎩", face: "🕶", eyes: "👁️", gloves: "🧤", back: "🎒", gunPistol: "🔫", gunRifle: "🔫", gunSniper: "🎯", horse: "🐎", trail: "✨", emote: "😀" };
+export const SLOT_ICON: Record<Slot, string> = { outfit: "🪖", hair: "💇", head: "🎩", face: "🕶", eyes: "👁️", gloves: "🧤", back: "🎒", gunPistol: "🔫", gunRifle: "🔫", gunSniper: "🎯", horse: "🐎", trail: "✨", emote: "😀" };
 export const itemName = (it: Item, lang: string) => (lang === "vi" ? it.name.vi : it.name.en);
 
 /** Khoá được phép ghi đè vào định nghĩa lính (soldier.ts). Không có khoá nào ngoài danh sách này — nên vật phẩm KHÔNG thể đổi kích thước / hitbox / tầm nhìn. */
-export const DEF_KEYS = ["uni", "vest", "pouch", "tabs", "boots", "belt", "knee", "hat", "gloveColor", "gloveSkin", "pack", "face", "eyes", "outfitItem"] as const;
+export const DEF_KEYS = ["uni", "vest", "pouch", "tabs", "boots", "belt", "knee", "hat", "gloveColor", "gloveSkin", "pack", "face", "eyes", "outfitItem", "hairStyle", "hairColor", "hairAccent"] as const;
 export const HAT_KINDS = ["pith", "beret", "cap", "boonie", "ushanka", "helmet", "item", "none"] as const;
 export const FACE_KINDS = ["glasses", "shades", "item"] as const;   // "item" = kính có hình riêng từng tệp (src/items/face/*.ts)
 

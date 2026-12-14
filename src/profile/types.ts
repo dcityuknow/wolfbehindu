@@ -2,7 +2,7 @@
  * Hồ sơ ngoại hình theo ví. CHỈ NGOẠI HÌNH: mọi vật phẩm là DỮ LIỆU (màu / kiểu mũ), không có mã chạy,
  * không có trường nào đụng tới máu, sát thương, tốc độ, tầm bắn, băng đạn, hitbox hay tầm nhìn của Bot.
  */
-export const SLOTS = ["outfit", "head", "face", "eyes", "gloves", "back", "gunPistol", "gunRifle", "gunSniper", "horse", "trail", "emote"] as const;
+export const SLOTS = ["outfit", "hair", "head", "face", "eyes", "gloves", "back", "gunPistol", "gunRifle", "gunSniper", "horse", "trail", "emote"] as const;
 export type Slot = (typeof SLOTS)[number];
 export type Rarity = "common" | "uncommon" | "rare" | "epic" | "legendary";
 export type GunKind = "pistol" | "rifle" | "sniper";
