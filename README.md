@@ -17,7 +17,7 @@
 | :--- | :--- |
 | 🎮 **Live Demo** | [https://zdelta.vercel.app/](https://zdelta.vercel.app/) |
 | 🎬 **Video Pitch** | [https://www.youtube.com/watch?v=oT6VV36Lino/](https://www.youtube.com/watch?v=oT6VV36Lino/) |
-| 🐦 **X (Twitter) Post** | | [https://x.com/dcityuknow/status/2132172848194347199/](https://x.com/dcityuknow/status/2132172848194347199/) |
+| 🐦 **X (Twitter) Post** | [https://x.com/dcityuknow/status/2132172848194347199/](https://x.com/dcityuknow/status/2132172848194347199/) |(https://x.com/dcityuknow/status/2132172848194347199/) |
 | 📖 **Architecture Docs** | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
 
 **Contracts on Ethereum Sepolia (chainId `11155111`)** — also stored in [`src/config/deployment.json`](src/config/deployment.json):
