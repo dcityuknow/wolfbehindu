@@ -134,6 +134,8 @@ export function initIntro(onPlay: () => void, onPvp?: () => void) {
     }
   };
   setTimeout(() => void paintThumbs(), CACHED ? 1500 : 150);   // có cache: chỉ kiểm tra ảnh shots/ ở nền; chưa có: dựng ngay sau khung hình đầu
+  let clipsReady = false;
+  const mountRuleClips = () => { if (clipsReady) return; clipsReady = true; mountClips(ob); };
   let step = 0;
   const set = (n: number) => {
     step = Math.max(0, Math.min(1, n));
@@ -143,13 +145,14 @@ export function initIntro(onPlay: () => void, onPvp?: () => void) {
     $("#obBack").style.visibility = step === 0 ? "hidden" : "visible";
     $("#obNext").style.display = step === 1 ? "none" : "";
     if (step === 1) { store.set(); void checkEnv(); }
+    else mountRuleClips();   // video luật chơi (3D, nặng) chỉ dựng khi người chơi THẬT SỰ mở mục 1
     ob.scrollTop = 0;
   };
   ob.querySelector("#obSteps")!.addEventListener("click", (e) => { const b = (e.target as HTMLElement).closest("b"); if (b) set(+b.dataset.s!); });
   $("#obBack").onclick = () => set(step - 1); $("#obNext").onclick = () => set(step + 1);
   $("#bPlay").onclick = onPlay;
   $("#bPvp").onclick = () => onPvp?.();
-  mountClips(ob); mountCredits(ob); mountWalletPanel(); mountTech($("#tkBtn"));
+  mountCredits(ob); mountWalletPanel(); mountTech($("#tkBtn"));
   // Ví: bấm nút ở góc trên phải → bảng ví xổ xuống đè lên trang (không phải một bước riêng); bấm ra ngoài / Esc để đóng
   const drop = $("#gwDrop"), wbtn = $("#obWallet");
   const place = () => { const r = wbtn.getBoundingClientRect(); drop.style.top = r.bottom + 6 + "px"; drop.style.maxHeight = `calc(100vh - ${r.bottom + 18}px)`; };
@@ -161,9 +164,9 @@ export function initIntro(onPlay: () => void, onPvp?: () => void) {
   document.addEventListener("click", () => toggle(false));
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") toggle(false); });
   window.addEventListener("resize", () => { if (drop.style.display !== "none") place(); });
-  // sau khi đổi ngôn ngữ (tải lại trang) thì quay lại đúng bước đang xem; lần sau: nhảy thẳng tới bước chơi (bấm “1 · …” để xem lại luật)
-  let back = -1; try { back = Number(sessionStorage.getItem("si_step") ?? -1); sessionStorage.removeItem("si_step"); } catch { /* bỏ qua */ }
-  set(back >= 0 && back <= 1 ? back : store.get() ? 1 : 0);
+  // LUÔN vào thẳng mục 2 · Chơi (mục 1 có nhiều video 3D nên nạp nặng; bấm “1 · …” khi muốn xem luật — lúc đó mới dựng video)
+  try { sessionStorage.removeItem("si_step"); } catch { /* bỏ qua */ }
+  set(1);
 }
 
 /** The ❓ button in game: shows the rules again (the game does not pause). */
