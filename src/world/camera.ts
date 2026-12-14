@@ -11,7 +11,7 @@ import { defOf, shade } from "./soldier";
 import { applyGunSkin } from "./gunskin";
 import { skinsFor } from "../profile/apply";
 import { buildGun, buildGrenade, setSlide, type GunRig } from "./guns";
-import { reloadPose, newRelOut, slideK, e3, cl } from "./gunpose";
+import { reloadPose, newRelOut, slideK, e3, cl, nadeThumb, NADE_FP } from "./gunpose";
 import { W, MV, HURT, ROLL_T } from "../weaponState";
 import { DEATH } from "../ui/deathSeq";
 import { PV, tickPlayerView, deathView } from "./hitreact";
@@ -146,8 +146,8 @@ const fpHandsR: THREE.Group[] = [];           // rig bàn tay phải gắn với
   viewNade = new THREE.Group(); const nm = buildGrenade(); nm.scale.setScalar(1.25); viewNade.add(nm); viewNade.userData.model = nm;
   // Tay phải cầm lựu đạn Ở HÔNG QUẢ: lòng bàn tay áp vào mặt bên phải (đè lên cần gạt), các ngón vòng ra phía trước quanh thân, ngón cái gác lên phần trên thân gần cổ — chốt vòng ở bên trái / phía trên để tay trái giật.
   // Hệ trục bàn tay (nhóm viewNade): ngón chỉ ra trước (-z) · lòng bàn tay quay sang trái (-x, về phía quả lựu đạn) · ngón cái hướng lên (+y). Cổ tay đặt sao cho trục quả lựu đạn trùng tâm cung cuộn của các ngón (curl 0.55 → bán kính ≈ 0.097).
-  fpNadeHand = makeHandArm(); fpNadeHand.position.set(0.087, 0.006, 0.087);
-  aimArm(fpNadeHand, new THREE.Vector3(0.25, -0.5, 0.83).normalize(), new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, -1, 0), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1))));
+  fpNadeHand = makeHandArm(); fpNadeHand.position.copy(NADE_FP.pos);
+  aimArm(fpNadeHand, NADE_FP.dir, NADE_FP.q);
   viewNade.add(fpNadeHand);
   viewNade.visible = false; camera.add(viewNade);
   for (const o of [...viewGuns, viewNade, fpHandL, fpNadeHand, ...swimArms, ...fpHandsR]) o.traverse((c: THREE.Object3D) => c.layers.set(1));   // viewmodel ở layer 1: camera chính thấy, camera kính ngắm (layer 0) không thấy
@@ -255,13 +255,6 @@ function fpWeapons(moving: boolean, rollK: number) {
   if (vg.visible) placeArm(fpHandL, _L.x + PV.hx, _L.y + PV.hy, _L.z, -1, -0.25, _qh.copy(vg.quaternion).multiply(Q_LEFT), lhk);
   (fpHandL.userData.setGrip as (curl:number,thumb:number,trig?:number)=>void)(rel >= 0 ? 0.55 : GRIP.lhCurl - br, 0.8, 0.95);
 }
-/** Ngón cái ôm ngang thân lựu đạn (mặt quay về người chơi), ngay dưới cổ quả — không che chốt / vòng kéo. Gọi SAU setGrip vì setGrip ghi đè góc ngón cái. */
-function nadeThumb(hold: boolean) {
-  const [t1, t2] = (fpNadeHand.userData.lph as ReturnType<typeof buildLowPolyHand>).parts.thumb.map((p) => p.pivot);
-  const sock = t1.parent!;
-  if (!hold) { sock.rotation.set(0.28, -0.42, -0.58); t2.rotation.z = 0; return; }   // vừa ném: trả ngón cái về dáng xòe tay gốc
-  sock.rotation.set(1.047, -0.732, -1.042); t1.rotation.set(0.951, 0, 0.157); t2.rotation.set(-0.048, 0, 0.401);
-}
 function fpNade(hide: boolean, moving: boolean) {
   const g = viewNade, D = GRENADE.draw, PT = GRENADE.pin, TH = GRENADE.throwT, throwing = W.gThrowT > 0, hold = W.gHold || W.gAuto;
   let ox = 0, oy = 0, oz = 0, rx = 0, left = false;
@@ -279,7 +272,7 @@ function fpNade(hide: boolean, moving: boolean) {
   g.visible = !hide && W.gDrawT > -0.05;
   fpNadeHand.visible = g.visible;
   (fpNadeHand.userData.setGrip as (curl:number,thumb:number,trig?:number)=>void)(throwing && W.gThrown ? 0.12 : 0.55, throwing && W.gThrown ? 0.2 : 0.8, 1);   // ôm hông quả lựu đạn · vừa ném đi thì xòe tay ra
-  nadeThumb(!(throwing && W.gThrown));
+  nadeThumb(fpNadeHand.userData.lph as ReturnType<typeof buildLowPolyHand>, !(throwing && W.gThrown));
   if (!g.visible) return;
   if (left) {                // tay trái với tới chốt → giật ra → dang ra giữ thăng bằng
     const u = Math.min(1, W.gHoldT / PT);

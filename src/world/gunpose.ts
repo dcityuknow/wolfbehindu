@@ -37,10 +37,50 @@ export function reach(arm: THREE.Object3D, sh: THREE.Vector3, target: THREE.Vect
 const relax = (arm: THREE.Object3D, x: number, z: number) => { arm.quaternion.setFromEuler(_e.set(x, 0, z)); arm.scale.y = 1; if (arm.userData.elbow) arm.userData.elbow.rotation.set(ELBOW_REST - Math.max(0, -x) * 0.5, 0, 0); };
 /** Duỗi thẳng ngón trỏ (chỉ tay / bấm nút) sau khi đã gọi curlArm. */
 export function pointIndex(arm: THREE.Object3D) { const l = arm.userData.lph; if (l) l.set([0, 0.7, 0.7, 0.7], 0.5); }
+/* ───── DÁNG NẮM LỰU ĐẠN — dùng chung cho góc thứ nhất (camera.ts) và góc thứ ba ───── */
+/** Vị trí cổ tay, hướng ống tay so với quả lựu đạn ở góc thứ nhất. */
+export const NADE_FP = { pos: V(0.087, 0.006, 0.087), dir: V(0.25, -0.5, 0.83).normalize(), q: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(0, -1, 0), V(1, 0, 0), V(0, 0, 1))) };
+type Lph = { parts: { thumb: { pivot: THREE.Object3D }[] } };
+/** Ngón cái ôm ngang thân lựu đạn (hold) hoặc trả về dáng gốc. Gọi SAU khi co ngón vì hàm co ngón ghi đè góc ngón cái. */
+export function nadeThumb(lph: Lph, hold: boolean) {
+  const [t1, t2] = lph.parts.thumb.map((p) => p.pivot), sock = t1.parent!;
+  if (!hold) { sock.rotation.set(0.28, -0.42, -0.58); t2.rotation.z = 0; return; }
+  sock.rotation.set(1.047, -0.732, -1.042); t1.rotation.set(0.951, 0, 0.157); t2.rotation.set(-0.048, 0, 0.401);
+}
+// quả lựu đạn trong hệ bàn tay chuẩn (lấy đúng từ góc thứ nhất) — nghịch đảo
+const HAND_FROM_NADE = (() => {
+  const hand = new THREE.Matrix4().compose(NADE_FP.pos, NADE_FP.q, V(1, 1, 1));
+  const lph = new THREE.Matrix4().compose(V(0, 0, 0.045), new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(-1, 0, 0), V(0, 0, -1), V(0, -1, 0))), V(0.08, 0.08, 0.08));
+  const inHand = hand.multiply(lph).invert().multiply(new THREE.Matrix4().makeScale(1.25, 1.25, 1.25));
+  return inHand.invert();
+})();
+const _nw = new THREE.Matrix4(), _nm = new THREE.Matrix4(), _np = V(), _ns = V(), _nt = V(), _nq = new THREE.Quaternion(), _gpos = V();
+/** Góc thứ ba: đưa tay + xoay cổ tay sao cho quả lựu đạn đứng thẳng tại `at`, ngón cái quay ra sau lưng (phía camera). Đặt luôn quả `nade`. */
+function holdNade(arm: THREE.Object3D, nade: THREE.Object3D, at: THREE.Vector3) {
+  const u = arm.userData, lph = u.lph as { root: THREE.Object3D } | undefined, el = u.elbow as THREE.Object3D, hand = u.hand as THREE.Object3D;
+  nade.position.copy(at); nade.rotation.set(0, 0, 0); nade.scale.setScalar(1);
+  if (!lph) { reach(arm, SH.r, at); return; }
+  lph.root.updateMatrix(); hand.updateMatrix();
+  const k = (Math.abs(lph.root.scale.x) * hand.scale.x) / 0.08 * 1.25;   // lựu đạn to theo cỡ bàn tay như ở góc thứ nhất
+  nade.scale.set(k, k, -k);   // bàn tay phải của lính là bản lật gương → lật quả lựu đạn theo
+  _nt.copy(at);
+  for (let i = 0; i < 4; i++) {
+    reach(arm, SH.r, _nt); arm.updateMatrix(); el.updateMatrix();
+    _nw.compose(at, _nq.identity(), _ns.set(k, k, -k)).multiply(HAND_FROM_NADE).multiply(_nm.copy(lph.root.matrix).invert());   // hướng cổ tay cần có (toạ độ thân)
+    _nm.multiplyMatrices(arm.matrix, el.matrix).invert().multiply(_nw).decompose(_np, hand.quaternion, _ns);
+    hand.updateMatrix();
+    // quả lựu đạn thực sự nằm ở đâu trong tay → bù sai số vào đích với tới
+    _nm.multiplyMatrices(arm.matrix, el.matrix).multiply(hand.matrix).multiply(lph.root.matrix);
+    _gpos.setFromMatrixPosition(_nw.copy(HAND_FROM_NADE).invert().premultiply(_nm));
+    if (i < 3) _nt.add(at).sub(_gpos);
+  }
+  nade.position.copy(_gpos);
+}
+
 /** Nắm các ngón tay (c = độ nắm 0..1.6). */
 export function curlArm(arm: THREE.Object3D, c: number, th: number) {
   const u = arm.userData; if (!u.fingers) return;
-  if (u.lph) { u.lph.curl(Math.min(1.15, Math.max(0, c) / 2.2), Math.min(1, Math.max(0, th) * 0.95), u.indexCurl); return; }   // bàn tay đa giác (lowPolyHand.ts): c = 1.5 ≈ nắm báng súng
+  if (u.lph) { nadeThumb(u.lph, false); u.lph.curl(Math.min(1.15, Math.max(0, c) / 2.2), Math.min(1, Math.max(0, th) * 0.95), u.indexCurl); return; }   // bàn tay đa giác (lowPolyHand.ts): c = 1.5 ≈ nắm báng súng
   const w = u.inw as number;
   (u.fingers as THREE.Object3D[]).forEach((f, k) => {
     const curl = c * (1 + 0.035 * k);
@@ -86,6 +126,7 @@ const GP = {
   rest: V(0.3, 0.85, 0.08), lrest: V(-0.3, 0.9, 0.12), hip: V(-0.18, 0.84, 0.22), chest: V(0.2, 1.12, 0.42), back: V(0.33, 1.52, -0.5), fwd: V(0.26, 1.38, 0.62), low: V(0.12, 0.88, 0.55),
   pin: V(0.13, 1.2, 0.43), pull: V(-0.14, 1.14, 0.28), lwind: V(-0.22, 1.28, 0.52),
 };
+const PULL = V(-0.27, -0.06, -0.15);
 const SGP: Record<GunId, [number, number, number]> = { pistol: [-0.06, 0.05, 0.1], rifle: [0.05, 0.07, 0.12], sniper: [0.06, 0.06, 0.1] };   // chỗ tay trái kéo thanh trượt / khóa nòng (toạ độ súng)
 const HO = V(-0.04, -0.02, 0);
 /** Chỗ lòng bàn tay phải ôm trên khẩu súng (giữa báng cầm, toạ độ súng): gốc súng nằm trên thân, báng thòng xuống dưới → bàn tay phải nằm ở báng chứ không ở thân súng. */
@@ -181,9 +222,13 @@ export function poseFull(e: Entity, rig: GunRig, armL: THREE.Object3D, armR: THR
       lean = 0.2 * Math.sin(Math.min(1, u / 0.55) * Math.PI);
     } else Rf.copy(GP.chest);
     const k = Math.min(1, dt * 22); st.rp.lerp(Rf, k); if (useL) st.lp.lerp(Lf, k);
-    nade.visible = inHand; nade.position.copy(st.rp); nade.rotation.set(0, 0, 0); (nade.userData.pin as THREE.Object3D).visible = !W.gPin;
+    nade.visible = inHand; (nade.userData.pin as THREE.Object3D).visible = !W.gPin;
     showSlung(null); showHooks(W.grenades - (inHand ? 1 : 0)); st.handPrev = null;
-    reach(armR, SH.r, st.rp); curlArm(armR, 1.2, 0.9); gripHand(armR, AX, AX, 0, dt); gripHand(armL, AX, AX, 0, dt);
+    const open = throwing && W.gThrown;
+    curlArm(armR, open ? 0.3 : 0.95, 0.8); gripHand(armL, AX, AX, 0, dt); armR.userData.gk = 0;
+    if (armR.userData.lph) nadeThumb(armR.userData.lph, !open);
+    holdNade(armR, nade, st.rp);
+    { nade.updateMatrix(); GP.pin.set(-0.04, 0.118, 0).applyMatrix4(nade.matrix); GP.pull.copy(GP.pin).add(PULL);}   // tay trái giật đúng vòng chốt
     if (useL) { reach(armL, SH.l, st.lp); curlArm(armL, 1.0, 0.8); } else { relax(armL, swing * 0.8, 0.05); curlArm(armL, 0.9, 0.5); }
   } else {
     /* ───── SÚNG: sẵn sàng bắn / nạp đạn / đổi súng ───── */
