@@ -18,8 +18,8 @@ import { ctx } from "./context";
 export const RPC = "https://ethereum-sepolia-rpc.publicnode.com";
 export const FUND = "0.05";   // ví game trả gas cho MỌI thứ (mint/approve/wrap cUSDT, vào phòng, cược…) nên nạp dư hơn trước
 export const MIN = ethers.parseEther("0.008");
-export const GUEST_MIN = ethers.parseEther("0.002");   // chế độ khách: faucet chỉ cấp 0.005 ETH/lần nên ngưỡng "đủ gas" thấp hơn
-export const GUEST_FUND = "0.005";
+export const GUEST_MIN = ethers.parseEther("0.0005");   // chế độ khách: faucet chỉ cấp 0.001 ETH/lần nên ngưỡng "đủ gas" thấp hơn
+export const GUEST_FUND = "0.001";
 /** Dưới mức này mới coi là "hết gas thật": ở trên mức này mà nạp (faucet) bị từ chối thì vẫn cho chơi tiếp. */
 export const HARD_MIN = ethers.parseEther("0.0004");
 const minGas = () => (ctx.guest ? GUEST_MIN : MIN);
