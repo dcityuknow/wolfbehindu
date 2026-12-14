@@ -1,6 +1,7 @@
 import { Contract } from "ethers";
 import deployment from "../config/deployment.json";
 import { ctx } from "./context";
+import { provider as readProvider } from "./gamewallet";
 
 /** Satellite contracts deployed next to the game (see contracts/): StakeVault, LostIslandStats and the optional modules.
  *  A feature whose contract is missing from deployment.json (not deployed / did not compile) is simply hidden by the UI. */
@@ -14,7 +15,8 @@ export const vaultAddress = (): string => D.vault || "";
 export const statsAddress = (): string => D.stats || "";
 export const moduleAddress = (k: ModKey): string => D.modules?.[k] || "";
 
-const signerOrProvider = () => ctx.signer;
+/** Chưa kết nối ví (khách vãng lai) → dùng RPC công khai chỉ để ĐỌC (xem chợ). Ghi / bid vẫn cần ví game. */
+const signerOrProvider = () => ctx.signer ?? readProvider;
 export const vaultC = () => new Contract(D.vault, D.abis.vault, signerOrProvider());
 export const statsC = () => new Contract(D.stats, D.abis.stats, signerOrProvider());
 export const modC = (k: ModKey) => new Contract(D.modules[k], D.abis[k], signerOrProvider());

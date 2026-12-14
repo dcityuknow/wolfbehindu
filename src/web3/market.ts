@@ -49,6 +49,7 @@ export function parseC(s: string): bigint | null {
 const TOKEN_IDS = ITEMS.map((i) => i.tokenId);
 /** Đọc số dư ERC-1155 của ví game cho cả danh mục → { tokenId: số lượng } rồi đồng bộ hồ sơ (món không còn thì tự gỡ). */
 export async function myItems(): Promise<Record<number, number>> {
+  if (!ctx.account) return {};   // khách chưa có ví: không có kho, và KHÔNG đụng tới hồ sơ (reconcile)
   const bal: bigint[] = await modC("items").balanceOfBatch(TOKEN_IDS.map(() => ctx.account), TOKEN_IDS);
   const out: Record<number, number> = {}, have = new Set<string>(), known = new Set<string>();
   ITEMS.forEach((it, i) => { const n = Number(bal[i]); known.add(it.id); if (n > 0) { out[it.tokenId] = n; have.add(it.id); } });
@@ -67,11 +68,11 @@ const PAGE = 200;
 
 /** Mọi phiên (mới nhất trước). Chỉ đọc lại từ phiên chưa xong đầu tiên; "đã bid / đã rút tiền" lấy từ danh sách phiên của ví (involvedIds) thay vì hỏi từng phiên. */
 export async function loadAuctions(): Promise<Auction[]> {
-  const m = modC("market"), n = Number(await m.auctionCount()), me = lc(ctx.account), mkt = lc(moduleAddress("market"));
+  const m = modC("market"), n = Number(await m.auctionCount()), me = lc(ctx.account || ""), mkt = lc(moduleAddress("market"));
   if (cacheKey !== mkt + me) { cache = new Map(); scanFrom = 1; cacheKey = mkt + me; }
 
   const mine = new Set<number>();
-  const cnt = Number(await m.involvedCount(ctx.account));
+  const cnt = ctx.account ? Number(await m.involvedCount(ctx.account)) : 0;
   for (let from = 0; from < cnt; from += PAGE) for (const x of await m.involvedIds(ctx.account, from, PAGE)) mine.add(Number(x));
 
   const all = new Map(cache);

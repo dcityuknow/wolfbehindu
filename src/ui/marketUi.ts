@@ -73,13 +73,10 @@ let live: { render: () => void; sched: () => void } | null = null;
 /** Đồ đang mặc thử: giữ qua các lần đóng / mở chợ — chỉ mất khi người chơi tự bỏ hết (✕) hoặc tải lại trang. */
 const triedKeep = new Map<Slot, Item>(); let focusKeep: Slot = "outfit";
 
-let opening = false;   // đang chờ kết nối ví → bấm thêm không mở 2 lần
 export async function openMarket() {
-  if (root || opening) return;
+  if (root) return;
   if (!hasMarket()) { toast(t("mk.off")); return; }
-  // Kết nối ví TRƯỚC, xong mới vào chợ (huỷ / lỗi → ở lại màn chờ)
-  opening = true;
-  try { await connect(); } catch (e: any) { toast("✗ " + String(e?.shortMessage || e?.message || e).slice(0, 100)); return; } finally { opening = false; }
+  // KHÔNG bắt kết nối ví để XEM chợ (đọc qua RPC công khai). Ví chỉ được hỏi khi người chơi muốn bid / bán / xem kho / xem số dư.
   let tab: "market" | "mine" | "results" = "market", cat: "all" | Slot = "all", shop: ShopRow[] = [], as: Auction[] = [], inv: Record<number, number> = {}, bal: bigint | null = null, busy = false, working = false, faucet = false, lastAuto = 0, autoTries = 0, shopErr = false;
   const pk = (a: Auction) => (isIdle(a) ? "t" + a.tokenId : "a" + a.id);
   let rt: any = 0; const scheduleRefresh = () => { clearTimeout(rt); rt = setTimeout(() => { if (!busy && !working && !pend.size) void refresh(); }, 1200); };
@@ -175,25 +172,43 @@ export async function openMarket() {
   }
   /** Chốt DỰ PHÒNG (đóng phiên hết giờ → settle phiên đã đóng): KHÔNG khoá chợ — vẫn xem / chọn / bid được trong lúc chạy; chỉ nút "Chốt" đổi thành ⏳. Bình thường keeper chạy nền đã làm xong. */
   const finalize = async (manual = false) => {
-    if (busy || working) return; working = true; render();
+    if (busy || working || !ctx.account) return; working = true; render();
     try { const n = await finalizeAll(as, (m) => toast(m)); if (manual || n) toast("✓ " + t("mk.done") + (n ? ` (${n})` : "")); if (n) confetti(); }
     catch (e: any) { toast("✗ " + t("mk.finalize") + ": " + String(e?.shortMessage || e?.reason || e?.message || e).slice(0, 90)); }
     finally { working = false; await refresh(); }
   };
 
-  revealBtn.onclick = async () => { revealBtn.disabled = true; try { bal = await myTokenBalance(); } catch (e: any) { toast("✗ " + String(e?.message || e).slice(0, 80)); } revealBtn.disabled = false; render(); };
+  revealBtn.onclick = async () => { if (!(await needWallet())) return; revealBtn.disabled = true; try { bal = await myTokenBalance(); } catch (e: any) { toast("✗ " + String(e?.message || e).slice(0, 80)); } revealBtn.disabled = false; render(); };
   fin.onclick = () => void finalize(true);
-  const me = () => ctx.account.toLowerCase();
+  const me = () => (ctx.account || "").toLowerCase();
+  /** Khách (chưa ví) bấm hành động cần ví → kết nối rồi đọc lại chợ theo ví. Trả true nếu đã có ví. */
+  let connecting = false;
+  async function needWallet(): Promise<boolean> {
+    if (ctx.account) return true;
+    if (connecting) return false;
+    connecting = true; render();
+    try { await connect(); } catch (e: any) { toast("✗ " + String(e?.shortMessage || e?.message || e).slice(0, 100)); }
+    finally { connecting = false; }
+    if (!root) return false;
+    if (ctx.account) await refresh(); else render();
+    return !!ctx.account;
+  }
+  const guestPrompt = (): HTMLElement[] => {
+    const vi = lang() === "vi", d = el("div", "mk-empty"), b = el("button", "", "🔗 " + (vi ? "Kết nối ví" : "Connect wallet"));
+    b.disabled = connecting; b.onclick = () => void needWallet();
+    d.append(el("div", "", vi ? "Kết nối ví để xem kho đồ, lịch sử đấu giá và bán đồ của bạn." : "Connect your wallet to see your items, your auction history and to sell."), b);
+    return [d];
+  };
 
   /* ───── render ───── */
   function render() {
     if (!root) return;
     balEl.textContent = `${t("mk.bal")}: ${bal === null ? "🔒" : fmtC(bal)}`;
-    fin.disabled = busy || working || !hasWork(as); fin.title = t("mk.autoNote"); fin.textContent = working ? "⏳ " + t("mk.working") : t("mk.finalize");
+    fin.disabled = busy || working || !ctx.account || !hasWork(as); fin.title = t("mk.autoNote"); fin.textContent = working ? "⏳ " + t("mk.working") : t("mk.finalize");
     tabs.replaceChildren(...(["market", "mine", "results"] as const).map((k) => { const b = el("button", "mk-tab" + (k === tab ? " on" : ""), t("mk.tab." + k)); b.onclick = () => { tab = k; openBid = 0; openSell = 0; syncSel(); render(); }; return b; }));
     renderCats();
     const ae = document.activeElement as HTMLInputElement | null, hadFocus = !!ae && ae.classList?.contains("mk-inin");
-    body.replaceChildren(...(tab === "market" ? marketTab() : tab === "mine" ? mineTab() : resultsTab()));
+    body.replaceChildren(...(tab === "market" ? marketTab() : !ctx.account ? guestPrompt() : tab === "mine" ? mineTab() : resultsTab()));
     body.classList.toggle("busy", busy);
     if (hadFocus) { const f = body.querySelector<HTMLInputElement>(".mk-inin"); if (f) { f.focus(); try { f.setSelectionRange(f.value.length, f.value.length); } catch { /* ignore */ } } }
   }
@@ -208,6 +223,7 @@ export async function openMarket() {
   }
   /** Gửi bid từ thẻ (bid thường = cộng dồn; món shop đứng yên: bid đầu tiên mở phiên). */
   function submitBid(a: Auction, text: string) {
+    if (!ctx.account) { void needWallet(); return; }
     const v = parseC(text); if (!v) { toast(t("mk.invalid")); return; }
     const k = pk(a); if (pend.has(k)) return;
     const idle = isIdle(a), was = a.hasBid, prev = raw.get(a.id);
@@ -280,11 +296,12 @@ export async function openMarket() {
       else if (canBid && openBid === a.id) c.append(inlineRow(() => bidText, (v) => { bidText = v; }, t("mk.amt"), "🔒 " + t("mk.bid"), (txt) => submitBid(a, txt), () => { openBid = 0; render(); }));
       else if (canBid) {
         const b = el("button", a.hasBid ? "g" : "", a.hasBid ? (vi ? "＋ Bid thêm" : "＋ Add to bid") : "🔒 " + t("mk.bid"));
-        b.onclick = (ev) => { ev.stopPropagation(); pick(); openBid = a.id; bidText = ""; render(); body.querySelector<HTMLInputElement>(".mk-inin")?.focus(); }; c.append(b);
+        b.onclick = async (ev) => { ev.stopPropagation(); pick(); if (!(await needWallet())) return; openBid = a.id; bidText = ""; render(); body.querySelector<HTMLInputElement>(".mk-inin")?.focus(); }; c.append(b);
       } else if (mine && a.bids === 0) { const b = el("button", "g", t("mk.cancel")); b.onclick = (ev) => { ev.stopPropagation(); void run(t("mk.cancel"), () => cancelAuction(a.id)); }; c.append(b); }
       c.onclick = () => { pick(); render(); };
       grid.append(c);
     }
+    if (!ctx.account) return [el("div", "mk-hint", lang() === "vi" ? "👀 Bạn đang xem với tư cách khách — không cần ví để xem chợ. Chỉ khi bấm Bid mới cần kết nối ví." : "👀 Browsing as a guest — no wallet needed to look around. You only connect when you press Bid."), grid];
     return [grid];
   }
 
