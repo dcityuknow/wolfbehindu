@@ -185,12 +185,13 @@ export async function openMarket() {
     bidText = ""; openBid = 0; pend.add(k); render();   // KHÔNG khoá chợ: bấm sang món khác bid tiếp ngay; mỗi thẻ tự hiện trạng thái riêng
     void (async () => {
       try {
-        const confirm = await (idle ? sendShopBid(a.tokenId, v) : sendBid(a.id, v));   // mã hoá + gửi (xếp hàng, vài giây)
+        const what = `${nameOf(a.tokenId)} · ${fmtC(v)} cUSDT`;
+        const confirm = await (idle ? sendShopBid(a.tokenId, v, what) : sendBid(a.id, v, what));   // mã hoá + gửi (xếp hàng, vài giây)
         await confirm();                                                                // chờ đóng khối: chạy nền, song song với các bid khác
         if (idle) pendingFirst.set(a.tokenId, v);
         else { const tot = !was ? v : prev !== undefined ? prev + v : undefined;   // bid cộng dồn: biết tổng thì hiện luôn, không cần giải mã
           if (tot !== undefined) { raw.set(a.id, tot); seen.set("b" + a.id, fmtC(tot)); } else { raw.delete(a.id); seen.delete("b" + a.id); } note.delete("b" + a.id); }
-      } catch (e: any) { toast("✗ " + t("mk.bid") + ": " + String(e?.shortMessage || e?.reason || e?.message || e).slice(0, 90)); }
+      } catch (e: any) { toast("✗ " + t("mk.bid") + " " + nameOf(a.tokenId) + ": " + String(e?.shortMessage || e?.reason || e?.message || e).slice(0, 90)); }
       finally { pend.delete(k); live?.render(); live?.sched(); }
     })();
   }

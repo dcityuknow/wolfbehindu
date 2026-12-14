@@ -29,8 +29,8 @@ export function tx(label: string, fn: () => Promise<any>): Promise<any> {
 }
 /** Như tx() nhưng KHÔNG chờ giao dịch được đóng khối: chỉ xếp hàng bước GỬI (tuần tự → nonce không đụng nhau, mất ~1–2 giây),
  *  rồi trả về hàm confirm() để chờ xác nhận ở nền. Nhờ vậy bid nhiều món liên tiếp không phải đợi nhau ~12 giây mỗi lần. */
-export function txSend(label: string, fn: () => Promise<any>): Promise<() => Promise<any>> {
-  const L = lt(label);
+export function txSend(label: string, fn: () => Promise<any>, detail = ""): Promise<() => Promise<any>> {
+  const L = lt(label) + (detail ? " · " + detail : "");   // detail: tên món + số tiền, để dòng log biết đang nói món nào
   const p = queue.then(async () => {
     toast(L + "…");
     const resp = await fn();
