@@ -1,3 +1,4 @@
+import { pauseWorld } from "./bgPause";
 import { t, locale } from "../i18n";
 import { BY_ID, itemName, itemsOf, SLOT_ICON } from "../profile/catalog";
 import { equip, onProfile, owns, profile } from "../profile/store";
@@ -22,6 +23,7 @@ async function syncChainItems() {
 
 export function openWardrobe() {
   if (root) return;
+  const resumeWorld = pauseWorld();
   void syncChainItems();
   let slot: Slot = "outfit", sel: Item | null = null;
   const slots = SLOTS.filter((s) => itemsOf(s).length > 0);
@@ -64,6 +66,7 @@ export function openWardrobe() {
   draw(); rebuild();
 
   const close = () => {
+    resumeWorld();
     av.dispose(); disposeThumbs(); off(); root?.remove(); root = null; stop = null;
     document.removeEventListener("keydown", onKey, true);
   };

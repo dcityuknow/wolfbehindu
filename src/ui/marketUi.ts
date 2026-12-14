@@ -2,7 +2,8 @@ import { t, locale } from "../i18n";
 import { ITEMS, itemName, SLOT_ICON } from "../profile/catalog";
 import { SLOTS, type Item, type Slot } from "../profile/types";
 import { createAvatarView, type AvatarView } from "./avatarView";
-import { thumb, hasThumb, disposeThumbs } from "./itemThumb";
+import { thumb, hasThumb, disposeThumbs, peekThumb } from "./itemThumb";
+import { pauseWorld } from "./bgPause";
 import { toast } from "./dom";
 import { confetti } from "./confetti";
 import { connect } from "../web3/wallet";
@@ -42,11 +43,24 @@ const ORDER: Record<number, number> = Object.fromEntries(ITEMS.map((i, k) => [i.
 const slotOf = (tokenId: number): Slot | undefined => SLOT_OF[tokenId];
 
 /** Ô hình của món: ảnh chụp 3D (mũ, kính, găng, ba lô, súng, quân phục, NGỰA, yên); vệt đạn chưa có mô hình xem trước → ô màu + biểu tượng. */
+/** Chỉ bắt đầu chụp ảnh 3D khi thẻ gần lọt vào khung nhìn (cuộn tới đâu chụp tới đó) thay vì xếp hàng cả trăm món cùng lúc. */
+let io: IntersectionObserver | null = null;
+const lazy = new WeakMap<Element, () => void>();
+function watch(node: HTMLElement, start: () => void) {
+  if (typeof IntersectionObserver === "undefined") { start(); return; }
+  io ??= new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { io?.unobserve(e.target); const f = lazy.get(e.target); lazy.delete(e.target); f?.(); } }, { rootMargin: "300px" });
+  lazy.set(node, start); io.observe(node);
+}
 function pic(tokenId: number, cls = ""): HTMLElement {
   const it = BY_TOKEN[tokenId], w = el("div", "mk-pic r-" + (it?.rarity ?? "common") + (cls ? " " + cls : "")), ph = el("i", "sw");
   ph.style.background = it?.preview ?? "#556"; w.append(ph);
   if (it && (!hasThumb(it.slot) || it.slot === "horse")) { ph.classList.add("big"); ph.textContent = SLOT_ICON[it.slot]; }   // chưa có ảnh (hoặc đang chụp ngựa / yên) → ô màu + biểu tượng
-  if (it && hasThumb(it.slot)) thumb(it, (u) => { const im = el("img"); im.src = u; im.alt = ""; w.replaceChildren(im); });
+  if (it && hasThumb(it.slot)) {
+    const show = (u: string) => { const im = el("img"); im.src = u; im.alt = ""; w.replaceChildren(im); };
+    const have = peekThumb(it.id);
+    if (have) show(have);                       // đã có ảnh → hiện ngay, không nháy ô tạm khi chợ vẽ lại
+    else watch(w, () => thumb(it, show, true)); // chưa có → chỉ chụp khi thẻ lọt vào khung nhìn (món nào đang thấy được chụp trước)
+  }
   return w;
 }
 
@@ -79,7 +93,7 @@ export async function openMarket() {
   const view = el("div", "mk-view"), cv = el("canvas"), hint = el("div", "mk-vhint", t("wd.drag"));
   const tabs = el("div", "mk-tabs"), cats = el("div", "mk-cats"), body = el("div", "mk-body"), foot = el("div", "mk-foot", t("mk.legal"));
   view.append(cv, hint); left.append(view); right.append(tabs, cats, body); main.append(left, right);
-  root.append(top, sub, main, foot); document.body.appendChild(root);
+  root.append(top, sub, main, foot); document.body.appendChild(root); const resumeWorld = pauseWorld();
 
   let av: AvatarView | null = null;
   try { av = createAvatarView(view, cv); } catch (e) { console.warn("[market] 3D preview unavailable", e); view.style.display = "none"; }
@@ -244,7 +258,7 @@ export async function openMarket() {
       if (sending) c.append(el("div", "mk-l mk-sealed", vi ? "⏳ Đang gửi bid…" : "⏳ Sending your bid…"));
       const pick = () => { selA = a.id; tryOn(a.tokenId); };
       if (a.hasBid) {   // đã bid: bấm "Xem bid của tôi" ngay trên thẻ để giải mã; vẫn bid thêm được (cộng dồn)
-        const b = el("button", "", "🔒 " + t("mk.myBid")); b.disabled = busy || note.get("b" + a.id)?.startsWith("⏳") === true;
+        const known = seen.has("b" + a.id), b = el("button", known ? "g sm" : "", known ? (vi ? "🔄 Kiểm tra lại trên chuỗi" : "🔄 Verify on-chain") : "🔒 " + t("mk.myBid")); b.disabled = busy || note.get("b" + a.id)?.startsWith("⏳") === true;
         b.onclick = (ev) => { ev.stopPropagation(); pick(); void showMyBid(a.id); }; c.append(b);
       }
       if (sending) { const b = el("button", "g", "⏳ " + t("mk.bid")); b.disabled = true; c.append(b); }
@@ -316,7 +330,7 @@ export async function openMarket() {
     else if (!busy && !working && autoTries < 8 && Date.now() - lastAuto > 45_000) { lastAuto = Date.now(); autoTries++; void finalize(); }   // DỰ PHÒNG: phiên đã quá hạn > 90 s mà keeper chưa lo → làm hộ, lỗi thì 45 giây sau thử lại (tối đa 8 lần)
   }, 1000);
   const me2 = { render: () => render(), sched: scheduleRefresh }; live = me2;
-  const close = () => { if (live === me2) live = null; clearTimeout(rt); clearInterval(tick); av?.dispose(); disposeThumbs(); root?.remove(); root = null; stop = null; document.removeEventListener("keydown", onKey, true); };
+  const close = () => { resumeWorld(); io?.disconnect(); io = null; if (live === me2) live = null; clearTimeout(rt); clearInterval(tick); av?.dispose(); disposeThumbs(); root?.remove(); root = null; stop = null; document.removeEventListener("keydown", onKey, true); };
   const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
   document.addEventListener("keydown", onKey, true); x.onclick = close; stop = close;
 

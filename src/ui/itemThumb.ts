@@ -17,9 +17,9 @@ import { buildHorsePreview, horseRigReady } from "../world/horses";
 const THUMB_SLOTS: Slot[] = ["outfit", "head", "face", "eyes", "gloves", "back", "gunPistol", "gunRifle", "gunSniper", "horse", "trail"];
 export const hasThumb = (slot: Slot) => THUMB_SLOTS.includes(slot);
 
-const cache = new Map<string, string>(), waiting = new Map<string, Array<(u: string) => void>>(), queue: Item[] = [];
+const cache = new Map<string, string>(), waiting = new Map<string, Array<(u: string) => void>>(), queue: Item[] = [], hi: Item[] = [];   // hi = món đang nằm trong khung nhìn: chụp trước
 let renderer: THREE.WebGLRenderer | null = null, scene: THREE.Scene | null = null, cam: THREE.PerspectiveCamera | null = null, pivot: THREE.Group | null = null, busy = false;
-const SIZE = 512;   // chụp lớn rồi cắt sát món đồ → món nào cũng lấp đầy khung, to nhỏ theo hình dạng thật (súng dài thì ảnh dài, ba lô thì ảnh vuông)
+const SIZE = 384;   // chụp lớn rồi cắt sát món đồ → món nào cũng lấp đầy khung, to nhỏ theo hình dạng thật (súng dài thì ảnh dài, ba lô thì ảnh vuông)
 
 function init() {
   if (renderer) return;
@@ -71,8 +71,8 @@ function buildItem(it: Item): { g: THREE.Object3D; yaw: number; k: number; frame
 function trim(src: HTMLCanvasElement): string {
   const w = src.width, h = src.height, c = document.createElement("canvas"); c.width = w; c.height = h;
   const x = c.getContext("2d", { willReadFrequently: true })!; x.drawImage(src, 0, 0);
-  const d = x.getImageData(0, 0, w, h).data; let x0 = w, y0 = h, x1 = -1, y1 = -1;
-  for (let y = 0; y < h; y++) for (let i = 0; i < w; i++) if (d[(y * w + i) * 4 + 3] > 8) { if (i < x0) x0 = i; if (i > x1) x1 = i; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  const d = new Uint32Array(x.getImageData(0, 0, w, h).data.buffer); let x0 = w, y0 = h, x1 = -1, y1 = -1;   // đọc 32-bit một lần cho mỗi điểm ảnh (alpha ở byte cao) → nhanh gấp ~4 lần
+  for (let y = 0; y < h; y++) for (let i = 0; i < w; i++) if ((d[y * w + i] >>> 24) > 8) { if (i < x0) x0 = i; if (i > x1) x1 = i; if (y < y0) y0 = y; if (y > y1) y1 = y; }
   if (x1 < 0) return src.toDataURL("image/png");
   const m = 6; x0 = Math.max(0, x0 - m); y0 = Math.max(0, y0 - m); x1 = Math.min(w - 1, x1 + m); y1 = Math.min(h - 1, y1 + m);
   const o = document.createElement("canvas"); o.width = x1 - x0 + 1; o.height = y1 - y0 + 1; o.getContext("2d")!.drawImage(c, x0, y0, o.width, o.height, 0, 0, o.width, o.height);
@@ -99,22 +99,41 @@ function shoot(it: Item): string {
 }
 async function pump() {
   if (busy) return; busy = true;
-  while (queue.length) {
-    const it = queue.shift()!;
+  while (hi.length || queue.length) {
+    const it = (hi.length ? hi.shift() : queue.shift())!;
     try {
       if (it.slot === "horse") { if (!(await horseRigReady())) throw new Error("horse rig unavailable"); if (!waiting.has(it.id)) continue; }   // chờ mô hình ngựa nạp xong; chợ đã đóng trong lúc chờ thì bỏ
-      const u = shoot(it); cache.set(it.id, u); for (const f of waiting.get(it.id) ?? []) f(u); } catch (e) { console.warn("[thumb]", it.id, e); }
+      const u = shoot(it); cache.set(it.id, u); saveIdb(it.id, u); for (const f of waiting.get(it.id) ?? []) f(u); } catch (e) { console.warn("[thumb]", it.id, e); }
     waiting.delete(it.id);
     await new Promise((r) => setTimeout(r, 0));   // nhường khung hình cho giao diện
   }
   busy = false;
 }
-/** Gọi `cb(dataURL)` khi ảnh sẵn sàng (ngay lập tức nếu đã có). Không hỗ trợ slot đó → không gọi. */
-export function thumb(it: Item, cb: (url: string) => void) {
+/** Ảnh đã chụp (hoặc đã nhớ từ lần chơi trước) → trả về ngay, không thì undefined. */
+export const peekThumb = (id: string) => cache.get(id);
+/** Ảnh chụp được nhớ lại trong IndexedDB: lần mở chợ sau (kể cả tải lại trang) có ảnh ngay, không phải chụp lại cả trăm món. Đổi VER khi đổi kiểu chụp / mô hình. */
+const VER = "v2", IDB = "li-thumbs";
+let idbDone = false, idbLoad: Promise<void> | null = null;
+const idbOpen = () => new Promise<IDBDatabase>((res, rej) => { const r = indexedDB.open(IDB, 1); r.onupgradeneeded = () => r.result.createObjectStore("t"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+function loadIdb(): Promise<void> {
+  return (idbLoad ??= (async () => {
+    try {
+      const db = await idbOpen();
+      await new Promise<void>((done) => { const rq = db.transaction("t").objectStore("t").openCursor(); rq.onsuccess = () => { const c = rq.result; if (c) { const k = String(c.key); if (k.startsWith(VER + ":")) cache.set(k.slice(VER.length + 1), String(c.value)); c.continue(); } else done(); }; rq.onerror = () => done(); });
+    } catch { /* không có IndexedDB (chế độ riêng tư…) → chụp như cũ */ }
+    idbDone = true;
+  })());
+}
+function saveIdb(id: string, u: string) { void (async () => { try { (await idbOpen()).transaction("t", "readwrite").objectStore("t").put(u, VER + ":" + id); } catch { /* bỏ qua */ } })(); }
+/** Gọi `cb(dataURL)` khi ảnh sẵn sàng (ngay lập tức nếu đã có). Không hỗ trợ slot đó → không gọi.
+ *  `urgent` = món đang nằm trong khung nhìn → chụp trước các món còn lại. */
+export function thumb(it: Item, cb: (url: string) => void, urgent = false) {
   if (!hasThumb(it.slot)) return;
   const c = cache.get(it.id); if (c) { cb(c); return; }
-  const w = waiting.get(it.id); if (w) { w.push(cb); return; }
-  waiting.set(it.id, [cb]); queue.push(it); void pump();
+  if (!idbDone) { void loadIdb().then(() => thumb(it, cb, urgent)); return; }
+  const w = waiting.get(it.id);
+  if (w) { w.push(cb); if (urgent) { const i = queue.indexOf(it); if (i >= 0) { queue.splice(i, 1); hi.push(it); } } return; }
+  waiting.set(it.id, [cb]); (urgent ? hi : queue).push(it); void pump();
 }
 /** Giải phóng renderer khi đóng chợ (ảnh đã chụp vẫn giữ lại). */
-export function disposeThumbs() { queue.length = 0; waiting.clear(); if (!renderer) return; renderer.dispose(); renderer.forceContextLoss?.(); renderer = null; scene = null; cam = null; pivot = null; }
+export function disposeThumbs() { queue.length = 0; hi.length = 0; waiting.clear(); if (!renderer) return; renderer.dispose(); renderer.forceContextLoss?.(); renderer = null; scene = null; cam = null; pivot = null; }

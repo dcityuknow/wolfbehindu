@@ -14,6 +14,7 @@ import { updateFire } from "./world/fire";
 import { navPump } from "./world/nav";
 import { warmFx } from "./world/fx";
 import { fpsTick } from "./ui/fpsMeter";
+import { worldPaused } from "./ui/bgPause";
 import { entities, bodies, me, collide, separate, deathHooks } from "./world/characters";
 import { endBecauseKilled } from "./gameplay/gameover";
 import { groundAt, CAMP_Y, swimmable, swimYAt, waterBed } from "./world/island";
@@ -187,6 +188,7 @@ let tNow = 0;
 let last = performance.now();
 let idle = false;   // đang ở màn chờ (không phải cảnh phim): vẽ 30 FPS, độ phân giải 1x cho nhẹ máy
 (function loop(now: number) {
+  if (worldPaused()) { last = now; fpsTick(now); requestAnimationFrame(loop); return; }   // chợ / tủ đồ phủ kín màn hình: bỏ hẳn update + vẽ thế giới 3D phía sau
   const wait = G.phase === "menu" && !CINE.active;
   if (wait !== idle) { idle = wait; renderer.setPixelRatio(wait ? 1 : Math.min(devicePixelRatio, 2)); }
   if (idle && now > last && now - last < 1000 / 30 - 2) { requestAnimationFrame(loop); return; }
