@@ -51,6 +51,10 @@ function pic(tokenId: number, cls = ""): HTMLElement {
 }
 
 let root: HTMLElement | null = null, stop: (() => void) | null = null;
+/** Bid đang gửi / đang chờ đóng khối: sống NGOÀI lần mở chợ, nên đóng chợ rồi mở lại vẫn thấy thẻ đang "⏳ gửi bid" (giao dịch vẫn chạy nền).
+ *  `live` = chợ đang mở (nếu có) để bid xong thì vẽ lại đúng cái chợ đó. */
+const pend = new Set<string>(), pendingFirst = new Map<number, bigint>(), rawBid = new Map<number, bigint>(), seenBid = new Map<string, string>();
+let live: { render: () => void; sched: () => void } | null = null;
 /** Đồ đang mặc thử: giữ qua các lần đóng / mở chợ — chỉ mất khi người chơi tự bỏ hết (✕) hoặc tải lại trang. */
 const triedKeep = new Map<Slot, Item>(); let focusKeep: Slot = "outfit";
 
@@ -62,12 +66,11 @@ export async function openMarket() {
   opening = true;
   try { await connect(); } catch (e: any) { toast("✗ " + String(e?.shortMessage || e?.message || e).slice(0, 100)); return; } finally { opening = false; }
   let tab: "market" | "mine" | "results" = "market", cat: "all" | Slot = "all", shop: ShopRow[] = [], as: Auction[] = [], inv: Record<number, number> = {}, bal: bigint | null = null, busy = false, working = false, faucet = false, lastAuto = 0, autoTries = 0, shopErr = false;
-  const pendingFirst = new Map<number, bigint>(), pend = new Set<string>();   // pend: các thẻ đang gửi bid (khoá "t<token>" cho món shop đứng yên, "a<id>" cho phiên thật)
   const pk = (a: Auction) => (isIdle(a) ? "t" + a.tokenId : "a" + a.id);
   let rt: any = 0; const scheduleRefresh = () => { clearTimeout(rt); rt = setTimeout(() => { if (!busy && !working && !pend.size) void refresh(); }, 1200); };
   let selA = 0, selT = 0, bidText = "", sellText = "", openBid = 0, openSell = 0;   // openBid / openSell: thẻ đang mở ô nhập ngay trên thẻ   // phiên / món đang chọn + nội dung ô nhập (giữ khi vẽ lại)
-  const raw = new Map<number, bigint>(), note = new Map<string, string>();   // raw: tổng bid của bạn (đã biết, theo id phiên) · note: trạng thái / lỗi hiện ngay dưới nút
-  const seen = new Map<string, string>();   // khoá "b<id>" / "p<id>" → số đã giải mã (chỉ giữ trong bộ nhớ)
+  const raw = rawBid, note = new Map<string, string>();   // raw: tổng bid của bạn (đã biết, theo id phiên) · note: trạng thái / lỗi hiện ngay dưới nút
+  const seen = seenBid;   // khoá "b<id>" / "p<id>" → số đã giải mã (chỉ giữ trong bộ nhớ)
 
   root = el("div"); root.id = "mk";
   const top = el("div", "mk-top"), title = el("b", "", "🏪 " + t("mk.title")), balEl = el("span", "mk-bal"), revealBtn = el("button", "g sm", t("mk.reveal")), clock = el("span", "mk-clock"), fin = el("button", "", t("mk.finalize")), x = el("button", "g", "✕ " + t("mk.close"));
@@ -188,7 +191,7 @@ export async function openMarket() {
         else { const tot = !was ? v : prev !== undefined ? prev + v : undefined;   // bid cộng dồn: biết tổng thì hiện luôn, không cần giải mã
           if (tot !== undefined) { raw.set(a.id, tot); seen.set("b" + a.id, fmtC(tot)); } else { raw.delete(a.id); seen.delete("b" + a.id); } note.delete("b" + a.id); }
       } catch (e: any) { toast("✗ " + t("mk.bid") + ": " + String(e?.shortMessage || e?.reason || e?.message || e).slice(0, 90)); }
-      finally { pend.delete(k); render(); scheduleRefresh(); }
+      finally { pend.delete(k); live?.render(); live?.sched(); }
     })();
   }
   /** Chuyển tab: bỏ chọn món không còn hợp lệ; nhân vật GIỮ NGUYÊN các món đã mặc thử. */
@@ -311,7 +314,8 @@ export async function openMarket() {
     if (!overdue(as)) autoTries = 0;
     else if (!busy && !working && autoTries < 8 && Date.now() - lastAuto > 45_000) { lastAuto = Date.now(); autoTries++; void finalize(); }   // DỰ PHÒNG: phiên đã quá hạn > 90 s mà keeper chưa lo → làm hộ, lỗi thì 45 giây sau thử lại (tối đa 8 lần)
   }, 1000);
-  const close = () => { clearInterval(tick); av?.dispose(); disposeThumbs(); root?.remove(); root = null; stop = null; document.removeEventListener("keydown", onKey, true); };
+  const me2 = { render: () => render(), sched: scheduleRefresh }; live = me2;
+  const close = () => { if (live === me2) live = null; clearTimeout(rt); clearInterval(tick); av?.dispose(); disposeThumbs(); root?.remove(); root = null; stop = null; document.removeEventListener("keydown", onKey, true); };
   const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
   document.addEventListener("keydown", onKey, true); x.onclick = close; stop = close;
 
