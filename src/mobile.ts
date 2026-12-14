@@ -32,7 +32,21 @@ html.touch #obTop .obR{gap:10px;width:100%;justify-content:flex-start}
 html.touch #obSteps{gap:10px}
 html.touch #obSteps b,html.touch #obTop .wbtn{font-size:18px;padding:10px 20px;margin-left:0}
 html.touch #obTop .obR .wbtn:first-of-type{margin-left:auto}
-html.touch #ob #lgList .lb{font-size:17px;padding:10px 16px}`;
+html.touch #ob #lgList .lb{font-size:17px;padding:10px 16px}
+/* GIỚI THIỆU & LUẬT CHƠI trên điện thoại: mỗi lần CHỈ 1 mục, vuốt ngang để sang mục mới (mục không nằm trong khung thì không dựng video 3D → nhẹ máy) */
+html.touch #ob section[data-s="0"] .rg.one{display:flex;grid-template-columns:none;grid-auto-rows:unset;gap:14px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none;touch-action:pan-x pan-y}
+html.touch #ob section[data-s="0"] .rg.one::-webkit-scrollbar{display:none}
+html.touch #ob section[data-s="0"] .rg.one .card{flex:0 0 100%;width:auto!important;scroll-snap-align:center;scroll-snap-stop:always;flex-direction:row;align-items:center;gap:22px;box-sizing:border-box;height:calc(100vh - 300px);min-height:290px;padding:16px 20px;font-size:21px}
+html.touch #ob section[data-s="0"] .rg.one .card .clipw{flex:0 0 46%;margin:0}
+html.touch #ob section[data-s="0"] .rg.one .card .txt{flex:1;align-self:stretch;overflow-y:auto;padding-right:6px}
+html.touch #ob section[data-s="0"] .rg.one .card h3{font-size:1.3em}
+.rpg{display:none;align-items:center;justify-content:center;gap:16px;margin:14px 0 6px}
+html.touch .rpg{display:flex}
+.rpg button{width:56px;height:56px;border-radius:50%;border:2px solid #3b4aa0;background:#1d2552;color:#fff;font:700 28px system-ui;line-height:1;padding:0;cursor:pointer}
+.rpg .rdots{display:flex;gap:12px;align-items:center}
+.rpg .rdots i{width:14px;height:14px;border-radius:50%;background:#3b4aa0;cursor:pointer}
+.rpg .rdots i.on{background:#ffd23f;transform:scale(1.35)}
+.rpg .rnum{font:600 20px system-ui;color:#9fb0ff;min-width:64px;text-align:center}`;
   document.head.append(css);
 
   const rot = document.createElement("div"); rot.id = "rot";

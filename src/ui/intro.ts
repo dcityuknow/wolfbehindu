@@ -135,7 +135,22 @@ export function initIntro(onPlay: () => void, onPvp?: () => void) {
   };
   setTimeout(() => void paintThumbs(), CACHED ? 1500 : 150);   // có cache: chỉ kiểm tra ảnh shots/ ở nền; chưa có: dựng ngay sau khung hình đầu
   let clipsReady = false;
-  const mountRuleClips = () => { if (clipsReady) return; clipsReady = true; mountClips(ob); };
+  /** Điện thoại: luật chơi hiện TỪNG MỤC (vuốt ngang / bấm ‹ ›), không trải hết một lúc. */
+  const initRulePager = () => {
+    const rg = ob.querySelector<HTMLElement>('section[data-s="0"] .rg.one'); if (!rg || !document.documentElement.classList.contains("touch")) return;
+    const n = rg.children.length; if (n < 2) return;
+    const pg = document.createElement("div"); pg.className = "rpg";
+    pg.innerHTML = `<button class="rp" aria-label="prev">‹</button><div class="rdots">${Array.from({ length: n }, (_, i) => `<i data-i="${i}"></i>`).join("")}</div><span class="rnum"></span><button class="rn" aria-label="next">›</button>`;
+    rg.after(pg);
+    const dots = [...pg.querySelectorAll<HTMLElement>(".rdots i")], num = pg.querySelector<HTMLElement>(".rnum")!;
+    const cur = () => Math.max(0, Math.min(n - 1, Math.round(Math.abs(rg.scrollLeft) / Math.max(1, rg.clientWidth))));
+    const go = (i: number) => { const k = Math.max(0, Math.min(n - 1, i)), dir = getComputedStyle(rg).direction === "rtl" ? -1 : 1; rg.scrollTo({ left: dir * k * rg.clientWidth, behavior: "smooth" }); };
+    const upd = () => { const i = cur(); dots.forEach((d, k) => d.classList.toggle("on", k === i)); num.textContent = `${i + 1} / ${n}`; };
+    rg.addEventListener("scroll", () => requestAnimationFrame(upd), { passive: true });
+    pg.addEventListener("click", (e) => { const t0 = e.target as HTMLElement; if (t0.closest(".rp")) go(cur() - 1); else if (t0.closest(".rn")) go(cur() + 1); else { const d = t0.closest<HTMLElement>("i[data-i]"); if (d) go(+d.dataset.i!); } });
+    upd();
+  };
+  const mountRuleClips = () => { if (clipsReady) return; clipsReady = true; initRulePager(); mountClips(ob); };
   let step = 0;
   const set = (n: number) => {
     step = Math.max(0, Math.min(1, n));
