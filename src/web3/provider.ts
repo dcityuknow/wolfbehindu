@@ -1,4 +1,6 @@
 import { locale } from "../i18n";
+import wcCfg from "../config/walletconnect.json";
+import { RPC } from "./gamewallet";
 
 /**
  * Quét các ví EVM mà trình duyệt đang có (MetaMask, OKX, Rabby, Coinbase, Trust…):
@@ -59,14 +61,29 @@ export async function listWallets(): Promise<WalletOpt[]> {
 }
 
 const TXT = {
-  en: { title: "Choose a wallet", sub: "Pick the wallet you want to connect:", cancel: "Cancel", notInst: "not installed", missing: (n: string) => `${n} is not installed. Please install it, then reload the page.`, install: "Install" },
-  vi: { title: "Chọn ví để kết nối", sub: "Chọn ví bạn muốn kết nối:", cancel: "Huỷ", notInst: "chưa cài", missing: (n: string) => `Chưa có ${n}. Hãy cài đặt rồi tải lại trang.`, install: "Cài đặt" },
+  en: { title: "Choose a wallet", sub: "Pick the wallet you want to connect:", cancel: "Cancel", notInst: "not installed", mobileOpen: (n: string) => `Opening this page inside the ${n} app… If nothing happens, open the ${n} app → Browser tab → paste this page's address.`, missing: (n: string) => `${n} is not installed. Please install it, then reload the page.`, install: "Install" },
+  vi: { title: "Chọn ví để kết nối", sub: "Chọn ví bạn muốn kết nối:", cancel: "Huỷ", notInst: "chưa cài", mobileOpen: (n: string) => `Đang mở trang này trong app ${n}… Nếu không tự mở: vào app ${n} → mục Trình duyệt (Browser) → dán địa chỉ trang này.`, missing: (n: string) => `Chưa có ${n}. Hãy cài đặt rồi tải lại trang.`, install: "Cài đặt" },
 } as const;
 /** Các ví phổ biến luôn hiện trong hộp chọn; chưa cài thì báo chữ đỏ + link cài. */
-const KNOWN = [
-  { name: "MetaMask", rdns: "io.metamask", url: "https://metamask.io/download" },
-  { name: "OKX Wallet", rdns: "com.okex.wallet", url: "https://www.okx.com/web3" },
+/** `deeplink`: trên ĐIỆN THOẠI, Chrome / Safari không có ví nhúng sẵn (chỉ trình duyệt BÊN TRONG app ví mới có) → mở trang game ngay trong app ví. */
+const KNOWN: { name: string; rdns: string; url: string; deeplink: (page: string) => string }[] = [
+  { name: "MetaMask", rdns: "io.metamask", url: "https://metamask.io/download", deeplink: (u) => "https://link.metamask.io/dapp/" + u.replace(/^https?:\/\//, "") },
+  { name: "OKX Wallet", rdns: "com.okex.wallet", url: "https://www.okx.com/web3", deeplink: (u) => "okx://wallet/dapp/url?dappUrl=" + encodeURIComponent(u) },
 ];
+/** WalletConnect: điện thoại chơi game ở Chrome / Safari (xoay ngang được), app ví (MetaMask…) chỉ bật lên để duyệt / ký. Cần projectId miễn phí (dashboard.reown.com) điền vào src/config/walletconnect.json. */
+const WC_ID = String((wcCfg as any).projectId || "").trim();
+let wcProv: any = null;
+async function wcProvider(): Promise<any> {
+  if (wcProv) return wcProv;
+  const { EthereumProvider } = await import("@walletconnect/ethereum-provider");
+  wcProv = await EthereumProvider.init({
+    projectId: WC_ID, chains: [11155111], showQrModal: true, rpcMap: { 11155111: RPC },
+    methods: ["eth_sendTransaction", "personal_sign", "eth_signTypedData_v4", "wallet_switchEthereumChain"],
+    metadata: { name: "Z Delta-Wolfbehindu", description: "Confidential social deduction on Zama FHEVM", url: location.origin, icons: [] },
+  });
+  return wcProv;
+}
+const isMobile = () => /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
 const tx = () => (locale.lang === "vi" ? TXT.vi : TXT.en);
 
 let dialogOpen: Promise<WalletOpt | null> | null = null;   // chặn mở 2 hộp chồng nhau khi bấm nhiều lần
@@ -76,8 +93,10 @@ function pickDialog(list: WalletOpt[]): Promise<WalletOpt | null> {
     const T = tx();
     const norm = (x: string) => x.toLowerCase().replace(/\s*wallet/, "").trim();
     const isKnown = (o: WalletOpt, k: (typeof KNOWN)[number]) => o.id === k.rdns || norm(o.name) === norm(k.name);
-    const rows: { name: string; opt?: WalletOpt; url?: string }[] = KNOWN.map((k) => ({ name: k.name, url: k.url, opt: list.find((o) => isKnown(o, k)) }));
+    const rows: { name: string; opt?: WalletOpt; url?: string; wc?: boolean }[] = KNOWN.map((k) => ({ name: k.name, url: k.url, opt: list.find((o) => isKnown(o, k)) }));
     for (const o of list) if (!KNOWN.some((k) => isKnown(o, k))) rows.push({ name: o.name, opt: o });   // ví khác đang cài (Rabby, Coinbase…)
+    const wcRow = { name: "WalletConnect · " + (locale.lang === "vi" ? "ví trên điện thoại" : "mobile wallets"), wc: true };
+    if (WC_ID) { if (isMobile()) rows.unshift(wcRow); else rows.push(wcRow); }
     const ov = document.createElement("div");
     ov.style.cssText = "position:fixed;inset:0;z-index:200000;background:#000a;display:flex;align-items:center;justify-content:center;font-family:inherit";
     const box = document.createElement("div");
@@ -94,10 +113,25 @@ function pickDialog(list: WalletOpt[]): Promise<WalletOpt | null> {
       const n = document.createElement("span"); n.textContent = r.name; n.style.flex = "1"; b.append(n);
       if (!r.opt) { const tag = document.createElement("span"); tag.textContent = T.notInst; tag.style.cssText = "font-size:11px;opacity:.6"; b.append(tag); b.style.opacity = ".8"; }
       b.onmouseenter = () => (b.style.background = "#2a3470"); b.onmouseleave = () => (b.style.background = "#1d2552");
+      const useWc = async () => {
+        err.style.cssText += ";display:block;color:#ffd27a;background:#2a2410;border-color:#ffb020"; err.textContent = locale.lang === "vi" ? "Đang mở WalletConnect… chọn MetaMask rồi duyệt kết nối trong app, sau đó quay lại trang này." : "Opening WalletConnect… pick MetaMask, approve in the app, then come back to this page.";
+        try { const p = await wcProvider(); if (!p.session) await p.connect(); return done({ id: "walletconnect", name: "WalletConnect", provider: p }); }
+        catch (e: any) { err.style.color = "#ff6b7d"; err.style.background = "#3a1020"; err.style.borderColor = "#ff5a6e"; err.textContent = String(e?.message || e).slice(0, 140); }
+      };
       b.onclick = async () => {
+        if (r.wc) return useWc();
         if (r.opt) return done(r.opt);
         // ví có thể vừa nạp xong → quét lại trước khi kết luận "chưa cài"
         try { const again = (await listWallets()).find((o) => isKnown(o, KNOWN.find((k) => k.name === r.name) || ({ name: r.name, rdns: "" } as any))); if (again) return done(again); } catch { /* bỏ qua */ }
+        const known = KNOWN.find((k) => k.name === r.name);
+        if (known && isMobile() && WC_ID) return useWc();   // có WalletConnect → chơi ngay ở trình duyệt thường (xoay ngang được)
+        if (known && isMobile()) {   // điện thoại: ví có thể ĐÃ cài nhưng trình duyệt thường không thấy → mở trang này bên trong app ví
+          err.style.color = "#ffd27a"; err.style.background = "#2a2410"; err.style.borderColor = "#ffb020";
+          err.replaceChildren(document.createTextNode(T.mobileOpen(r.name))); err.style.display = "block";
+          try { sessionStorage.setItem("wallet.pick", known.rdns); } catch { /* bỏ qua */ }
+          location.href = known.deeplink(location.href);
+          return;
+        }
         err.replaceChildren(document.createTextNode(T.missing(r.name) + " "));
         if (r.url) { const a = document.createElement("a"); a.href = r.url; a.target = "_blank"; a.rel = "noopener"; a.textContent = T.install + " " + r.name; a.style.cssText = "color:#ffd0d6;text-decoration:underline"; err.append(a); }
         err.style.display = "block";
@@ -119,6 +153,7 @@ export async function chooseEthProvider(): Promise<any> {
   const list = await listWallets();
   const saved = ss.get(), keep = saved ? list.find((o) => o.id === saved) : undefined;
   if (keep) return keep.provider;
+  if (saved === "walletconnect" && wcProv?.session) return wcProv;
   const pick = await pickDialog(list);
   if (!pick) throw new Error(locale.lang === "vi" ? "Đã huỷ chọn ví" : "Wallet selection cancelled");
   ss.set(pick.id);
@@ -133,6 +168,7 @@ export async function hasWallet(): Promise<boolean> { return (await listWallets(
  *  Kiểm tra nền không bao giờ được đụng vào một ví mà người chơi chưa chọn. */
 export async function getEthProvider(): Promise<any | null> {
   const saved = ss.get(); if (!saved) return null;
+  if (saved === "walletconnect") return wcProv?.session ? wcProv : null;
   const list = await listWallets();
   return list.find((o) => o.id === saved)?.provider ?? null;
 }

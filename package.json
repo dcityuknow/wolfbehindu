@@ -17,6 +17,7 @@
     "test:debate": "node tests/debate-sync/build.mjs && node tests/debate-sync/sim.mjs"
   },
   "dependencies": {
+    "@walletconnect/ethereum-provider": "^2.26.1",
     "@zama-fhe/sdk": "^3.9.2",
     "ethers": "^6.17.0",
     "three": "^0.170.0",
