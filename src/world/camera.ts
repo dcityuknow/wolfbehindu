@@ -308,6 +308,7 @@ function ghostHands(t: number, moving: boolean) {
     (a.userData.setGrip as (c: number, t: number, g?: number) => void)(0.2 + 0.05 * Math.sin(t * 1.3 + i), 0.3, 1);   // bàn tay khép hờ
   });
 }
+export const MENU_CAM: { v: { pos: THREE.Vector3; look: THREE.Vector3; fov: number } | null } = { v: null };
 /** overview = họp/eject (camera cố định nhìn bàn), menu = quay quanh trạm làm nền cho màn giới thiệu. */
 export function updateCamera(dt: number, t: number, shake: number) {
   if (BOMB.active) {   // cảnh bom: camera do knightbomb.ts điều khiển → ẩn súng/tay góc nhìn thứ nhất (nếu không chúng dính theo camera)
@@ -330,6 +331,9 @@ export function updateCamera(dt: number, t: number, shake: number) {
   const fov = (firstNow() ? 78 : 66) * (1 - (GUNS[W.cur].id === "sniper" ? 0.06 : 0.38) * W.adsT);   // ngắm (chuột phải) = zoom · súng ngắm: không zoom cảnh ngoài, zoom nằm trong mặt kính (scene.ts)
   if (Math.abs(camera.fov - fov) > 0.1) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 6); camera.updateProjectionMatrix(); }
 
+  if (G.phase === "menu" && MENU_CAM.v) {   // phông nền tĩnh của màn chờ: góc máy do main.ts chọn (world/menuViews.ts)
+    const v = MENU_CAM.v; camera.position.copy(v.pos); if (camera.fov !== v.fov) { camera.fov = v.fov; camera.updateProjectionMatrix(); } camera.lookAt(v.look); camera.updateMatrixWorld(); return;
+  }
   if (G.phase === "menu") { // quay quanh đảo
     const a = t * 0.06 + 0.6; camera.position.set(Math.sin(a) * 128, 58, Math.cos(a) * 128); camera.lookAt(0, 9, 0); return;
   }

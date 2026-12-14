@@ -15,6 +15,7 @@ import { navPump } from "./world/nav";
 import { warmFx } from "./world/fx";
 import { fpsTick } from "./ui/fpsMeter";
 import { worldPaused } from "./ui/bgPause";
+import { nextMenuView } from "./world/menuViews";
 import { entities, bodies, me, collide, separate, deathHooks } from "./world/characters";
 import { endBecauseKilled } from "./gameplay/gameover";
 import { groundAt, CAMP_Y, swimmable, swimYAt, waterBed } from "./world/island";
@@ -35,7 +36,7 @@ import { initMusic } from "./music";
 import { updateFootsteps } from "./world/footsteps";
 import { UI } from "./story";
 import { $, toast } from "./ui/dom";
-import { rig, cycleView, bindMouse, updateCamera } from "./world/camera";
+import { rig, cycleView, bindMouse, updateCamera, MENU_CAM } from "./world/camera";
 import { updateMap } from "./world/map";
 import { updateTerrain } from "./world/terrain";
 import { followSun } from "./world/scene";
@@ -186,15 +187,38 @@ initMusic(sweeping);   // nhạc nền theo cảnh (music.ts)
 preloadVoices();   // giọng 11 lính (audio sprite) nạp nền ngay khi vào game
 let tNow = 0;
 let last = performance.now();
-const MENU_BG_SCALE = 0.25, MENU_BG_FPS = 15;   // phông nền màn chờ: 25% độ phân giải, 15 khung/giây → nhường máy cho giao diện chính (muốn nét / mượt hơn: tăng MENU_BG_SCALE lên 0.4, MENU_BG_FPS lên 20)
-let idle = false;   // đang ở màn chờ (không phải cảnh phim): vẽ 30 FPS, độ phân giải 1x cho nhẹ máy
+const BG_MIN = 6000, BG_MAX = 10000, BG_FADE = 1600, BG_ZOOM = 1.07;   // phông nền màn chờ = ẢNH TĨNH: cứ 6–10 giây (ngẫu nhiên) chụp lại thế giới 3D từ một góc khác (world/menuViews.ts)
+// chuyển cảnh: ảnh cũ nằm đè lên (ovl) rồi MỜ DẦN trong BG_FADE ms để lộ ảnh mới bên dưới; ảnh mới đồng thời zoom-out chậm từ BG_ZOOM về 1 suốt thời gian hiển thị
+let bgDue = 0, bgShown = false;   // bgDue: lúc đổi ảnh kế · bgShown: đã có ảnh
+const cvMain = renderer.domElement, snap = document.createElement("canvas"), ovl = document.createElement("canvas");
+ovl.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;display:none;opacity:0";
+cvMain.after(ovl);
+const copyTo = (dst: HTMLCanvasElement) => { dst.width = cvMain.width; dst.height = cvMain.height; dst.getContext("2d")!.drawImage(cvMain, 0, 0); };   // PHẢI gọi ngay sau render() trong cùng một tác vụ (WebGL không giữ bộ đệm)
+function bgReset() { ovl.style.display = "none"; ovl.style.transition = "none"; ovl.style.opacity = "0"; cvMain.style.transition = "none"; cvMain.style.transform = ""; }
+function bgShot(force?: number, fade = true) {
+  const v = nextMenuView(force); MENU_CAM.v = v;
+  if (fade && bgShown && snap.width) {   // đặt ảnh cũ đè lên ngay (chưa thấy gì thay đổi), rồi vẽ ảnh mới bên dưới
+    ovl.width = snap.width; ovl.height = snap.height; ovl.getContext("2d")!.drawImage(snap, 0, 0);
+    ovl.style.transition = "none"; ovl.style.opacity = "1"; ovl.style.display = "block";
+  } else bgReset();
+  update(0.05); render(); copyTo(snap); bgShown = true;
+  if (ovl.style.display === "block") { void ovl.offsetWidth; ovl.style.transition = `opacity ${BG_FADE}ms ease-in-out`; ovl.style.opacity = "0"; }   // ảnh cũ mờ dần
+  const hold = BG_MIN + Math.random() * (BG_MAX - BG_MIN);
+  cvMain.style.transition = "none"; cvMain.style.transform = `scale(${BG_ZOOM})`; void cvMain.offsetWidth;   // ảnh mới: zoom-out chậm
+  cvMain.style.transition = `transform ${hold + BG_FADE}ms cubic-bezier(.2,.6,.3,1)`; cvMain.style.transform = "scale(1)";
+  bgDue = performance.now() + hold;
+}
+(window as any).__bgShot = (k: number) => { bgShot(k); bgDue = performance.now() + 3600e3; };   // THỬ góc ảnh nền: mở console → __bgShot(0..9)
+addEventListener("resize", () => { bgShown = false; });   // đổi cỡ cửa sổ làm trống canvas → chụp lại ngay
+let idle = false;   // đang ở màn chờ (không phải cảnh phim): phông nền là ảnh tĩnh, không vẽ liên tục
 (function loop(now: number) {
-  if (worldPaused()) { last = now; fpsTick(now); requestAnimationFrame(loop); return; }   // chợ / tủ đồ phủ kín màn hình: bỏ hẳn update + vẽ thế giới 3D phía sau
+  if (worldPaused()) { last = now; bgShown = false; bgReset(); fpsTick(now); requestAnimationFrame(loop); return; }   // chợ / tủ đồ phủ kín màn hình: bỏ hẳn update + vẽ thế giới 3D phía sau
   const wait = G.phase === "menu" && !CINE.active;
-  if (wait !== idle) {   // màn chờ: thế giới chỉ là phông nền mờ → vẽ ở độ phân giải thấp (CSS tự phóng to → hơi mờ), tắt cập nhật bản đồ bóng; ra khỏi màn chờ trả lại như cũ
-    idle = wait; renderer.setPixelRatio(wait ? MENU_BG_SCALE : Math.min(devicePixelRatio, 2)); renderer.shadowMap.autoUpdate = !wait; renderer.shadowMap.needsUpdate = !wait;
+  if (wait !== idle) { idle = wait; bgShown = false; bgReset(); if (!wait) MENU_CAM.v = null; }
+  if (idle) {   // màn chờ: không vẽ liên tục — chỉ chụp một ảnh tĩnh mỗi 6–10 giây
+    if (!bgShown) bgShot(undefined, false); else if (now >= bgDue) bgShot();
+    last = now; fpsTick(now); requestAnimationFrame(loop); return;
   }
-  if (idle && now > last && now - last < 1000 / MENU_BG_FPS - 2) { requestAnimationFrame(loop); return; }
   fpsTick(now);
   update(Math.min(0.05, (now - last) / 1e3)); last = now;
   render(); requestAnimationFrame(loop);

@@ -73,7 +73,7 @@ a{color:#8fb0ff}
 #cross{display:none;position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;pointer-events:none;
  background:linear-gradient(#fff,#fff) center/2px 100% no-repeat,linear-gradient(#fff,#fff) center/100% 2px no-repeat;opacity:.75;filter:drop-shadow(0 0 2px #000)}
 #lockhint{display:none;position:absolute;left:50%;top:76px;transform:translateX(-50%);background:#000a;padding:6px 14px;border-radius:999px;font-size:13px;pointer-events:none;white-space:nowrap}
-#menu{background:linear-gradient(180deg,rgba(6,10,36,.74),rgba(6,10,36,.88))}   /* nền tối hơn để che phông 3D mờ phía sau */
+#menu{background:linear-gradient(180deg,rgba(6,10,36,.5),rgba(6,10,36,.72))}
 
 /* ───── Cutscene mở đầu ───── */
 #cine{position:fixed;inset:0;z-index:30;background:transparent;transition:opacity .5s;cursor:pointer}#cine.out{opacity:0;pointer-events:none}
