@@ -10,17 +10,26 @@ import { cusdtEnabled, revealCusdt, getTestCusdt, withdrawCusdt, fmtC } from "..
  * Bảng "Ví game" ở menu: đăng nhập ví EVM → hiện ví game của ví đó (cùng một ví trên mọi trình duyệt), số dư ETH Sepolia + cUSDT bảo mật (giải mã theo yêu cầu),
  * nút nạp thêm test-ETH, lấy cUSDT thử nghiệm, rút ETH dư về ví chính. Bấm Chơi thì operator.ts tự nạp nếu ví game sắp hết gas.
  */
+
+const ICO_SH = `<circle cx="31" cy="31" r="8" fill="#ffd24d" stroke="#0f1536" stroke-width="2"/><path d="M31 27l3.5 1.5v3c0 2-1.5 3.3-3.5 4-2-.7-3.5-2-3.5-4v-3z" fill="#0f1536"/>`;
+const svgIco = (label: string, body: string) => `<svg width="40" height="40" viewBox="0 0 40 40" role="img" aria-label="${label}">${body}</svg>`;
+const ICO_ETH = svgIco("ETH", `<circle cx="20" cy="20" r="20" fill="#627eea"/><path d="M20 7l-7 12 7 4 7-4z" fill="#fff"/><path d="M13 21l7 4 7-4-7 11z" fill="#c9d3fa"/>`);
+const ICO_CUSDT = svgIco("cUSDT", `<circle cx="19" cy="19" r="19" fill="#50af95"/><rect x="10" y="10" width="18" height="4" fill="#fff"/><rect x="17" y="12" width="4" height="16" fill="#fff"/><ellipse cx="19" cy="18" rx="10" ry="3" fill="none" stroke="#fff" stroke-width="1.6"/>${ICO_SH}`);
+
 export const walletPanelHtml = () => `
 <div class="card" id="gw">
  <h3>${t("gw.h")}</h3>
  <div class="gwchk"><span class="chip" id="chk1">…</span><span class="chip" id="chk2">…</span></div>
  <div id="gwOff"><p class="dim">${t("gw.intro")}</p><button id="gwConn" class="big">${t("gw.connect")}</button></div>
  <div id="gwOn" style="display:none">
-  <p>${t("gw.main")}: <code id="gwMain"></code></p>
-  <p>${t("gw.game")}: <code id="gwAddr"></code> <button id="gwCopy" class="g sm">${t("gw.copy")}</button></p>
-  <div class="gwbal"><div>ETH <b id="gwEth">…</b></div><div class="gwc">cUSDT <b id="gwC">🔒</b>${cusdtEnabled() ? `<button id="gwRev" class="g sm">${t("gw.reveal")}</button>` : ""}</div></div>
-  ${cusdtEnabled() ? `<p class="dim">${t("gw.cnote")}</p><div class="gwbtn"><button id="gwGet" class="g">${t("gw.getc")}</button><button id="gwCOut" class="g">${t("gw.cout")}</button></div>` : ""}
-  <div class="gwbtn"><button id="gwTop">${t("gw.top", FUND)}</button><button id="gwOut" class="g">${t("gw.out")}</button><button id="gwRef" class="g">↻</button></div>
+  <div class="gwad"><span class="l">${t("gw.main")}</span><code id="gwMain"></code></div>
+  <div class="gwad"><span class="l">${t("gw.game")}</span><code id="gwAddr"></code><button id="gwCopy" class="g sm">${t("gw.copy")}</button></div>
+  <div class="gwsec">${t("gw.assets")}<button id="gwRef" class="g sm" aria-label="refresh">↻</button></div>
+  <div class="gwrow"><div class="gwic">${ICO_ETH}</div><div class="gwnm"><b>ETH</b><small>${t("gw.ethsub")}</small></div><div class="gwbl"><b id="gwEth">…</b></div><div class="gwbt"><button id="gwTop" class="gwb">＋ ${FUND}</button><button id="gwEOut" class="gwb g" title="${t("gw.eout")}">${t("gw.wd")}</button></div></div>
+  ${cusdtEnabled() ? `<div class="gwrow"><div class="gwic">${ICO_CUSDT}</div><div class="gwnm"><b>cUSDT</b><small>${t("gw.csub")}</small></div><div class="gwbl"><b id="gwC">🔒</b></div><div class="gwbt"><button id="gwRev" class="gwb">${t("gw.reveal")}</button><button id="gwCOut" class="gwb g" title="${t("gw.cout")}">${t("gw.wd")}</button></div></div>
+  <p class="dim">${t("gw.cnote")}</p>
+  <div class="gwsec">${t("gw.faucet")}</div>
+  <div class="gwrow"><div class="gwic">${ICO_CUSDT}</div><div class="gwnm"><b>${t("gw.getc")}</b><small>Confidential Tether USD</small></div><button id="gwGet" class="gwb">${t("gw.claim")}</button></div>` : ""}
  </div>
  <p class="dim" id="gwNote"></p>
 </div>`;
@@ -46,7 +55,7 @@ export function mountWalletPanel() {
   $("#gwCopy").onclick = async () => { try { await navigator.clipboard.writeText(addr); note(t("gw.copied", short(addr))); } catch { note(addr); } };
   $("#gwRef").onclick = () => busy("…", async () => { await refresh(); note(""); });
   $("#gwTop").onclick = () => busy(t("gw.working"), async () => { const tx = await topUp(); note(t("gw.waitTx")); await tx.wait(); await refresh(); note(t("gw.done")); });
-  $("#gwOut").onclick = () => busy(t("gw.working"), async () => {
+  $("#gwEOut").onclick = () => busy(t("gw.working"), async () => {
     const out = await withdrawAll(); await refresh(); note(out.length ? t("gw.sent", out.join(" + ")) : t("gw.nothing"));
   });
   const rev = $("#gwRev"), get = $("#gwGet");

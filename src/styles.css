@@ -288,6 +288,16 @@ a{color:#8fb0ff}
 #gw .gwbal{display:flex;flex-direction:column;gap:6px;font-size:15px;margin:8px 0}#gw .gwbal .gwc{display:flex;align-items:center;gap:8px;flex-wrap:wrap}#gw .gwbal .gwc button{margin:0;padding:3px 10px;font-size:12px}#gw .gwbal b{color:#ffd24d}
 #gw .gwbtn{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}#gw button.sm{padding:2px 8px;font-size:12px}
 
+/* ví game: danh sách token có icon */
+#gw .gwad{background:#0b1030;border:1px solid #2a3680;border-radius:10px;padding:8px 10px;margin:0 0 6px;display:flex;align-items:center;gap:8px}#gw .gwad .l{font-size:12px;color:#8e9be0;min-width:70px}#gw .gwad code{flex:1;min-width:0;border:0;background:none;padding:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;word-break:normal}
+#gw .gwsec{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:#8e9be0;margin:14px 0 6px}#gw .gwsec button{margin:0}
+#gw .gwrow{display:flex;align-items:center;gap:12px;background:#141c47;border:1px solid #26317a;border-radius:12px;padding:10px 12px;margin-bottom:8px}
+#gw .gwic{width:40px;height:40px;flex:none}#gw .gwic svg{display:block}
+#gw .gwnm{flex:1;min-width:0}#gw .gwnm b{display:block;font-weight:500;font-size:15px}#gw .gwnm small{color:#8e9be0;font-size:12px}
+#gw .gwbl{text-align:right;font-size:15px}#gw .gwbl b{color:#ffd24d;font-weight:500}
+#gw .gwb{margin:0;padding:6px 11px;font-size:13px;border-radius:8px;white-space:nowrap}
+#gw .gwbt{display:flex;gap:6px;flex:none}
+
 /* Ví xổ xuống từ nút ở góc trên phải */
 #obTop .wbtn{padding:6px 12px;border-radius:999px;background:#1a2252;color:#9fb0ff;border:0;cursor:pointer;font-weight:500;font-size:13px;margin-left:6px}
 #obTop .wbtn.a{background:#3a4bd6;color:#fff}

@@ -8,7 +8,9 @@ import type { Dict } from "../index";
 export const EN: Dict = {
   "html.disc": "This project is not audited, endorsed or operated by Zama. Use at your own risk.",
   "gw.cnote": "Staking tokens are cUSDT (confidential): the balance is encrypted and lives in your GAME wallet, which signs everything by itself. Press Decrypt to read it (no popup).", "gw.cout": "↩ Withdraw cUSDT to main wallet",
-  "gw.reveal": "🔓 Decrypt cUSDT balance", "gw.getc": "🪙 Get 100 test cUSDT", "gw.minting": "Getting test cUSDT… {0} (confirm in your wallet)",
+  "gw.reveal": "Decrypt", "gw.getc": "Get 100 test cUSDT", "gw.minting": "Getting test cUSDT… {0} (confirm in your wallet)",
+  "gw.wd": "↩ Withdraw",
+  "gw.assets": "Assets in your game wallet", "gw.ethsub": "Test-ETH for gas", "gw.csub": "Confidential, used for staking", "gw.faucet": "Free test faucet", "gw.claim": "Claim", "gw.wdh": "Withdraw to main wallet", "gw.eout": "↩ Withdraw ETH to main wallet",
   "gw.h": "🎮 Your game wallet", "gw.intro": "Log in with your EVM wallet and the game opens YOUR game wallet — the same one on every browser and device. It holds your game assets and signs every in-game action itself, so you get no popups while playing.",
   "gw.connect": "🔗 Log in with wallet", "gw.main": "Main wallet", "gw.game": "Game wallet", "gw.copy": "Copy", "gw.copied": "Copied {0}",
   "gw.top": "⛽ Add {0} test-ETH", "gw.out": "↩ Withdraw all to main wallet", "gw.working": "Waiting for your wallet…", "gw.waitTx": "Waiting for the transfer to confirm…", "gw.done": "✓ Done",
