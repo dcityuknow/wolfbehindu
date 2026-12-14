@@ -1,5 +1,6 @@
 import { t, locale } from "../i18n";
 import { ITEMS, itemName, SLOT_ICON } from "../profile/catalog";
+import { owns } from "../profile/store";
 import { SLOTS, type Item, type Slot } from "../profile/types";
 import { createAvatarView, type AvatarView } from "./avatarView";
 import { thumb, hasThumb, disposeThumbs, peekThumb } from "./itemThumb";
@@ -129,6 +130,20 @@ export async function openMarket() {
   const showAv = () => { focusKeep = focus; av?.show([...tried.values()], focus); renderChips(); };
   if (tried.size) showAv();   // mở lại chợ: mặc lại các món đang thử
   const tryOn = (tokenId: number) => { const it = tokenId ? BY_TOKEN[tokenId] : null; if (it) { tried.set(it.slot, it); focus = it.slot; showAv(); } };
+
+  /** 🎲 Gợi ý ngẫu nhiên: mỗi mục (áo, tóc, nón, kính, mắt, găng, ba lô, 3 loại súng, ngựa, vệt đạn) bốc ngẫu nhiên MỘT món CHƯA MUA đang bán trong chợ → mặc thử lên nhân vật. Bấm lại để bốc bộ khác. */
+  const dice = el("button", "mk-dice", "🎲 " + (lang() === "vi" ? "Gợi ý ngẫu nhiên" : "Random look"));
+  dice.title = lang() === "vi" ? "Mặc thử ngẫu nhiên các món chưa mua" : "Try on a random set of items you don't own yet";
+  view.append(dice);
+  dice.onclick = (ev) => {
+    ev.stopPropagation();
+    const onSale = new Set(as.filter((a) => a.state === St.Open).map((a) => a.tokenId)), notOwned = TRADABLE.filter((i) => !owns(i.id));
+    const pool = notOwned.some((i) => onSale.has(i.tokenId)) ? notOwned.filter((i) => onSale.has(i.tokenId)) : notOwned;   // ưu tiên món đang có phiên / hàng trong shop
+    const by = new Map<Slot, Item[]>(); for (const i of pool) { const a = by.get(i.slot); if (a) a.push(i); else by.set(i.slot, [i]); }
+    if (!by.size) { toast(lang() === "vi" ? "Bạn đã có hết mọi món rồi 🎉" : "You already own everything 🎉"); return; }
+    tried.clear(); for (const [sl, list] of by) tried.set(sl, list[Math.floor(Math.random() * list.length)]);
+    focus = "outfit"; showAv();   // nhìn toàn thân (không cận mặt / không chỉ riêng một súng)
+  };
 
   const run = async (label: string, fn: () => Promise<unknown>) => {
     if (busy) { toast(lang() === "vi" ? "⏳ Đang gửi giao dịch trước, chờ xong rồi thử lại" : "⏳ Previous transaction is still going, try again in a moment"); return; }

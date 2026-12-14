@@ -64,6 +64,7 @@ import { updateDayCycle } from "./world/daycycle";
 import { updateBomb, playBombCollapse, playSealHold } from "./world/knightbomb";
 import { updateHorses, rideStep, horseJump } from "./world/horses";
 import { isRiding } from "./world/riders";
+import "./mobile";
 
 bindInput({ onWeapon: selectWeapon, onReload: startReload, onGrenade: throwGrenade, onInteract: interact, onKill: doKill, onView: cycleView, onJump: () => { const m = me(); if (G.phase === "play" && MV.riding) { horseJump(); return; } if (G.phase === "play" && !MV.riding && m.y <= groundAt(m.x, m.z) + 0.05 && m.seat < 0 && !swimmable(m.x, m.z)) m.vy = 5.6; } });
 initAchievements(); initIntro(startSolo, openPvp); initPvp(); initHowTo();

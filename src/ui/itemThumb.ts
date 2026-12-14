@@ -3,7 +3,7 @@ import { lookOf } from "../profile/look";
 import type { Item, Slot } from "../profile/types";
 import { GUN_OF, disposeGroup } from "./avatarView";
 import { buildGun } from "../world/guns";
-import { buildRobloxHead } from "../world/robloxHead";
+import { buildHairDisplay, buildRobloxHead } from "../world/robloxHead";
 import { buildPackMesh, buildSoldier, mergeDef, nativeDef } from "../world/soldier";
 import { COLORS, SQUAD } from "../config";
 import { buildHorsePreview, horseRigReady } from "../world/horses";
@@ -14,7 +14,7 @@ import { buildHorsePreview, horseRigReady } from "../world/horses";
  * Chụp một lần bằng một renderer nhỏ dùng chung, lần lượt từng món (không giật), lưu thành dataURL trong bộ nhớ nên mở lại chợ là có ngay.
  * Món ngựa → ngựa 3D thật (cùng Horse.glb như trong ván). Vệt đạn không có mô hình xem trước → giao diện vẽ ô màu thay thế.
  */
-const THUMB_SLOTS: Slot[] = ["outfit", "head", "face", "eyes", "gloves", "back", "gunPistol", "gunRifle", "gunSniper", "horse", "trail"];
+const THUMB_SLOTS: Slot[] = ["outfit", "hair", "head", "face", "eyes", "gloves", "back", "gunPistol", "gunRifle", "gunSniper", "horse", "trail"];
 export const hasThumb = (slot: Slot) => THUMB_SLOTS.includes(slot);
 
 const cache = new Map<string, string>(), waiting = new Map<string, Array<(u: string) => void>>(), queue: Item[] = [], hi: Item[] = [];   // hi = món đang nằm trong khung nhìn: chụp trước
@@ -51,9 +51,13 @@ function buildItem(it: Item): { g: THREE.Object3D; yaw: number; k: number; frame
   }
   if (gid) { const g = new THREE.Group(); g.add(buildGun(gid, L.guns?.[gid])); return { g, yaw: -Math.PI / 2 + 0.15, k: gid === "pistol" ? 0.56 : 0.52 }; }
   const def = mergeDef(nativeDef(SQUAD[0]), L);
-  if (it.slot === "eyes") {   // đầu trần + mắt: chụp cận mặt cho thấy rõ tròng, mi, lấp lánh / phát sáng
-    const rh = buildRobloxHead(def, vmat(), undefined, "eyes"); rh.face(0);
+  if (it.slot === "eyes") {   // khối đầu trơn + CHỈ hai con mắt (không tóc, lông mày, miệng): chụp cận cho thấy rõ tròng, mi, lấp lánh / phát sáng
+    const rh = buildRobloxHead(def, vmat(), undefined, "eyes", true); rh.face(0);
     return { g: rh.neck, yaw: 0.28, k: 1, frame: { c: new THREE.Vector3(0, 1.5, 0.1), size: 0.3 } };
+  }
+  if (it.slot === "hair") {   // chỉ tóc + khối đầu trong mờ, khung rộng để thấy đủ kiểu tóc
+    const rh = buildHairDisplay(def, vmat());
+    return { g: rh.neck, yaw: 0.55, k: 1, frame: { c: new THREE.Vector3(0, 1.55, 0), size: 0.48 } };
   }
   if (it.slot === "head" || it.slot === "face") { const rh = buildRobloxHead(def, vmat(), undefined, it.slot === "head" ? "hat" : "face"); return { g: rh.neck, yaw: it.slot === "head" ? 0.55 : 0.35, k: rh.neck.userData.hatFx ? 1.0 : 0.6 }; }   // nón có hiệu ứng (hào quang, lửa, tia điện…): lùi camera cho vừa khung
   if (it.slot === "back") return { g: packModel(def.pack ?? 0x5a6a3a), yaw: Math.PI - 0.55, k: 0.62 };
@@ -112,7 +116,7 @@ async function pump() {
 /** Ảnh đã chụp (hoặc đã nhớ từ lần chơi trước) → trả về ngay, không thì undefined. */
 export const peekThumb = (id: string) => cache.get(id);
 /** Ảnh chụp được nhớ lại trong IndexedDB: lần mở chợ sau (kể cả tải lại trang) có ảnh ngay, không phải chụp lại cả trăm món. Đổi VER khi đổi kiểu chụp / mô hình. */
-const VER = "v2", IDB = "li-thumbs";
+const VER = "v5", IDB = "li-thumbs";
 let idbDone = false, idbLoad: Promise<void> | null = null;
 const idbOpen = () => new Promise<IDBDatabase>((res, rej) => { const r = indexedDB.open(IDB, 1); r.onupgradeneeded = () => r.result.createObjectStore("t"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 function loadIdb(): Promise<void> {

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { lookOf } from "../profile/look";
+import { BARE_HAT, lookOf } from "../profile/look";
 import { owns, profile } from "../profile/store";
 import type { Item, Slot } from "../profile/types";
 import { buildSoldier, mergeDef, nativeDef } from "../world/soldier";
@@ -205,6 +205,7 @@ export function createAvatarView(view: HTMLElement, cv: HTMLCanvasElement): Avat
     const my = ++seq; closeUp = slot === "eyes"; faceAnim = closeUp ? newFaceAnim() : null;
     const picks = sel ? (Array.isArray(sel) ? sel : [sel]) : [];
     const L = lookOf(profile().equipped, owns, picks.map((i) => ({ slot: i.slot, id: i.id })));   // món chưa sở hữu: chỉ XEM THỬ, không ghi vào hồ sơ
+    if (slot === "hair") L.def.hat = { ...BARE_HAT };   // xem tóc: luôn bỏ mũ (chỉ trong khung xem)
     // súng cầm trên tay: mục súng đang xem; không thì khẩu súng chọn thử gần nhất (để skin súng đã chọn không biến mất khi sang mục khác)
     const heldGun: GunId = GUN_OF[slot] ?? ([...picks].reverse().map((i) => GUN_OF[i.slot]).find(Boolean) as GunId | undefined) ?? "rifle";
     const wantHorse = !closeUp && picks.some((i) => i.slot === "horse");   // đã chọn thử ngựa thì giữ nhân vật ngồi trên ngựa khi xem mục khác
