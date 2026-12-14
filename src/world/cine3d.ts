@@ -10,7 +10,7 @@ import { CINE, VO } from "./cineState";
 import { reserved, WALLS, CANOPIES } from "./map";
 import { groundAt, walkable, H, slopeAt, CAMP_Y, CORE_R } from "./island";
 import { reachable } from "./nav";
-import { cineSfx, heliSfx } from "../audio";
+import { cineSfx, heliSfx, warmScreams } from "../audio";
 import { say, voicePreload, voiceStop } from "../voice";
 import { N, EXT, DEP_ORDER, SHOTS, rollDeploy, shotsEnd, T_DEP, PLANE_YAW, SEAT, planeAt, toWorld, RANK, TJ, DZ, LAND, stateOf, smooth, lerp, storm, DIVE, DEP, ALERT_LEAD, diveReset } from "./cinePath";
 import { CALLSIGNS } from "../story";
@@ -544,6 +544,7 @@ function pickLandings() {
 /** Dựng trực thăng voxel (~0.4s) lần đầu bắt đầu phim, không làm chậm lúc tải game. */
 function ensureBH() { if (rotorMain) return; const bh = buildBlackHawk({ tipR, tipG }); plane.add(bh.body); doors = bh.doors; rotorMain = bh.rotorMain; rotorTail = bh.rotorTail; }
 export function cineBegin() {
+  warmScreams();   // giải mã sẵn mp3 tiếng hét (screamSounds.ts) để lúc rơi phát được ngay
   ensureBH(); rollDeploy();   // bốc ngẫu nhiên 3–6 bot được quay cận cảnh khi bung dù
   pickLandings();
   buildRigs();

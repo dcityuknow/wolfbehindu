@@ -6,6 +6,7 @@ import { HAT_MODELS, FACE_MODELS } from "../items";
 import { HatFxBuilder } from "./hatFx";
 import type { HatFx } from "../items/types";
 import { buildEyeRig, type EyeRig } from "./eyeRig";
+import { addStrandHair, hairStyleOf } from "./hairStyles";
 
 /**
  * ĐẦU KIỂU ROBLOX: đầu bo tròn mịn (siêu-elip-xoid) + mũ ACH rằn ri + kính bảo hộ trên mũ + kính râm ôm mặt + tai nghe có mic + dây quai cằm.
@@ -102,11 +103,10 @@ function addHelmetBadge(M: SB, hat: any) {
   const yg = HELM.y0 + 2.3, p = helmPt(yg, 0, 0.1), slope = (helmPt(yg + 0.3, 0, 0).z - helmPt(yg - 0.3, 0, 0).z) / 0.6;
   badgeAt(M, hat.badge, T(p.x, p.y, p.z, Math.atan(slope), 0, 0));
 }
-/** Tóc: lớp tóc ôm phía sau + hai bên đầu (thò ra dưới vành mũ) + một dải mái trước trán. */
-function addHair(M: SB, hair: number) {
-  const f: ColF = (x, y, z) => shade(hair, 0.9 + 0.1 * sstep(2.5, 6.4, y) + 0.05 * jit(x, y, z, 9));
-  M.add(superRound(HEAD.W + 0.34, 3.9, HEAD.D + 0.3, HEAD.nxz, 4), f, T(0, 4.5, -0.55));
-  M.add(rbox(5.8, 1.0, 0.9, 0.4, 3), f, T(0, 5.2, surfZ(0, 5.2) - 0.05));
+/** Tóc: kiểu lọn tóc điêu khắc 3D (port từ tệp "shop collection") — mái, đỉnh đầu, hai bên, gáy + undercut mờ về màu da. Chi tiết ở world/hairStyles.ts. */
+function addHair(M: SB, def: any, skin: number, covered: boolean) {
+  const rgb = (v: unknown) => (Number.isInteger(v) ? (v as number) : undefined);   // dữ liệu từ mạng có thể lạ
+  addStrandHair(M, hairStyleOf(def), rgb(def.hairColor) ?? def.hair, skin, covered, rgb(def.hairAccent));
 }
 /** Mũ theo `def.hat.kind` (trừ "helmet"): pith · beret · cap · boonie · ushanka. Toạ độ đầu (PX), đỉnh đầu y ≈ 6.15. */
 function addHat(M: SB, def: any, camo: ColF, E: SB, GL: SB, fx: HatFx) {
@@ -164,7 +164,19 @@ function addGlasses(M: SB, G: SB, GL: SB, E: SB, f: { kind: string; c: number; i
   M.add(tube([V(-0.3, yE + 0.1, surfZ(0, yE) + dz), V(0, yE + 0.25, surfZ(0, yE) + dz + 0.05), V(0.3, yE + 0.1, surfZ(0, yE) + dz)], 0.1, 8, 6), col);
 }
 /** `only`: chỉ dựng riêng MŨ ('hat') hoặc KÍNH ('face') — không đầu / tóc / tai nghe / biểu cảm — để chợ vẽ ảnh minh hoạ đúng món đồ (ui/itemThumb.ts). 'eyes' = đầu trần (da + tóc, không mũ / kính) có MẮT + miệng để thấy rõ món mắt. */
-export function buildRobloxHead(def: any, mat: THREE.Material, _U?: unknown, only?: "hat" | "face" | "eyes") {
+/** Ảnh item tóc: CHỈ tóc trên một khối đầu trong mờ — không mắt, mũi, miệng, lông mày, mũ hay kính. */
+export function buildHairDisplay(def: any, mat: THREE.Material) {
+  const GHOST = 0xc4d0ee;
+  const shell = new THREE.Group(); shell.scale.setScalar(PX * HK);
+  const neck = new THREE.Group(); neck.position.set(0, 24 * PX, 0); neck.add(shell);
+  const head = new SB(); head.add(superRound(HEAD.W, HEAD.H, HEAD.D, HEAD.nxz, HEAD.ny), GHOST, T(0, HEAD.cy, 0));
+  const ghost = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, transparent: true, opacity: 0.3, depthWrite: false });
+  const M = new SB(); addHair(M, def, GHOST, false);
+  shell.add(M.mesh(mat), head.mesh(ghost, false));
+  return { neck, mats: [ghost] as THREE.Material[] };
+}
+/** `bare` (chỉ có nghĩa khi only = "eyes"): ảnh chợ của món MẮT — đầu là MỘT KHỐI trơn (không tóc), chỉ có đúng hai con mắt: không lông mày, không miệng. */
+export function buildRobloxHead(def: any, mat: THREE.Material, _U?: unknown, only?: "hat" | "face" | "eyes", bare = false) {
   const skin: number = def.headSkin ?? def.skin, pal: number[] = def.uni.pal;
   const helmet = def.hat?.kind === "helmet", us = !!def.hat?.nvg && !only;   // us = bộ phụ kiện chiến thuật đầy đủ (kính bảo hộ, kính râm, tai nghe) · helmet = có mũ sắt ACH
   const camo = camoSoft(pal, def.uni.kind === "plain" ? "blob" : def.uni.kind, def.uni.seed + 5);
@@ -237,7 +249,7 @@ export function buildRobloxHead(def: any, mat: THREE.Material, _U?: unknown, onl
   }
 
   }
-  if (!us) { if ((!only || only === "eyes") && !(def.hat?.nohair && !only)) addHair(M, def.hair); if (only !== "face" && only !== "eyes") { if (helmet) addHelmetBadge(M, def.hat); else addHat(M, def, camo, E, GL, HFX); } }   // nước khác: tóc + mũ riêng · mũ có `nohair` (mũ trụ ôm đầu) thì ẩn tóc, vì mái / tóc hai bên nhô xuyên qua vỏ mũ
+  if (!us) { if ((!only || only === "eyes") && !(only === "eyes" && bare) && !(def.hat?.nohair && !only)) addHair(M, def, skin, only !== "eyes" && !!def.hat && !def.hat.bare); if (only !== "face" && only !== "eyes") { if (helmet) addHelmetBadge(M, def.hat); else addHat(M, def, camo, E, GL, HFX); } }   // nước khác: tóc + mũ riêng · mũ có `nohair` (mũ trụ ôm đầu) thì ẩn tóc, vì mái / tóc hai bên nhô xuyên qua vỏ mũ
   if (!us && def.face && only !== "hat" && only !== "eyes") addGlasses(M, G, GL, E, def.face);   // kính ngoại hình (vật phẩm slot face): chỉ vùng mắt, mỏng
   shell.add(M.mesh(mat)); const gm = G.mesh(gloss); shell.add(gm);
   const extra: THREE.Material[] = [];
@@ -247,7 +259,7 @@ export function buildRobloxHead(def: any, mat: THREE.Material, _U?: unknown, onl
   const hatFx = HFX.finish(em);   // hiệu ứng ĐỘNG của nón (hào quang, lửa, tia điện, hạt…) — vòng lặp chung ở world/hatFx.ts
   if (hatFx) { shell.add(HFX.root); neck.userData.hatFx = hatFx; extra.push(...HFX.mats); }
   const shades = new THREE.Group(); shades.add(SH.mesh(mat), SHG.mesh(gloss)); shell.add(shades);
-  const fx = only && only !== "eyes" ? { face: () => {}, expr: () => {} } : buildFaceFx(shell, skin, shades, def.hair, us && !def.eyes, def.eyes);   // có món mắt → kính râm tích hợp của lính Mỹ tự gỡ để lộ mắt
+  const fx = only && only !== "eyes" ? { face: () => {}, expr: () => {} } : buildFaceFx(shell, skin, shades, def.hair, us && !def.eyes, def.eyes, only === "eyes" && bare);   // có món mắt → kính râm tích hợp của lính Mỹ tự gỡ để lộ mắt
   return { neck, face: fx.face, expr: fx.expr, mats: [gloss, ...extra] as THREE.Material[], shades };
 }
 
@@ -274,7 +286,7 @@ export interface HeadFace { face: (mode: number) => void; expr: (o: ExprOpt) => 
  *              · ≥10 (phiên tòa): 10 + mắt*10 + miệng — mắt 0 thường/1 trợn/2 giận/3 nheo · miệng 0 khép/1 hé/2 há to.
  *  expr(o): biểu cảm liên tục, chỉ có tác dụng khi đang ở mode 0 (hoặc ≥10 không áp dụng). Kính râm (nếu có) tự tháo khi biểu cảm mạnh.
  */
-function buildFaceFx(neck: THREE.Object3D, skin: number, shades: THREE.Object3D, hair: number, hasShades: boolean, eyes?: EyeLook): HeadFace {
+function buildFaceFx(neck: THREE.Object3D, skin: number, shades: THREE.Object3D, hair: number, hasShades: boolean, eyes?: EyeLook, bare = false): HeadFace {
   const mk = (c: number) => new THREE.MeshStandardMaterial({ color: c, roughness: 1 });
   const SK = mk(skin), DK = mk(0x1c1210), IN = mk(0x1b0505), TG = mk(0xb04458), WH = mk(0xf4f4f4), BR = mk(0x2a2018), HR = mk(hair);
   const LIP = mk(shade(skin, 0.34)), TEETH = mk(0xf2eee2), SWT = new THREE.MeshBasicMaterial({ color: 0xbfe4ff, transparent: true }), VEIN = mk(0xc23a3a);
@@ -369,10 +381,10 @@ function buildFaceFx(neck: THREE.Object3D, skin: number, shades: THREE.Object3D,
       eyeW[k].scale.set(1, Math.min(1.4, eo), 1); place(eyeW[k], x, EY + dy, 0.12);
       eyeP[k].scale.set(pu, Math.min(1, eo * 1.1) * pu, 1); place(eyeP[k], x + (o.gx ?? 0) * 0.45, EY - 0.05 + dy + (o.gy ?? 0) * 0.3, 0.28);
       place(lash[k], x, EY - 0.3, 0.3);
-      const b = brow0[k]; b.visible = eyesOn; place(b, x, EY + 1.75 + Math.min(0.7, Math.max(-0.3, (eo - 1) * 0.9)) + lift * 0.3, 0.2); b.rotation.z = (k ? -1 : 1) * (0.08 - ba * 0.45);
+      const b = brow0[k]; b.visible = eyesOn && !bare; place(b, x, EY + 1.75 + Math.min(0.7, Math.max(-0.3, (eo - 1) * 0.9)) + lift * 0.3, 0.2); b.rotation.z = (k ? -1 : 1) * (0.08 - ba * 0.45);
     }
     eyeRig?.apply(eyesOn, eo, o.gx ?? 0, o.gy ?? 0);
-    mouth(o.open ?? 0, o.w ?? CLOSED_W, o.curve ?? 0.2, o.skew ?? 0, o.teeth ?? 0);
+    if (!bare) mouth(o.open ?? 0, o.w ?? CLOSED_W, o.curve ?? 0.2, o.skew ?? 0, o.teeth ?? 0);   // bare: không vẽ miệng
     const sw = o.sweat ?? 0; sweatM.forEach((m, k) => { const v = sw > 0.12 + 0.3 * k; m.visible = v; if (!v) return; const f = (t * 0.55 + k * 0.37) % 1; place(m, 3.0 - k * 0.12 - f * 0.1, EY + 2.2 - f * 3.2, 0.3); SWT.opacity = 1; m.scale.y = 0.9 + 0.5 * f; });
     tearM.visible = (o.tear ?? 0) > 0.45; if (tearM.visible) { const f = (t * 0.5) % 1; place(tearM, -1.6, EY - 1.1 - f * 1.6, 0.35); }
     const vn = o.vein ?? 0; veinM.forEach((m) => { m.visible = vn > 0.5; m.scale.setScalar(0.8 + 0.2 * Math.sin(t * 14)); });
