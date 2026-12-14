@@ -15,17 +15,29 @@ function init() {
 #tc{position:fixed;inset:0;z-index:5;pointer-events:none;display:none;user-select:none;-webkit-user-select:none}
 #tc b{position:absolute;pointer-events:auto;touch-action:none;display:flex;align-items:center;justify-content:center;width:52px;height:52px;border-radius:50%;background:#0008;border:1px solid #fff5;color:#fff;font:600 22px system-ui}
 #tc b.on{background:#d9a52acc}
-#stk{position:absolute;left:calc(22px + env(safe-area-inset-left));bottom:22px;width:120px;height:120px;border-radius:50%;background:#0005;border:1px solid #fff4;pointer-events:auto;touch-action:none}
-#stk u{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:#fff8}
+#jz{position:absolute;left:0;bottom:0;width:38%;height:64%;pointer-events:auto;touch-action:none;zoom:1!important}
+#stk{position:absolute;left:calc(30px + env(safe-area-inset-left));bottom:30px;width:150px;height:150px;border-radius:50%;background:#ffffff1f;border:2px solid #fff7;pointer-events:none;opacity:.55;zoom:1!important}
+#stk.on{opacity:1}
+#stk u{position:absolute;left:43px;top:43px;width:64px;height:64px;border-radius:50%;background:#fffc}
 html.touch canvas#c{touch-action:none}
 html.touch #lockhint{display:none!important}
-#tc>*{zoom:1.6}`;
+#tc>*{zoom:1.6}
+/* MENU trên điện thoại: chữ thanh trên cùng to hơn, xếp 2 hàng gọn (hàng 1: logo + ngôn ngữ + FHE · hàng 2: các bước + Thay đồ / Chợ / Ví) */
+html.touch #obTop{gap:10px 16px;margin-bottom:16px}
+html.touch #obTop .brand{gap:12px}
+html.touch #obTop .brand .logo img{height:56px!important}
+html.touch #lgBtn,html.touch #tkBtn{font-size:18px;padding:10px 20px;border-width:2px}
+html.touch #obTop .obR{gap:10px;width:100%;justify-content:flex-start}
+html.touch #obSteps{gap:10px}
+html.touch #obSteps b,html.touch #obTop .wbtn{font-size:18px;padding:10px 20px;margin-left:0}
+html.touch #obTop .obR .wbtn:first-of-type{margin-left:auto}
+html.touch #ob #lgList .lb{font-size:17px;padding:10px 16px}`;
   document.head.append(css);
 
   const rot = document.createElement("div"); rot.id = "rot";
   const vi = (localStorage.getItem("si_lang") || navigator.language).startsWith("vi");
   rot.innerHTML = `<i>📱</i><span>${vi ? "Hãy xoay ngang điện thoại để chơi" : "Rotate your phone to landscape to play"}</span>`;
-  const tc = document.createElement("div"); tc.id = "tc"; tc.innerHTML = `<div id="stk"><u></u></div>`;
+  const tc = document.createElement("div"); tc.id = "tc"; tc.innerHTML = `<div id="jz"></div><div id="stk"><u></u></div>`;
   document.body.append(tc, rot);
 
   const key = (code: string, down: boolean) => dispatchEvent(new KeyboardEvent(down ? "keydown" : "keyup", { code }));
@@ -33,17 +45,21 @@ html.touch #lockhint{display:none!important}
   const releases: (() => void)[] = [];
 
   // nút: giữ = nhấn giữ phím / chuột
-  const btn = (label: string, right: number, bottom: number, on: (d: boolean) => void, size = 52) => {
+  const look = (dx: number, dy: number) => { const k = 0.005 * (W.scoped ? 0.28 : 1), lim = rig.mode === "first" ? 1.35 : 1.45; rig.yaw -= dx * k; rig.pitch = Math.max(-lim, Math.min(lim, rig.pitch + dy * k)); };
+  const btn = (label: string, right: number, bottom: number, on: (d: boolean) => void, size = 52, aimDrag = false) => {
     const b = document.createElement("b"); b.textContent = label;
     b.style.cssText = `right:calc(${right}px + env(safe-area-inset-right));bottom:${bottom}px;width:${size}px;height:${size}px`;
     let held = false;
     const set = (d: boolean) => { if (d !== held) { held = d; b.classList.toggle("on", d); on(d); } };
-    b.addEventListener("pointerdown", (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); set(true); });
+    let lx = 0, ly = 0, pid = -1;
+    b.addEventListener("pointerdown", (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); set(true); if (aimDrag && pid < 0) { pid = e.pointerId; lx = e.clientX; ly = e.clientY; } });
+    if (aimDrag) b.addEventListener("pointermove", (e) => { if (e.pointerId !== pid) return; look(e.clientX - lx, e.clientY - ly); lx = e.clientX; ly = e.clientY; });   // vừa giữ bắn vừa kéo ngón để ngắm
+    if (aimDrag) for (const t of ["pointerup", "pointercancel"]) b.addEventListener(t, () => { pid = -1; });
     for (const t of ["pointerup", "pointercancel"]) b.addEventListener(t, () => set(false));
     releases.push(() => set(false)); tc.append(b);
   };
   const hold = (code: string) => (d: boolean) => key(code, d);
-  btn("🔥", 20, 150, (d) => mouse(0, d), 76);
+  btn("🔥", 20, 150, (d) => mouse(0, d), 84, true);
   let aim = false;
   btn("🎯", 104, 136, (d) => { if (d) mouse(2, (aim = !aim)); });
   releases.push(() => { if (aim) mouse(2, (aim = false)); });
@@ -55,18 +71,20 @@ html.touch #lockhint{display:none!important}
   btn("🤸", 232, 136, hold("ShiftLeft"));
 
   // cần di chuyển → W A S D
-  const stk = tc.querySelector<HTMLElement>("#stk")!, knob = stk.querySelector("u")!;
-  let sid = -1;
+  // JOYSTICK NỔI (như game tham khảo): chạm bất kỳ đâu ở nửa dưới bên trái → cần hiện đúng chỗ ngón tay, kéo để chạy, thả thì cần về vị trí cũ
+  const jz = tc.querySelector<HTMLElement>("#jz")!, stk = tc.querySelector<HTMLElement>("#stk")!, knob = stk.querySelector("u")!;
+  let sid = -1, ox = 0, oy = 0;
   const move = (x: number, y: number) => {
-    const l = Math.hypot(x, y), k = l > 40 ? 40 / l : 1; knob.style.transform = `translate(${x * k}px,${y * k}px)`;
-    const want: Record<string, boolean> = { KeyW: y < -14, KeyS: y > 14, KeyA: x < -14, KeyD: x > 14 };
+    const l = Math.hypot(x, y), k = l > 55 ? 55 / l : 1; knob.style.transform = `translate(${x * k}px,${y * k}px)`;
+    const want: Record<string, boolean> = { KeyW: y < -16, KeyS: y > 16, KeyA: x < -16, KeyD: x > 16 };
     for (const c in want) key(c, want[c]);
   };
-  const stick = (e: PointerEvent) => { const r = stk.getBoundingClientRect(); move(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2); };
-  stk.addEventListener("pointerdown", (e) => { sid = e.pointerId; stk.setPointerCapture(sid); stick(e); });
-  stk.addEventListener("pointermove", (e) => { if (e.pointerId === sid) stick(e); });
-  const stop = () => { sid = -1; move(0, 0); };
-  stk.addEventListener("pointerup", stop); stk.addEventListener("pointercancel", stop); releases.push(stop);
+  const place = (cx: number, cy: number) => { stk.style.left = cx - 75 + "px"; stk.style.top = cy - 75 + "px"; stk.style.bottom = "auto"; };
+  const home = () => { stk.style.left = stk.style.top = stk.style.bottom = ""; };
+  jz.addEventListener("pointerdown", (e) => { if (sid >= 0) return; e.preventDefault(); sid = e.pointerId; jz.setPointerCapture(sid); ox = e.clientX; oy = e.clientY; place(ox, oy); stk.classList.add("on"); move(0, 0); });
+  jz.addEventListener("pointermove", (e) => { if (e.pointerId === sid) move(e.clientX - ox, e.clientY - oy); });
+  const stop = () => { sid = -1; move(0, 0); stk.classList.remove("on"); home(); };
+  jz.addEventListener("pointerup", stop); jz.addEventListener("pointercancel", stop); releases.push(stop);
 
   // vuốt màn hình để xoay góc nhìn
   const last = new Map<number, [number, number]>();
@@ -74,18 +92,19 @@ html.touch #lockhint{display:none!important}
   canvasEl.addEventListener("touchmove", (e) => {
     for (const t of e.changedTouches) {
       const p = last.get(t.identifier); if (!p || G.phase !== "play" || G.mini) continue;
-      const k = 0.005 * (W.scoped ? 0.28 : 1), lim = rig.mode === "first" ? 1.35 : 1.45;
-      rig.yaw -= (t.clientX - p[0]) * k; rig.pitch = Math.max(-lim, Math.min(lim, rig.pitch + (t.clientY - p[1]) * k));
+      look(t.clientX - p[0], t.clientY - p[1]);
       last.set(t.identifier, [t.clientX, t.clientY]);
     }
   }, { passive: true });
   for (const t of ["touchend", "touchcancel"]) canvasEl.addEventListener(t, (e) => { for (const c of (e as TouchEvent).changedTouches) last.delete(c.identifier); });
 
   // Android: chạm vào là xin toàn màn hình + khóa ngang (iPhone không cho khóa → đã có màn nhắc xoay)
-  addEventListener("pointerup", () => {
-    if (G.phase === "menu" || document.fullscreenElement || !root.requestFullscreen) return;
-    root.requestFullscreen().then(() => (screen.orientation as any)?.lock?.("landscape")).catch(() => {});
-  });
+  const lockLand = () => {
+    const go = () => { try { (screen.orientation as any)?.lock?.("landscape")?.catch?.(() => {}); } catch { /* iPhone không hỗ trợ */ } };
+    const rf = root.requestFullscreen || (root as any).webkitRequestFullscreen;
+    if (rf && !document.fullscreenElement) { try { const r = rf.call(root); if (r?.then) r.then(go, go); else go(); } catch { go(); } } else go();
+  };
+  addEventListener("pointerup", lockLand);   // chạm lần đầu ở BẤT KỲ màn nào (kể cả menu) → toàn màn hình + khoá ngang (Android). iPhone không khoá được → màn nhắc xoay.
 
   // nằm ngang → dựng trang rộng như màn máy tính (cao ~640) rồi trình duyệt tự thu nhỏ: menu + HUD giống hệt bản PC
   const vp = document.querySelector<HTMLMetaElement>('meta[name="viewport"]')!;
@@ -96,11 +115,12 @@ html.touch #lockhint{display:none!important}
     vpW = w; vp.content = `width=${w || "device-width"},${w ? "" : "initial-scale=1,"}maximum-scale=1,user-scalable=no,viewport-fit=cover`;
   };
 
+  rot.addEventListener("click", lockLand);
   let shown = false;
   const tick = () => {
-    const inGame = G.phase !== "menu", portrait = innerHeight > innerWidth;
+    const portrait = innerHeight > innerWidth;
     fit(portrait);
-    rot.style.display = inGame && portrait ? "flex" : "none";
+    rot.style.display = portrait ? "flex" : "none";   // vào trang là bắt xoay ngang ngay (không chỉ khi vào ván)
     const show = G.phase === "play" && !G.mini && !portrait;
     if (show !== shown) { shown = show; tc.style.display = show ? "block" : "none"; if (!show) releases.forEach((f) => f()); }
     if (show) rig.locked = true;   // game chỉ cho ngắm / bắn khi "khóa chuột" — điện thoại coi như luôn khóa
