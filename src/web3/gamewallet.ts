@@ -18,6 +18,10 @@ import { ctx } from "./context";
 export const RPC = "https://ethereum-sepolia-rpc.publicnode.com";
 export const FUND = "0.05";   // ví game trả gas cho MỌI thứ (mint/approve/wrap cUSDT, vào phòng, cược…) nên nạp dư hơn trước
 export const MIN = ethers.parseEther("0.008");
+export const GUEST_MIN = ethers.parseEther("0.002");   // chế độ khách: faucet chỉ cấp 0.005 ETH/lần nên ngưỡng "đủ gas" thấp hơn
+export const GUEST_FUND = "0.005";
+const minGas = () => (ctx.guest ? GUEST_MIN : MIN);
+export const fundAmount = () => (ctx.guest ? GUEST_FUND : FUND);
 export const provider = new ethers.JsonRpcProvider(RPC);
 
 const LEGACY_KEY = "li_session_key";   // ví phiên cũ (khoá ngẫu nhiên) — vẫn rút được tiền còn dư
@@ -128,7 +132,7 @@ export const short = (a: string) => a.slice(0, 6) + "…" + a.slice(-4);
 /** Ví chính chuyển một khoản test-ETH vào ví game (cần 1 lần bấm xác nhận trong MetaMask). */
 export async function topUp(amount = FUND) {
   const w = await unlockGameWallet();
-  return ctx.mainSigner.sendTransaction({ to: w.address, value: ethers.parseEther(amount) });
+  return ctx.mainSigner.sendTransaction({ to: w.address, value: ethers.parseEther(ctx.guest ? GUEST_FUND : amount) });
 }
 
 /** Rút hết ETH còn dư từ ví game (và ví phiên cũ, nếu còn) về ví chính. Trả về các dòng mô tả. cUSDT không nằm ở ví game nên không cần rút. */
@@ -177,11 +181,12 @@ export async function fillNonce(w: ethers.Wallet, nonce: number): Promise<ethers
 /** Đảm bảo ví game đủ gas để tự ký: nếu thiếu thì ví chính chuyển FUND test-ETH (1 popup, chỉ khi ví game gần cạn), rồi chờ số dư về. */
 export async function ensureGas(onNote: (m: string) => void = () => {}) {
   const w = await unlockGameWallet();
-  if ((await provider.getBalance(w.address)) >= MIN) { await unstickGameWallet(onNote).catch((e) => console.warn("[unstick]", e)); return; }
+  const min = minGas();
+  if ((await provider.getBalance(w.address)) >= min) { await unstickGameWallet(onNote).catch((e) => console.warn("[unstick]", e)); return; }
   onNote(lt("⛽ Funding game wallet…"));
-  await (await ctx.mainSigner.sendTransaction({ to: w.address, value: ethers.parseEther(FUND) })).wait();
-  for (let i = 0; i < 40 && (await provider.getBalance(w.address)) < MIN; i++) await new Promise((r) => setTimeout(r, 1000));   // RPC công cộng có thể trễ
-  if ((await provider.getBalance(w.address)) < MIN) throw new Error(lt("Game wallet has no gas yet"));
+  await (await ctx.mainSigner.sendTransaction({ to: w.address, value: ethers.parseEther(fundAmount()) })).wait();   // khách: mainSigner giả → faucet backend gửi ETH
+  for (let i = 0; i < 40 && (await provider.getBalance(w.address)) < min; i++) await new Promise((r) => setTimeout(r, 1000));   // RPC công cộng có thể trễ
+  if ((await provider.getBalance(w.address)) < min) throw new Error(lt("Game wallet has no gas yet"));
   await unstickGameWallet(onNote).catch((e) => console.warn("[unstick]", e));
 }
 

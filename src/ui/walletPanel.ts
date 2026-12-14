@@ -1,9 +1,10 @@
 import { $ } from "./dom";
 import { t } from "../i18n";
-import { loginWallet } from "../web3/wallet";
+import { loginWallet, loginGuest } from "../web3/wallet";
+import { guestMode, setGuestMode, hasGuestKey, exportGuestKey, importGuestKey } from "../web3/guestwallet";
 import { getEthProvider } from "../web3/provider";
 import { ctx } from "../web3/context";
-import { unlockGameWallet, hasCachedKey, ethBalance, fmtEth, short, topUp, withdrawAll, gwState, FUND, ensureGas } from "../web3/gamewallet";
+import { unlockGameWallet, hasCachedKey, ethBalance, fmtEth, short, topUp, withdrawAll, gwState, FUND, GUEST_FUND, ensureGas } from "../web3/gamewallet";
 import { cusdtEnabled, revealCusdt, getTestCusdt, withdrawCusdt, fmtC } from "../web3/ctoken";
 
 /**
@@ -20,12 +21,13 @@ export const walletPanelHtml = () => `
 <div class="card" id="gw">
  <h3>${t("gw.h")}</h3>
  <div class="gwchk"><span class="chip" id="chk1">…</span><span class="chip" id="chk2">…</span></div>
- <div id="gwOff"><p class="dim">${t("gw.intro")}</p><button id="gwConn" class="big">${t("gw.connect")}</button></div>
+ <div id="gwOff"><p class="dim">${t("gw.intro")}</p><button id="gwConn" class="big">${t("gw.connect")}</button> <button id="gwGuest" class="big g">${t("gw.guest")}</button><p class="dim">${t("gw.guestnote")}</p></div>
  <div id="gwOn" style="display:none">
-  <div class="gwad"><span class="l">${t("gw.main")}</span><code id="gwMain"></code></div>
+  <div class="gwad"><span class="l" id="gwMainL">${t("gw.main")}</span><code id="gwMain"></code></div>
+  <div id="gwKeys" style="display:none"><p class="dim">${t("gw.guestwarn")}</p><button id="gwExp" class="g sm">${t("gw.exportkey")}</button> <button id="gwImp" class="g sm">${t("gw.importkey")}</button></div>
   <div class="gwad"><span class="l">${t("gw.game")}</span><code id="gwAddr"></code><button id="gwCopy" class="g sm">${t("gw.copy")}</button></div>
   <div class="gwsec">${t("gw.assets")}<button id="gwRef" class="g sm" aria-label="refresh">↻</button></div>
-  <div class="gwrow"><div class="gwic">${ICO_ETH}</div><div class="gwnm"><b>ETH</b><small>${t("gw.ethsub")}</small></div><div class="gwbl"><b id="gwEth">…</b></div><div class="gwbt"><button id="gwTop" class="gwb">＋ ${FUND}</button><button id="gwEOut" class="gwb g" title="${t("gw.eout")}">${t("gw.wd")}</button></div></div>
+  <div class="gwrow"><div class="gwic">${ICO_ETH}</div><div class="gwnm"><b>ETH</b><small>${t("gw.ethsub")}</small></div><div class="gwbl"><b id="gwEth">…</b></div><div class="gwbt"><button id="gwTop" class="gwb">＋ ${guestMode() ? GUEST_FUND : FUND}</button><button id="gwEOut" class="gwb g" title="${t("gw.eout")}">${t("gw.wd")}</button></div></div>
   ${cusdtEnabled() ? `<div class="gwrow"><div class="gwic">${ICO_CUSDT}</div><div class="gwnm"><b>cUSDT</b><small>${t("gw.csub")}</small></div><div class="gwbl"><b id="gwC">🔒</b></div><div class="gwbt"><button id="gwRev" class="gwb">${t("gw.reveal")}</button><button id="gwCOut" class="gwb g" title="${t("gw.cout")}">${t("gw.wd")}</button></div></div>
   <p class="dim">${t("gw.cnote")}</p>
   <div class="gwsec">${t("gw.faucet")}</div>
@@ -45,13 +47,21 @@ export function mountWalletPanel() {
     const w = await unlockGameWallet(); addr = w.address;
     $("#gwOff").style.display = "none"; $("#gwOn").style.display = "";
     $("#gwMain").textContent = ctx.mainAccount.slice(0, 6) + "…" + ctx.mainAccount.slice(-4); $("#gwAddr").textContent = addr;
+    $("#gwKeys").style.display = ctx.guest ? "" : "none"; $("#gwMainL").textContent = ctx.guest ? t("gw.guestwallet") : t("gw.main");
     note(gwState.drift ? t("gw.drift") : ""); await refresh();
   }
   const busy = async (label: string, fn: () => Promise<void>) => {
     note(label);
     try { await fn(); } catch (e: any) { note("✗ " + String(e.shortMessage || e.reason || e.message || e).slice(0, 120)); }
   };
-  $("#gwConn").onclick = () => busy(t("gw.working"), async () => { await loginWallet(); await show(); });
+  $("#gwConn").onclick = () => busy(t("gw.working"), async () => { setGuestMode(false); ctx.guest = false; await loginWallet(); await show(); });
+  $("#gwGuest").onclick = () => busy(t("gw.working"), async () => { await loginGuest(); await show(); });
+  $("#gwExp").onclick = async () => { const k = exportGuestKey(); try { await navigator.clipboard.writeText(k); note(t("gw.keycopied")); } catch { prompt(t("gw.exportkey"), k); } };
+  $("#gwImp").onclick = () => {
+    const k = prompt(t("gw.importprompt")); if (!k) return;
+    try { importGuestKey(k); } catch { note("✗ " + t("gw.badkey")); return; }
+    location.reload();   // nạp lại để ví game đổi theo khoá mới
+  };
   $("#gwCopy").onclick = async () => { try { await navigator.clipboard.writeText(addr); note(t("gw.copied", short(addr))); } catch { note(addr); } };
   $("#gwRef").onclick = () => busy("…", async () => { await refresh(); note(""); });
   $("#gwTop").onclick = () => busy(t("gw.working"), async () => { const tx = await topUp(); note(t("gw.waitTx")); await tx.wait(); await refresh(); note(t("gw.done")); });
@@ -73,6 +83,7 @@ export function mountWalletPanel() {
   // quay lại trang trong cùng tab: ví đã cấp quyền + khoá đã mở khoá → hiện ngay, không popup
   (async () => {
     try {
+      if (guestMode() && hasGuestKey()) { await loginGuest(); await show(); return; }   // đã chơi không cần ví ở lần trước → vào lại ví khách
       const eth = await getEthProvider(); if (!eth) return;
       const acc: string[] = await eth.request({ method: "eth_accounts" }); const id = await eth.request({ method: "eth_chainId" });
       if (acc.length && id === "0xaa36a7" && hasCachedKey(acc[0])) { await loginWallet(); await show(); }
