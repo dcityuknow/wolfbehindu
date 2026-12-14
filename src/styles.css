@@ -312,6 +312,8 @@ a{color:#8fb0ff}
 #wd canvas{width:100%;height:100%;cursor:grab}#wd .wd-hint{position:absolute;left:0;right:0;bottom:8px;text-align:center;font-size:12px;color:#8fa0e8;pointer-events:none}
 #wd .wd-side{flex:1 1 45%;min-width:0;display:flex;flex-direction:column;gap:8px;overflow:auto}#wd .wd-tabs{display:flex;flex-wrap:wrap;gap:4px}
 #wd .wd-tab{background:#1a2252;color:#9fb0ff;padding:7px 10px;font-size:13px;margin:0}#wd .wd-tab.on{background:#3a4bd6;color:#fff}
+#wd .wd-main{display:flex;gap:8px;align-items:flex-start}#wd .wd-main .wd-grid{flex:1;min-width:0}
+#wd .wd-colors{position:sticky;top:0;flex:none;display:flex;flex-direction:column;gap:4px}#wd .wd-colors[hidden]{display:none}#wd .wd-colors .wd-tab{text-align:left;white-space:nowrap}
 #wd .wd-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px}
 #wd .wd-tile{display:flex;flex-direction:column;align-items:center;gap:4px;background:#10163a;border:2px solid #34407a;border-radius:10px;padding:8px 6px;margin:0;color:#eef;text-align:center;min-height:112px}
 #wd .wd-tile .pic{width:64px;height:64px;border-radius:8px;background:radial-gradient(ellipse at 50% 60%,#26336e,#0b1030);display:flex;align-items:center;justify-content:center;overflow:hidden}#wd .wd-tile .pic img{width:100%;height:100%;object-fit:contain;padding:3px;box-sizing:border-box;display:block}#wd .wd-tile .sw.big{width:44px;height:44px;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:22px}#wd .wd-tile .sw{width:34px;height:34px;border-radius:50%;border:2px solid #fff3}#wd .wd-tile span{font-size:12px;line-height:1.25}#wd .wd-tile small{font-size:11px;color:#9fb0ff}
@@ -443,6 +445,8 @@ html[lang="ar-LB"] .rg .txt, html[lang="ar-LB"] #ed, html[lang="ar-LB"] #chat di
 /* chợ: ảnh nhỏ từng món đang mặc thử, góc trên-trái khung nhân vật */
 #mk .mk-chips{position:absolute;top:8px;left:8px;display:flex;flex-direction:column;gap:6px;z-index:3;max-height:calc(100% - 40px);overflow:auto}
 #mk .mk-chips[hidden]{display:none}
+#mk .mk-dice{position:absolute;top:8px;right:8px;z-index:3;margin:0;padding:6px 12px;border-radius:18px;border:1px solid #6c7cff;background:#1a2260;color:#fff;font-size:13px;cursor:pointer;white-space:nowrap}
+#mk .mk-dice:hover{background:#2a3590;border-color:#9fb0ff}
 #mk .mk-chip{box-sizing:border-box;margin:0;padding:0;width:54px;height:54px;border-radius:9px;border:2px solid #fff4;background:none;cursor:pointer;overflow:hidden;position:relative;flex:none}
 #mk .mk-chip:hover{border-color:#fff;filter:brightness(1.15)}
 #mk .mk-chip .mk-pic{width:100%;height:100%;border:0;border-radius:0}#mk .mk-chip .mk-pic img{padding:3px}

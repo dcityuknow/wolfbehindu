@@ -1,3 +1,4 @@
+import { SCREAM_SND } from "./world/screamSounds";
 import { HORSE_SND } from "./world/horseSounds";
 /** Âm thanh tổng hợp bằng WebAudio (không cần file mp3). Mọi hàm bọc try/catch: không có âm thanh vẫn chơi được. */
 let ac: AudioContext | null = null, nb: AudioBuffer | null = null;
@@ -40,6 +41,17 @@ export function warmHorseVoices() {
       a.decodeAudioData(u.buffer).then((b) => { hBuf[k] = b; }).catch(() => {});
     }
   } catch { hLoading = false; }
+}
+const sBuf: Record<string, AudioBuffer> = {}; let sLoading = false;
+export function warmScreams() {
+  if (sLoading) return; sLoading = true;
+  try {
+    const a = A();
+    for (const [k, b64] of Object.entries(SCREAM_SND)) {
+      const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      a.decodeAudioData(u.buffer).then((b) => { sBuf[k] = b; }).catch(() => {});
+    }
+  } catch { sLoading = false; }
 }
 /** Phát một tiếng ngựa. vol 0..1 · pan -1..1 (trái/phải) · rate = cao độ/tốc độ. Trả về thời lượng (giây), 0 nếu chưa sẵn sàng. */
 export function horseVoice(name: string, vol = 1, pan = 0, rate = 1): number {
@@ -233,8 +245,15 @@ let scr: { stop: () => void } | null = null;
 const screamStopNow = () => { if (!scr) return; const s = scr; scr = null; s.stop(); };
 export const cineSfx = {
   static: safe((d: number, v: number = 0.5) => hiss(2600, d, v, "highpass")),
-  scream: safe((dur: number = 12, vol: number = 1) => {
-    screamStopNow();
+  scream: safe((dur: number = 12, vol: number = 1, voice: number = 0) => {
+    screamStopNow(); warmScreams();
+    const pool = Object.keys(sBuf).filter((k) => k === "s" + voice || k.startsWith("s" + voice + "_")), pk = pool[(Math.random() * pool.length) | 0] ?? "s0_0", buf = sBuf[pk] ?? sBuf["s0"] ?? sBuf["s0_0"];
+    if (buf) {
+      const a = A(), s = a.createBufferSource(), g = a.createGain(); s.buffer = buf; g.gain.value = 0.8 * vol * VOL; s.connect(g); g.connect(a.destination); s.start();
+      const stop = () => { const n2 = a.currentTime; g.gain.cancelScheduledValues(n2); g.gain.setTargetAtTime(0, n2, 0.04); setTimeout(() => { try { s.stop(); } catch { /* đã dừng */ } try { g.disconnect(); } catch { /* */ } }, 300); };
+      scr = { stop }; setTimeout(() => { if (scr && scr.stop === stop) screamStopNow(); }, dur * 1000);
+      return;
+    }
     const a = A(), t = a.currentTime, out = a.createGain(), ws = a.createWaveShaper(), mix = a.createGain(), vib = a.createOscillator(), vg = a.createGain(), srcs: AudioScheduledSourceNode[] = [vib];
     const k = 28, cv = new Float32Array(257); for (let i = 0; i < 257; i++) { const x = (i / 128) - 1; cv[i] = Math.tanh(x * k * 0.1) ; } ws.curve = cv;
     vib.frequency.setValueAtTime(5.5, t); vib.frequency.linearRampToValueAtTime(8.5, t + 3); vg.gain.value = 16; vib.connect(vg);
