@@ -1,5 +1,6 @@
 // Điện thoại / máy tính bảng: bắt xoay ngang khi vào ván + nút cảm ứng (giả lập phím & chuột nên không đụng logic game)
 import { G } from "./state";
+import { locale, type Lang } from "./i18n";
 import { W } from "./weaponState";
 import { rig } from "./world/camera";
 import { canvasEl } from "./world/scene";
@@ -35,8 +36,18 @@ html.touch #ob #lgList .lb{font-size:17px;padding:10px 16px}`;
   document.head.append(css);
 
   const rot = document.createElement("div"); rot.id = "rot";
-  const vi = (localStorage.getItem("si_lang") || navigator.language).startsWith("vi");
-  rot.innerHTML = `<i>📱</i><span>${vi ? "Hãy xoay ngang điện thoại để chơi" : "Rotate your phone to landscape to play"}</span>`;
+  // đa ngôn ngữ: theo locale.lang của game (đoán từ IP quốc gia lần đầu vào, hoặc ngôn ngữ người chơi đã chọn ở menu)
+  const RT: Record<Lang, string> = {
+    vi: "Hãy xoay ngang điện thoại để chơi", en: "Rotate your phone to landscape to play", ru: "Поверните телефон горизонтально, чтобы играть",
+    ng: "Turn your phone sideways make you fit play", bn: "খেলতে ফোনটি আড়াআড়ি (ল্যান্ডস্কেপ) করে ঘোরান", id: "Putar ponsel ke mode lanskap untuk bermain",
+    hi: "खेलने के लिए फ़ोन को लैंडस्केप में घुमाएँ", zh: "请将手机横屏后再游玩", fil: "I-rotate ang phone nang pahalang para maglaro",
+    uk: "Поверніть телефон горизонтально, щоб грати", ko: "플레이하려면 휴대폰을 가로로 돌려 주세요", fr: "Tournez votre téléphone en mode paysage pour jouer",
+    ar: "قم بتدوير هاتفك إلى الوضع الأفقي للعب",
+  };
+  rot.innerHTML = `<i>📱</i><span></span>`;
+  const rotTxt = rot.querySelector("span")!;
+  const setRotText = () => { rotTxt.textContent = RT[locale.lang] ?? RT.en; rot.dir = locale.lang === "ar" ? "rtl" : "ltr"; };
+  setRotText();
   const tc = document.createElement("div"); tc.id = "tc"; tc.innerHTML = `<div id="jz"></div><div id="stk"><u></u></div>`;
   document.body.append(tc, rot);
 
@@ -120,6 +131,7 @@ html.touch #ob #lgList .lb{font-size:17px;padding:10px 16px}`;
   const tick = () => {
     const portrait = innerHeight > innerWidth;
     fit(portrait);
+    if (portrait && rotTxt.textContent !== (RT[locale.lang] ?? RT.en)) setRotText();   // IP đoán xong / đổi ngôn ngữ sau khi nạp trang → cập nhật chữ
     rot.style.display = portrait ? "flex" : "none";   // vào trang là bắt xoay ngang ngay (không chỉ khi vào ván)
     const show = G.phase === "play" && !G.mini && !portrait;
     if (show !== shown) { shown = show; tc.style.display = show ? "block" : "none"; if (!show) releases.forEach((f) => f()); }
