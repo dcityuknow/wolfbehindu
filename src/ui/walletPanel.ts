@@ -47,7 +47,7 @@ export function mountWalletPanel() {
     const w = await unlockGameWallet(); addr = w.address;
     $("#gwOff").style.display = "none"; $("#gwOn").style.display = "";
     $("#gwMain").textContent = ctx.mainAccount.slice(0, 6) + "…" + ctx.mainAccount.slice(-4); $("#gwAddr").textContent = addr;
-    $("#gwKeys").style.display = ctx.guest ? "" : "none"; $("#gwMainL").textContent = ctx.guest ? t("gw.guestwallet") : t("gw.main");
+    $("#gwTop").textContent = "＋ " + (ctx.guest ? GUEST_FUND : FUND); $("#gwKeys").style.display = ctx.guest ? "" : "none"; $("#gwMainL").textContent = ctx.guest ? t("gw.guestwallet") : t("gw.main");
     note(gwState.drift ? t("gw.drift") : ""); await refresh();
   }
   const busy = async (label: string, fn: () => Promise<void>) => {
