@@ -1,6 +1,6 @@
 import { ctx } from "./context";
 import { lt } from "../i18n/logs";
-import { tx } from "./chain";
+import { tx, txSend } from "./chain";
 import { kms, userDecryptAt } from "./fhe";
 import { ensureOperatorFor, stakingEnabled } from "./pvp";
 import { encryptFor, hasModule, modC, moduleAddress } from "./modules";
@@ -140,6 +140,19 @@ export async function placeShopBid(tokenId: number, amount: bigint) {
   await ensureOperatorFor(ma, "Allow the market to hold your cUSDT bid");
   const e = await encryptFor(ma, (b) => b.add64(amount));
   return tx("Place first sealed bid (starts the 5-minute clock)", () => modC("market").bidShop(tokenId, e.handles[0], e.inputProof, { gasLimit: GAS.bidShop }));
+}
+/** Bản KHÔNG CHẶN của placeBid / placeShopBid: mã hoá + gửi (xếp hàng, ~vài giây) rồi trả về confirm() để chờ đóng khối ở nền. */
+export async function sendBid(id: number, amount: bigint) {
+  const ma = moduleAddress("market");
+  await ensureOperatorFor(ma, "Allow the market to hold your cUSDT bid");
+  const e = await encryptFor(ma, (b) => b.add64(amount));
+  return txSend("Place sealed bid (FHE)", () => modC("market").bid(id, e.handles[0], e.inputProof, { gasLimit: GAS.bid }));
+}
+export async function sendShopBid(tokenId: number, amount: bigint) {
+  const ma = moduleAddress("market");
+  await ensureOperatorFor(ma, "Allow the market to hold your cUSDT bid");
+  const e = await encryptFor(ma, (b) => b.add64(amount));
+  return txSend("Place first sealed bid (starts the 5-minute clock)", () => modC("market").bidShop(tokenId, e.handles[0], e.inputProof, { gasLimit: GAS.bidShop }));
 }
 export const claimRefund = (id: number) => tx("Claim back your bid (encrypted)", () => modC("market").claimRefund(id, { gasLimit: GAS.refund }));
 

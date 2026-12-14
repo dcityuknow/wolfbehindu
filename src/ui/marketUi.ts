@@ -9,7 +9,7 @@ import { connect } from "../web3/wallet";
 import { fmtC } from "../web3/ctoken";
 import { myTokenBalance } from "../web3/pvp";
 import {
-  hasMarket, loadAuctions, loadShop, myItems, myBid, finalPrice, placeBid, placeShopBid, listItem, cancelAuction, claimRefund, settleAuction, finalizeAll, claimTestItem, faucetOn,
+  hasMarket, loadAuctions, loadShop, myItems, myBid, finalPrice, placeBid, placeShopBid, sendBid, sendShopBid, listItem, cancelAuction, claimRefund, settleAuction, finalizeAll, claimTestItem, faucetOn,
   hasWork, overdue, withIdleShop, isIdle, parseC, nowSec, St, SHOP_FULL, type Auction, type ShopRow,
 } from "../web3/market";
 import { ctx } from "../web3/context";
@@ -61,7 +61,10 @@ export async function openMarket() {
   // Kết nối ví TRƯỚC, xong mới vào chợ (huỷ / lỗi → ở lại màn chờ)
   opening = true;
   try { await connect(); } catch (e: any) { toast("✗ " + String(e?.shortMessage || e?.message || e).slice(0, 100)); return; } finally { opening = false; }
-  let tab: "market" | "mine" | "results" = "market", cat: "all" | Slot = "all", shop: ShopRow[] = [], as: Auction[] = [], inv: Record<number, number> = {}, bal: bigint | null = null, busy = false, working = false, faucet = false, lastAuto = 0, autoTries = 0, shopErr = false, pendingFirst: { tokenId: number; amount: bigint } | null = null;
+  let tab: "market" | "mine" | "results" = "market", cat: "all" | Slot = "all", shop: ShopRow[] = [], as: Auction[] = [], inv: Record<number, number> = {}, bal: bigint | null = null, busy = false, working = false, faucet = false, lastAuto = 0, autoTries = 0, shopErr = false;
+  const pendingFirst = new Map<number, bigint>(), pend = new Set<string>();   // pend: các thẻ đang gửi bid (khoá "t<token>" cho món shop đứng yên, "a<id>" cho phiên thật)
+  const pk = (a: Auction) => (isIdle(a) ? "t" + a.tokenId : "a" + a.id);
+  let rt: any = 0; const scheduleRefresh = () => { clearTimeout(rt); rt = setTimeout(() => { if (!busy && !working && !pend.size) void refresh(); }, 1200); };
   let selA = 0, selT = 0, bidText = "", sellText = "", openBid = 0, openSell = 0;   // openBid / openSell: thẻ đang mở ô nhập ngay trên thẻ   // phiên / món đang chọn + nội dung ô nhập (giữ khi vẽ lại)
   const raw = new Map<number, bigint>(), note = new Map<string, string>();   // raw: tổng bid của bạn (đã biết, theo id phiên) · note: trạng thái / lỗi hiện ngay dưới nút
   const seen = new Map<string, string>();   // khoá "b<id>" / "p<id>" → số đã giải mã (chỉ giữ trong bộ nhớ)
@@ -111,9 +114,10 @@ export async function openMarket() {
   const tryOn = (tokenId: number) => { const it = tokenId ? BY_TOKEN[tokenId] : null; if (it) { tried.set(it.slot, it); focus = it.slot; showAv(); } };
 
   const run = async (label: string, fn: () => Promise<unknown>) => {
-    if (busy) return; busy = true; render();
+    if (busy) { toast(lang() === "vi" ? "⏳ Đang gửi giao dịch trước, chờ xong rồi thử lại" : "⏳ Previous transaction is still going, try again in a moment"); return; }
+    busy = true; render();
     try { await fn(); } catch (e: any) { toast("✗ " + label + ": " + String(e?.shortMessage || e?.reason || e?.message || e).slice(0, 90)); }
-    finally { busy = false; await refresh(); }
+    finally { busy = false; render(); void refresh(); }   // mở khoá NGAY khi giao dịch xong; đọc lại chợ chạy nền, xong thì tự vẽ lại
   };
   async function refresh() {
     if (!root) return;
@@ -121,9 +125,9 @@ export async function openMarket() {
       let real: Auction[];
       [real, inv, shop] = await Promise.all([loadAuctions(), myItems(), loadShop().then((r) => { shopErr = false; return r; }, (e) => { shopErr = true; console.warn("[market] shopList failed — old contract?", e); return [] as ShopRow[]; })]);
       as = withIdleShop(real, shop, moduleAddress("market"));
-      if (pendingFirst) {   // bid đầu tiên vừa mở phiên mới cho món này → chọn phiên đó, và biết luôn tổng bid của mình (không cần giải mã)
-        const pf = pendingFirst, live = real.find((q) => q.state === St.Open && q.shop && q.tokenId === pf.tokenId);
-        if (live) { selA = live.id; raw.set(live.id, pf.amount); seen.set("b" + live.id, fmtC(pf.amount)); pendingFirst = null; }
+      for (const [tid, amt] of [...pendingFirst]) {   // bid đầu tiên vừa mở phiên mới cho món này → chọn phiên đó, và biết luôn tổng bid của mình (không cần giải mã)
+        const live = real.find((q) => q.state === St.Open && q.shop && q.tokenId === tid);
+        if (live) { selA = live.id; raw.set(live.id, amt); seen.set("b" + live.id, fmtC(amt)); pendingFirst.delete(tid); }
       }
     } catch (e: any) { toast("✗ " + String(e?.shortMessage || e?.message || e).slice(0, 90)); }
     render();
@@ -173,10 +177,19 @@ export async function openMarket() {
   /** Gửi bid từ thẻ (bid thường = cộng dồn; món shop đứng yên: bid đầu tiên mở phiên). */
   function submitBid(a: Auction, text: string) {
     const v = parseC(text); if (!v) { toast(t("mk.invalid")); return; }
-    if (isIdle(a)) { void run(t("mk.bid"), async () => { await placeShopBid(a.tokenId, v); bidText = ""; openBid = 0; pendingFirst = { tokenId: a.tokenId, amount: v }; }); return; }
-    const was = a.hasBid, prev = raw.get(a.id);
-    void run(t("mk.bid"), async () => { await placeBid(a.id, v); bidText = ""; openBid = 0; const tot = !was ? v : prev !== undefined ? prev + v : undefined;   // bid cộng dồn: biết tổng thì hiện luôn, không cần giải mã
-      if (tot !== undefined) { raw.set(a.id, tot); seen.set("b" + a.id, fmtC(tot)); } else { raw.delete(a.id); seen.delete("b" + a.id); } note.delete("b" + a.id); });
+    const k = pk(a); if (pend.has(k)) return;
+    const idle = isIdle(a), was = a.hasBid, prev = raw.get(a.id);
+    bidText = ""; openBid = 0; pend.add(k); render();   // KHÔNG khoá chợ: bấm sang món khác bid tiếp ngay; mỗi thẻ tự hiện trạng thái riêng
+    void (async () => {
+      try {
+        const confirm = await (idle ? sendShopBid(a.tokenId, v) : sendBid(a.id, v));   // mã hoá + gửi (xếp hàng, vài giây)
+        await confirm();                                                                // chờ đóng khối: chạy nền, song song với các bid khác
+        if (idle) pendingFirst.set(a.tokenId, v);
+        else { const tot = !was ? v : prev !== undefined ? prev + v : undefined;   // bid cộng dồn: biết tổng thì hiện luôn, không cần giải mã
+          if (tot !== undefined) { raw.set(a.id, tot); seen.set("b" + a.id, fmtC(tot)); } else { raw.delete(a.id); seen.delete("b" + a.id); } note.delete("b" + a.id); }
+      } catch (e: any) { toast("✗ " + t("mk.bid") + ": " + String(e?.shortMessage || e?.reason || e?.message || e).slice(0, 90)); }
+      finally { pend.delete(k); render(); scheduleRefresh(); }
+    })();
   }
   /** Chuyển tab: bỏ chọn món không còn hợp lệ; nhân vật GIỮ NGUYÊN các món đã mặc thử. */
   function syncSel() {
@@ -223,12 +236,15 @@ export async function openMarket() {
         c.append(l);
       }
       const vi = lang() === "vi", over = a.endsAt > 0 && a.endsAt <= nowSec(), canBid = !mine && !over;
+      const sending = pend.has(pk(a));
+      if (sending) c.append(el("div", "mk-l mk-sealed", vi ? "⏳ Đang gửi bid…" : "⏳ Sending your bid…"));
       const pick = () => { selA = a.id; tryOn(a.tokenId); };
       if (a.hasBid) {   // đã bid: bấm "Xem bid của tôi" ngay trên thẻ để giải mã; vẫn bid thêm được (cộng dồn)
         const b = el("button", "", "🔒 " + t("mk.myBid")); b.disabled = busy || note.get("b" + a.id)?.startsWith("⏳") === true;
         b.onclick = (ev) => { ev.stopPropagation(); pick(); void showMyBid(a.id); }; c.append(b);
       }
-      if (canBid && openBid === a.id) c.append(inlineRow(() => bidText, (v) => { bidText = v; }, t("mk.amt"), "🔒 " + t("mk.bid"), (txt) => submitBid(a, txt), () => { openBid = 0; render(); }));
+      if (sending) { const b = el("button", "g", "⏳ " + t("mk.bid")); b.disabled = true; c.append(b); }
+      else if (canBid && openBid === a.id) c.append(inlineRow(() => bidText, (v) => { bidText = v; }, t("mk.amt"), "🔒 " + t("mk.bid"), (txt) => submitBid(a, txt), () => { openBid = 0; render(); }));
       else if (canBid) {
         const b = el("button", a.hasBid ? "g" : "", a.hasBid ? (vi ? "＋ Bid thêm" : "＋ Add to bid") : "🔒 " + t("mk.bid"));
         b.onclick = (ev) => { ev.stopPropagation(); pick(); openBid = a.id; bidText = ""; render(); body.querySelector<HTMLInputElement>(".mk-inin")?.focus(); }; c.append(b);

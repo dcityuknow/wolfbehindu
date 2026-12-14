@@ -5,7 +5,7 @@ import { Contract } from "ethers";
 import { emit, txUrl, shortHash } from "./events";
 import { encrypt8, encryptMany, userDecrypt, publicDecryptPending, publicDecryptValues, errDetail } from "./fhe";
 import { toast } from "../ui/dom";
-import { fillNonce } from "./gamewallet";
+import { fillNonce, provider as rpc } from "./gamewallet";
 import { NAMES } from "../config";
 import { showCrypt, wantsFx } from "../ui/cryptFx";
 import { NO_TARGET } from "../config";
@@ -26,6 +26,24 @@ export function tx(label: string, fn: () => Promise<any>): Promise<any> {
   });
   queue = p.catch(() => {});
   return p;
+}
+/** Như tx() nhưng KHÔNG chờ giao dịch được đóng khối: chỉ xếp hàng bước GỬI (tuần tự → nonce không đụng nhau, mất ~1–2 giây),
+ *  rồi trả về hàm confirm() để chờ xác nhận ở nền. Nhờ vậy bid nhiều món liên tiếp không phải đợi nhau ~12 giây mỗi lần. */
+export function txSend(label: string, fn: () => Promise<any>): Promise<() => Promise<any>> {
+  const L = lt(label);
+  const p = queue.then(async () => {
+    toast(L + "…");
+    const resp = await fn();
+    try { for (let i = 0; i < 8; i++) { if (Number(await rpc.getTransactionCount(String(resp.from), "pending")) > Number(resp.nonce)) break; await new Promise((r) => setTimeout(r, 400)); } } catch { /* bỏ qua */ }   // đợi nút RPC thấy giao dịch rồi mới nhả hàng → giao dịch kế dùng đúng nonce
+    return resp;
+  });
+  queue = p.catch(() => {});
+  return p.then((resp) => async () => {
+    try {
+      const r = await Promise.race([resp.wait(), new Promise<never>((_, rej) => setTimeout(() => rej(new Error(lt("Transaction is stuck (not mined after 3 min). Reload the page: the game wallet will clear it automatically."))), 180_000))]);
+      toast("✓ " + L, r?.hash ? { text: shortHash(String(r.hash)), href: txUrl(String(r.hash)) } : undefined); return r;
+    } catch (e: any) { const d = errDetail(e) || String(e?.shortMessage || e?.reason || e?.message || e); toast("✗ " + L + ": " + d); throw e; }
+  }, (e: any) => { const d = errDetail(e) || String(e?.shortMessage || e?.reason || e?.message || e); toast("✗ " + L + ": " + d); throw e; });
 }
 export const parseEvents = (r: any) => r.logs.map((l: any) => { try { return ctx.game.interface.parseLog(l); } catch { return null; } }).filter(Boolean);
 
