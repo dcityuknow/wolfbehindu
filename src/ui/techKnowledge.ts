@@ -1,3 +1,4 @@
+import { pauseWorld } from "./bgPause";
 import { t, locale, type Lang } from "../i18n";
 import "../tech.css";
 import { createTechStage } from "./techScenes";
@@ -73,6 +74,7 @@ function rain(cv: HTMLCanvasElement, alive: () => boolean) {
 }
 
 export function mountTech(openBtn: HTMLElement) {
+  let resumeWorld: (() => void) | null = null;   // đang mở: tạm dừng thế giới 3D phía sau (bgPause.ts)
   const el = document.createElement("div"); el.id = "tkv"; el.hidden = true; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true");
   const chs = [0, 1, 2, 3, 4, 5];
   el.innerHTML = `<canvas class="tk-rain"></canvas><div class="tk-glow"></div>
@@ -87,7 +89,7 @@ export function mountTech(openBtn: HTMLElement) {
   }), { root: sc, threshold: 0.45 });
   secs.forEach((s) => io.observe(s));
   const show = (o: boolean) => {
-    open = o; el.hidden = !o; document.documentElement.classList.toggle("tk-lock", o); openBtn.setAttribute("aria-expanded", String(o));
+    open = o; resumeWorld?.(); resumeWorld = o ? pauseWorld() : null; el.hidden = !o; document.documentElement.classList.toggle("tk-lock", o); openBtn.setAttribute("aria-expanded", String(o));
     if (o) { sc.scrollTop = 0; startRain(); try { stage.start(); } catch { /* không có WebGL */ } el.querySelector<HTMLElement>(".tk-x")!.focus(); } else { stage.stop(); openBtn.focus(); }
   };
   openBtn.onclick = (e) => { e.stopPropagation(); show(true); };

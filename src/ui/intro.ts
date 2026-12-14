@@ -1,3 +1,4 @@
+import { pauseWorld } from "./bgPause";
 import { $ } from "./dom";
 import { getEthProvider, hasWallet } from "../web3/provider";
 import { openWardrobe } from "./wardrobe";
@@ -169,6 +170,7 @@ export function initIntro(onPlay: () => void, onPvp?: () => void) {
 export function initHowTo() {
   $("#howto").innerHTML = `<div class="pn wide"><h2>${t("howto.h")}</h2>${rulesHtml()}<button id="hx" class="g">${t("howto.close")}</button></div>`;
   mountClips($("#howto"));
-  $("#bHelp").onclick = () => ($("#howto").style.display = "flex");
-  $("#hx").onclick = () => ($("#howto").style.display = "none");
+  let resumeHelp: (() => void) | null = null;   // hướng dẫn đang mở: tạm dừng thế giới 3D phía sau
+  $("#bHelp").onclick = () => { $("#howto").style.display = "flex"; resumeHelp?.(); resumeHelp = pauseWorld(); };
+  $("#hx").onclick = () => { $("#howto").style.display = "none"; resumeHelp?.(); resumeHelp = null; };
 }

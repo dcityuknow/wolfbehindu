@@ -186,12 +186,15 @@ initMusic(sweeping);   // nhạc nền theo cảnh (music.ts)
 preloadVoices();   // giọng 11 lính (audio sprite) nạp nền ngay khi vào game
 let tNow = 0;
 let last = performance.now();
+const MENU_BG_SCALE = 0.25, MENU_BG_FPS = 15;   // phông nền màn chờ: 25% độ phân giải, 15 khung/giây → nhường máy cho giao diện chính (muốn nét / mượt hơn: tăng MENU_BG_SCALE lên 0.4, MENU_BG_FPS lên 20)
 let idle = false;   // đang ở màn chờ (không phải cảnh phim): vẽ 30 FPS, độ phân giải 1x cho nhẹ máy
 (function loop(now: number) {
   if (worldPaused()) { last = now; fpsTick(now); requestAnimationFrame(loop); return; }   // chợ / tủ đồ phủ kín màn hình: bỏ hẳn update + vẽ thế giới 3D phía sau
   const wait = G.phase === "menu" && !CINE.active;
-  if (wait !== idle) { idle = wait; renderer.setPixelRatio(wait ? 1 : Math.min(devicePixelRatio, 2)); }
-  if (idle && now > last && now - last < 1000 / 30 - 2) { requestAnimationFrame(loop); return; }
+  if (wait !== idle) {   // màn chờ: thế giới chỉ là phông nền mờ → vẽ ở độ phân giải thấp (CSS tự phóng to → hơi mờ), tắt cập nhật bản đồ bóng; ra khỏi màn chờ trả lại như cũ
+    idle = wait; renderer.setPixelRatio(wait ? MENU_BG_SCALE : Math.min(devicePixelRatio, 2)); renderer.shadowMap.autoUpdate = !wait; renderer.shadowMap.needsUpdate = !wait;
+  }
+  if (idle && now > last && now - last < 1000 / MENU_BG_FPS - 2) { requestAnimationFrame(loop); return; }
   fpsTick(now);
   update(Math.min(0.05, (now - last) / 1e3)); last = now;
   render(); requestAnimationFrame(loop);
