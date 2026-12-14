@@ -31,8 +31,15 @@ export function key(g: G, x: number, y: number, w: number, label: string, down: 
   g.fillStyle = "#10142e"; g.fillRect(x, y + 4, w, h); g.fillStyle = d ? "#ffd24d" : "#2b3578"; g.fillRect(x, y + d * 3, w, h); g.fillStyle = d ? "#fff3b0" : "#3b479a"; g.fillRect(x + 2, y + 2 + d * 3, w - 4, h - 6);
   g.fillStyle = d ? "#222" : "#fff"; g.font = `700 ${label.length > 2 ? 10 : 13}px ${FONT}`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(label, x + w / 2, y + h / 2 + d * 3);
 }
+const TOUCH = typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches;
 export function keyHint(g: G, x: number, y: number, label: string, t: number) {
-  const p = 0.5 + 0.5 * Math.sin(t * 9); g.fillStyle = `rgba(255,210,77,${0.35 + 0.4 * p})`; g.fillRect(x - 12, y - 12, 24, 24); g.fillStyle = "#2b3578"; g.fillRect(x - 10, y - 10, 20, 17); g.fillStyle = "#10142e"; g.fillRect(x - 10, y + 7, 20, 3);
+  const p = 0.5 + 0.5 * Math.sin(t * 9);
+  if (TOUCH) {   // điện thoại: nút tròn cảm ứng thay cho phím
+    g.fillStyle = `rgba(255,210,77,${0.35 + 0.4 * p})`; g.beginPath(); g.arc(x, y, 14, 0, Math.PI * 2); g.fill(); g.fillStyle = "#1d2350e6"; g.beginPath(); g.arc(x, y, 11.5, 0, Math.PI * 2); g.fill();
+    if (label === "Q") emo(g, "🗡", x, y + 1, 13); else txt(g, label, x, y, 11, "#fff");
+    return;
+  }
+   g.fillStyle = `rgba(255,210,77,${0.35 + 0.4 * p})`; g.fillRect(x - 12, y - 12, 24, 24); g.fillStyle = "#2b3578"; g.fillRect(x - 10, y - 10, 20, 17); g.fillStyle = "#10142e"; g.fillRect(x - 10, y + 7, 20, 3);
   txt(g, label, x, y - 2, 10, "#fff");
 }
 export function bar(g: G, x: number, y: number, w: number, k: number, c = "#5f9") { g.fillStyle = "#000b"; g.fillRect(x, y, w, 9); g.fillStyle = c; g.fillRect(x + 1, y + 1, (w - 2) * clamp(k), 7); }

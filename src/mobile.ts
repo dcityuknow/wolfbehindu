@@ -94,6 +94,8 @@ html.touch .rpg{display:flex}
   btn("🔫", 166, 232, (d) => key(`Digit${(W.nade ? W.cur : (W.cur + 1) % 3) + 1}`, d));
   btn("E", 170, 172, hold("KeyE"));
   btn("🤸", 232, 136, hold("ShiftLeft"));
+  btn("🗡", 24, 306, hold("KeyQ"));      // ám sát (chỉ gián điệp mới có tác dụng — nút hiện cho mọi người để không lộ vai)
+  btn("👁", 166, 296, hold("KeyV"));     // đổi góc nhìn: ngôi thứ ba ↔ thứ nhất
 
   // cần di chuyển → W A S D
   // JOYSTICK NỔI (như game tham khảo): chạm bất kỳ đâu ở nửa dưới bên trái → cần hiện đúng chỗ ngón tay, kéo để chạy, thả thì cần về vị trí cũ

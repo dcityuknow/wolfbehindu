@@ -10,6 +10,7 @@ import { loadThumbs, peekThumbs } from "./modeThumbs";
 import { walletPanelHtml, mountWalletPanel } from "./walletPanel";
 import { t, LANGS, locale, chooseLang, type Lang } from "../i18n";
 import "../i18n/packs";
+const rulesBody = (n: number) => { const touch = matchMedia("(pointer: coarse)").matches; const b = t(n === 4 && touch ? "rules.4.bt" : `rules.${n}.b`); return touch ? b.replace(/<kbd>Q<\/kbd>/g, "<kbd>🗡</kbd>") : b; };
 
 /**
  * Intro screen for new players, 2 steps + ví xổ xuống:  1) Intro & rules (one page: every rule card has a short clip made with the game's real 3D characters)  2) Connect wallet & play.
@@ -30,7 +31,7 @@ const store = {
 
 export const rulesHtml = () => `
 <div class="rg one">
- ${[1, 2, 3, 4, 5, 6].map((n) => `<div class="card">${clipHtml(n)}<div class="txt"><h3>${t(`rules.${n}.h`)}</h3>${t(`rules.${n}.b`)}</div></div>`).join("\n ")}
+ ${[1, 2, 3, 4, 5, 6].map((n) => `<div class="card">${clipHtml(n)}<div class="txt"><h3>${t(`rules.${n}.h`)}</h3>${rulesBody(n)}</div></div>`).join("\n ")}
 </div>`;
 
 

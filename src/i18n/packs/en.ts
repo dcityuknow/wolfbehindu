@@ -69,6 +69,10 @@ export const EN: Dict = {
   "rules.3.h": "🕵 If you are the Spy",
   "rules.3.b": `<p>Wait for someone to wander off alone, get close (&lt; 2.2 m) and press <kbd>Q</kbd> to assassinate — <b>once per round</b>.<br>
   Press <kbd>E</kbd> at a secret burrow (rock hole with a green glow) to pop out of another one. Fake tasks to keep your cover, then shift the blame during meetings.</p>`,
+  "rules.4.bt": `<p>📱 <b>Rotate your phone to landscape.</b> <b>Left thumb:</b> touch anywhere on the lower-left side and drag — a joystick appears and you move in the direction you drag · <b>swipe the screen</b> to rotate the camera · <kbd>👁</kbd> change view: 3rd person / 1st person<br>
+  <kbd>⤴</kbd> jump · <kbd>🤸</kbd> roll (dodge forward, 1 s cooldown) · walk into the sea or any lake to swim (you can't shoot while swimming) · in water hold <kbd>🤸</kbd> to dive, <kbd>⤴</kbd> to surface (hold your breath ~20 s) · <kbd>E</kbd> interact (tasks / secret burrow / sit at the central campfire to call or join a meeting) · <kbd>🗡</kbd> assassinate (spy only)<br>
+  <b>Guns:</b> hold <kbd>🔥</kbd> to shoot (keep holding and drag your finger to aim) · <kbd>🎯</kbd> tap to turn aim / scope on and off · <kbd>↻</kbd> reload · <kbd>🔫</kbd> switch gun · <kbd>💣</kbd> grenade</p>
+  <p class="dim">Vision is limited: you only see players inside the lit area and not hidden behind rocks, buildings or bushes. Nobody can walk into the sea.</p>`,
   "rules.4.h": "🎮 Controls",
   "rules.4.b": `<p><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move in the direction you look · <b>mouse</b> rotates the camera (click the screen to lock the mouse)<br><kbd>V</kbd> change view: 3rd person / 1st person · scroll to zoom<br>
   <kbd>Space</kbd> jump · <kbd>Shift</kbd> roll (dodge forward, 1 s cooldown) · walk into the sea or any lake to swim (you can't shoot while swimming) · in water hold <kbd>Shift</kbd> to dive, <kbd>Space</kbd> to surface (hold your breath ~20 s) · <kbd>E</kbd> interact (tasks / secret burrow / sit at the central campfire to call or join a meeting)<br>

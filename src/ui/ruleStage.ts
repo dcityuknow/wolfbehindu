@@ -286,15 +286,26 @@ function clip4(E: Env): Clip {
   };
   const ov = (g: G, t: number) => {
     // bàn phím nổi (dưới trái) — phím sáng đúng lúc nhân vật làm động tác
-    const d = (a: number, b: number) => (t >= a && t < b ? 1 : 0), kx = 8, ky = 178; g.fillStyle = "#0009"; g.beginPath(); g.roundRect(kx - 4, ky - 6, 188, 98, 8); g.fill();
-    key(g, kx + 32, ky, 26, "W", d(0.1, 1.9) || d(7.6, 9.2)); key(g, kx, ky + 24, 26, "A", 0); key(g, kx + 32, ky + 24, 26, "S", 0); key(g, kx + 64, ky + 24, 26, "D", d(0.1, 1.9));
-    key(g, kx + 98, ky, 28, "E", d(5.6, 6.2)); key(g, kx + 98, ky + 24, 28, "V", d(4.7, 5.1)); key(g, kx, ky + 54, 92, "SPACE", d(2.4, 3.0)); key(g, kx + 98, ky + 54, 62, "SHIFT", d(3.6, 4.1));
-    emo(g, "🚶", kx + 168, ky + 12, 14); emo(g, "🦘", kx + 168, ky + 66, 14);
-    if (fpp) { g.strokeStyle = "#fff9"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(OW / 2 - 9, OH / 2); g.lineTo(OW / 2 + 9, OH / 2); g.moveTo(OW / 2, OH / 2 - 9); g.lineTo(OW / 2, OH / 2 + 9); g.stroke(); chip(g, "👁 1st person · V", OW / 2, 24); }
+    const touch = matchMedia("(pointer: coarse)").matches;
+    const d = (a: number, b: number) => (t >= a && t < b ? 1 : 0), kx = 8, ky = 178;
+    if (touch) {   // điện thoại: cần điều khiển nổi (trái) + nút cảm ứng (phải) thay cho bàn phím
+      const run = d(0.1, 1.9) || d(7.6, 9.2), cx = 62, cy = OH - 62;
+      g.fillStyle = "#ffffff22"; g.strokeStyle = "#fff8"; g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, 40, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.fillStyle = run ? "#ffd24dee" : "#fffc"; g.beginPath(); g.arc(cx + (d(0.1, 1.9) ? 22 : 0), cy - (d(7.6, 9.2) ? 22 : 0), 17, 0, Math.PI * 2); g.fill();
+      const pad = (l: string, x: number, y: number, r: number, on: number) => { g.fillStyle = on ? "#d9a52acc" : "#0008"; g.strokeStyle = "#fff5"; g.lineWidth = 1; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); g.stroke(); if (/^[A-Za-z]$/.test(l)) txt(g, l, x, y + 1, 14); else emo(g, l, x, y + 1, r * 0.95); };
+      pad("👁", OW - 126, OH - 120, 17, d(4.7, 5.1));
+      pad("⤴", OW - 38, OH - 120, 17, d(2.4, 3.0)); pad("🤸", OW - 80, OH - 96, 17, d(3.6, 4.1)); pad("E", OW - 84, OH - 140, 17, d(5.6, 6.2));
+      emo(g, "☝️", cx - 4, cy + 52, 14);
+    } else {
+      key(g, kx + 32, ky, 26, "W", d(0.1, 1.9) || d(7.6, 9.2)); key(g, kx, ky + 24, 26, "A", 0); key(g, kx + 32, ky + 24, 26, "S", 0); key(g, kx + 64, ky + 24, 26, "D", d(0.1, 1.9));
+      key(g, kx + 98, ky, 28, "E", d(5.6, 6.2)); key(g, kx + 98, ky + 24, 28, "V", d(4.7, 5.1)); key(g, kx, ky + 54, 92, "SPACE", d(2.4, 3.0)); key(g, kx + 98, ky + 54, 62, "SHIFT", d(3.6, 4.1));
+      emo(g, "🚶", kx + 168, ky + 12, 14); emo(g, "🦘", kx + 168, ky + 66, 14);
+    }
+    if (fpp) { g.strokeStyle = "#fff9"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(OW / 2 - 9, OH / 2); g.lineTo(OW / 2 + 9, OH / 2); g.moveTo(OW / 2, OH / 2 - 9); g.lineTo(OW / 2, OH / 2 + 9); g.stroke(); chip(g, touch ? "👁 1st person" : "👁 1st person · V", OW / 2, 24); }
     if (t > 4.7 && t < 5.1) flash(g, 0.5 * (1 - (t - 4.7) / 0.4));
     if (t > 5.6 && t < 6.9) { const [px, py] = E.proj(4.6, 2.3, 0.1); keyHint(g, px, py, "E", t); }
     const pul = t > 9 ? 0.5 + 0.5 * Math.sin(t * 8) : 0; g.fillStyle = `rgba(255,210,77,${0.25 + 0.4 * pul})`; g.beginPath(); g.roundRect(OW - 168, OH - 40, 158, 30, 9); g.fill(); g.fillStyle = "#1d2350"; g.beginPath(); g.roundRect(OW - 166, OH - 38, 154, 26, 8); g.fill(); txt(g, tr("clip.4.check"), OW - 89, OH - 25, 10, "#fff", 140);
-    if (t > 9.0) { const k = ease(seg(t, 9.0, 9.9)); cursor(g, lerp(OW - 60, OW - 96, k), lerp(OH - 110, OH - 28, k)); }
+    if (t > 9.0) { const k = ease(seg(t, 9.0, 9.9)); { const cxp = lerp(OW - 60, OW - 96, k), cyp = lerp(OH - 110, OH - 28, k); if (touch) emo(g, "👆", cxp + 6, cyp + 10, 22); else cursor(g, cxp, cyp); } }
     if (t > 10.2) { const k = seg(t, 10.2, 10.7); g.fillStyle = `rgba(0,0,0,${0.5 * k})`; g.fillRect(0, 0, OW, OH); for (let i = 0; i < 20; i++) { const a = i * 0.7 + t, r = 30 + k * 110; g.fillStyle = ["#ffd24d", "#5f9", "#6af", "#f66"][i % 4]; g.fillRect(OW / 2 + Math.cos(a) * r, OH / 2 + Math.sin(a) * r * 0.55, 6, 6); } txt(g, "🏆 " + tr("clip.4.win"), OW / 2, OH / 2, 22 * k, "#ffd24d"); }
     void tx; void tz;
   };
@@ -303,6 +314,7 @@ function clip4(E: Env): Clip {
 
 /* ═════════════════════════════ 5 · BẮN NHẦM — súng ngắn · ống ngắm · lựu đạn, rồi bắn nhầm đồng đội → bị bắn trả → ván kết thúc (14 s) ═════════════════════════════ */
 function clip5(E: Env): Clip {
+  const scopeTxt = () => (matchMedia("(pointer: coarse)").matches ? tr("clip.5.scope").replace(/\s*[(（][^)）]*[)）]/, " (🎯)") : tr("clip.5.scope"));   // điện thoại: không có "chuột phải" → nút 🎯
   const group = new THREE.Group(), A = newActors([0, 2, 3], group), me = A[0], mate = A[2], far = A[3];
   const barrel = new THREE.Group(); bxm(barrel, 0.6, 1.0, 0.6, stdM(0xb03030), 0, 0.5, 0); bxm(barrel, 0.64, 0.08, 0.64, stdM(0xeeeeee), 0, 0.9, 0); barrel.position.set(5.2, 0, 0); group.add(barrel);
   const tr1 = tracer(group), tr2 = tracer(group), tr3 = tracer(group), nade = buildGrenade(); nade.visible = false; group.add(nade), nade.scale.setScalar(1.6);
@@ -356,7 +368,7 @@ function clip5(E: Env): Clip {
       const cut = Math.floor(t / 2.2), u = t - cut * 2.2;
       if (scopeOn) {
         g.fillStyle = "#000"; g.beginPath(); g.rect(0, 0, OW, OH); g.moveTo(OW / 2 + 118, OH / 2); g.arc(OW / 2, OH / 2, 118, 0, 7); g.fill("evenodd"); g.strokeStyle = "#000"; g.lineWidth = 1.6; g.beginPath(); g.moveTo(OW / 2 - 118, OH / 2); g.lineTo(OW / 2 + 118, OH / 2); g.moveTo(OW / 2, OH / 2 - 118); g.lineTo(OW / 2, OH / 2 + 118); g.stroke();
-        g.strokeStyle = "#f33"; g.beginPath(); g.arc(OW / 2, OH / 2, 10, 0, 7); g.stroke(); flash(g, scopeFlash * 0.6); chip(g, "🎯 " + tr("clip.5.scope"), OW / 2, 26);
+        g.strokeStyle = "#f33"; g.beginPath(); g.arc(OW / 2, OH / 2, 10, 0, 7); g.stroke(); flash(g, scopeFlash * 0.6); chip(g, "🎯 " + scopeTxt(), OW / 2, 26);
       } else if (cut === 0) chip(g, "🔫 " + tr("clip.5.pistol"), OW / 2, 26);
       else { if (u < 0.9) { bar(g, OW / 2 - 60, 54, 120, u / 0.9, "#ffd24d"); } chip(g, "💣 " + tr("clip.5.nade"), OW / 2, 26); }
       if (u < 0.1) flash(g, 0.6 - u * 6); g.fillStyle = "#000"; g.fillRect(0, 0, OW, 14); g.fillRect(0, OH - 14, OW, 14);
