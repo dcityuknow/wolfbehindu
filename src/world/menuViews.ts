@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { scene } from "./scene";
+import { SEA } from "./terrain";
 import { CAMP, CHAPEL_XZ, KNIGHT_XZ, LAKE_C, RUINS_XZ, SANCT_CX, SANCT_CZ, VOLCANO_XZ, WATER_Y, groundAt } from "./island";
 
 /**
@@ -30,7 +32,7 @@ const KINDS: (() => MenuView)[] = [
   () => { const s = Math.random() < 0.7, x = s ? R(268, 300) : R(150, 250), z = s ? R(110, 200) : R(80, 104); const y = gy(x, z) + R(10, 40);   // 3: nhà thờ — phần lớn nhìn thẳng mặt tiền (hướng Đông), đôi khi từ phía Bắc
     return { pos: V(x, y, z), look: V(SANCT_CX + (s ? 66 : 0), R(18, 30), SANCT_CZ), fov: 62 }; },
   () => { const ps = findPeaks(); if (!ps.length) return KINDS[0](); const p = ps[Math.floor(Math.random() * ps.length)];   // 4: núi tuyết — đứng phía Nam đỉnh (phía đảo) nhìn lên
-    const a = R(-0.7, 0.7), d = R(55, 85), x = p[0] + Math.sin(a) * d, z = p[1] + Math.cos(a) * d; return { pos: V(x, Math.max(gy(x, z) + 8, p[2] * 0.7), z), look: V(p[0], p[2] - 4, p[1]), fov: 64 }; },
+    const a = R(-0.7, 0.7), d = R(55, 85), x = p[0] + Math.sin(a) * d, z = p[1] + Math.cos(a) * d; return { pos: V(x, Math.max(gy(x, z) + 8, p[2] * 0.7), z), look: V(p[0], p[2] - 14, p[1]), fov: 64 }; },
   () => { const a = R(0, PI2), x = LAKE_C[0] + Math.sin(a) * 62, z = LAKE_C[1] + Math.cos(a) * 62;   // 5: hồ — từ bờ nhìn qua mặt hồ
     return { pos: V(x, gy(x, z) + R(4, 12), z), look: V(LAKE_C[0], WATER_Y + 3, LAKE_C[1]), fov: 66 }; },
   () => { const x = KNIGHT_XZ[0] + R(95, 130), z = KNIGHT_XZ[1] + R(-60, 40);   // 6: tượng hiệp sĩ đen khổng lồ nhìn từ phía Đông
@@ -43,12 +45,26 @@ const KINDS: (() => MenuView)[] = [
     return { pos: V(x, gy(x, z) + R(28, 36), z), look: V(CHAPEL_XZ[0], gy(CHAPEL_XZ[0], CHAPEL_XZ[1]) + 3, CHAPEL_XZ[1]), fov: 66 }; },
 ];
 /** Trọng số: nhà thờ, núi tuyết, hồ, tượng hiệp sĩ hay gặp gấp đôi (rừng nhìn từ trên cao khá giống nhau). */
-const POOL = [0, 1, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 8, 9];
+const POOL = [0, 1, 2, 3, 3, 4, 4, 5, 5, 6, 7, 8, 9];
+/** Kiểm tra góc máy có bị vật cản sát trước ống kính không (tán cây, thân cây, vách đồi…): bắn vài tia từ camera, trúng gì trong CLEAR mét là loại. Mặt nước hồ/biển không tính. */
+const CLEAR = 13, rc = new THREE.Raycaster(), NDC: [number, number][] = [[0, 0], [-0.75, 0], [0.75, 0], [0, 0.65], [-0.75, 0.6], [0.75, 0.6], [-0.6, -0.5], [0.6, -0.5], [0, -0.6]];
+function blocked(v: MenuView): boolean {
+  const cam = new THREE.PerspectiveCamera(v.fov, 16 / 9, 0.1, CLEAR); cam.position.copy(v.pos); cam.lookAt(v.look); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
+  const objs: THREE.Object3D[] = []; scene.traverseVisible((o) => { if ((o as THREE.Mesh).isMesh && o !== (SEA as any).water) objs.push(o); });   // chỉ vật đang hiện (Raycaster mặc định cũng dò cả vật bị ẩn)
+  rc.near = 0.1; rc.far = CLEAR;
+  for (const [x, y] of NDC) { rc.setFromCamera(new THREE.Vector2(x, y), cam); if (rc.intersectObjects(objs, false).length) return true; }
+  return false;
+}
 let lastKind = -1;
 /** `force` = chỉ số góc cụ thể (để thử). Mặc định: ngẫu nhiên, khác lần trước. */
 export function nextMenuView(force?: number): MenuView {
-  let k = force ?? POOL[Math.floor(Math.random() * POOL.length)];
-  while (force === undefined && k === lastKind) k = POOL[Math.floor(Math.random() * POOL.length)];
-  lastKind = k; return KINDS[k]();
+  let v: MenuView, k = 0;
+  for (let n = 0; n < 14; n++) {   // bốc ngẫu nhiên tới khi gặp góc thoáng; hết 14 lần vẫn kẹt → dùng góc trên cao (không bị cây che)
+    k = force ?? POOL[Math.floor(Math.random() * POOL.length)];
+    if (force === undefined && k === lastKind) continue;
+    v = KINDS[k]();
+    if (force !== undefined || !blocked(v)) { lastKind = k; return v; }
+  }
+  lastKind = 0; return KINDS[0]();
 }
 (window as any).__menuView = nextMenuView;   // thử trong console: __menuView(3)
