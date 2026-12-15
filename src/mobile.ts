@@ -27,6 +27,11 @@ html.touch #toast{left:calc(212px / var(--hud,1.4));top:calc(12px / var(--hud,1.
 html.touch #hudBR{right:calc(435px / var(--hud,1.4))}
 html.touch #lockhint{display:none!important}
 /* điện thoại: nút "Hướng dẫn" + nút "Góc nhìn" nằm chung HÀNG THỨ 2 (dưới dòng Role/Tasks/Round) để không đè lên nút C */
+/* Chrome Android KHÔNG áp <meta viewport> khi toàn màn hình → trang dựng ~900px thay vì ~1600px, HUD + nút to gấp ~1.7 lần. Bù lại bằng zoom --fz (= độ rộng thật / độ rộng mong muốn) lên HUD và cụm nút. */
+html.fz #hud,html.fz #tc,html.fz .ov,html.fz #cine,html.fz #cryptfx,html.fz #wd,html.fz #mk{inset:auto;left:0;top:0;right:auto;bottom:auto;width:var(--fw);height:var(--fh);zoom:var(--fz)}
+/* mọi phần tử nổi khác nằm trực tiếp trong <body> (menu, ví, chợ, nhạc, thẻ lật, bảng chết, toast...) cũng thu theo cùng tỷ lệ — trừ canvas game, lớp loading và hiệu ứng viền đỏ */
+html.fz body>*:not(canvas):not(script):not(style):not(link):not(#boot):not(#fx):not(#hud):not(#tc):not(.ov):not(#cine):not(#cryptfx):not(#wd):not(#mk):not(#fpsMeter):not(#disc):not(#rot){zoom:var(--fz)}
+html.fz #fpsMeter,html.fz #disc{zoom:calc(var(--hud,1.4) * var(--fz))}
 #hudRow{display:contents}
 html.touch #hudRow{display:flex;flex-direction:row;align-items:center;justify-content:flex-end;gap:5px}
 #tc>*{zoom:1.6}
@@ -111,12 +116,13 @@ html.touch .rpg{display:flex}
   let dT = 0, dX = 0, dY = 0, moved = 0, tapT = 0, tapX = 0, tapY = 0;   // nhận biết chạm 2 lần (double-tap) để bật / tắt ngắm
   const jz = tc.querySelector<HTMLElement>("#jz")!, stk = tc.querySelector<HTMLElement>("#stk")!, knob = stk.querySelector("u")!;
   let sid = -1, ox = 0, oy = 0;
+  const fzv = () => (rootEl.classList.contains("fz") ? parseFloat(rootEl.style.getPropertyValue("--fz")) || 1 : 1);   // #tc đang bị zoom → đổi px màn hình ↔ px layout
   const move = (x: number, y: number) => {
-    const l = Math.hypot(x, y), k = l > 70 ? 70 / l : 1; knob.style.transform = `translate(${x * k}px,${y * k}px)`;
+    const l = Math.hypot(x, y), k = l > 70 ? 70 / l : 1, z = fzv(); knob.style.transform = `translate(${(x * k) / z}px,${(y * k) / z}px)`;
     const want: Record<string, boolean> = { KeyW: y < -20, KeyS: y > 20, KeyA: x < -20, KeyD: x > 20 };
     for (const c in want) key(c, want[c]);
   };
-  const place = (cx: number, cy: number) => { stk.style.left = cx - 95 + "px"; stk.style.top = cy - 95 + "px"; stk.style.bottom = "auto"; };
+  const place = (cx: number, cy: number) => { const z = fzv(); stk.style.left = cx / z - 95 + "px"; stk.style.top = cy / z - 95 + "px"; stk.style.bottom = "auto"; };
   const home = () => { stk.style.left = stk.style.top = stk.style.bottom = ""; };
   jz.addEventListener("pointerdown", (e) => { if (sid >= 0) return; e.preventDefault(); sid = e.pointerId; jz.setPointerCapture(sid); ox = e.clientX; oy = e.clientY; dT = performance.now(); dX = ox; dY = oy; moved = 0; place(ox, oy); stk.classList.add("on"); move(0, 0); });
   jz.addEventListener("pointermove", (e) => { if (e.pointerId === sid) { moved = Math.max(moved, Math.hypot(e.clientX - ox, e.clientY - oy)); move(e.clientX - ox, e.clientY - oy); } });
@@ -178,13 +184,27 @@ html.touch .rpg{display:flex}
   const apply = (w: number) => { vp.content = `width=${w || "device-width"},${w ? "" : "initial-scale=1,"}maximum-scale=1,user-scalable=no,viewport-fit=cover`; };
   // Chrome Android hay BỎ QUA <meta viewport> khi vừa vào / thoát toàn màn hình (hoặc vừa xoay) → trang dựng lại bằng device-width (~900px) nên HUD + nút bị phóng to ~1.7 lần, tràn khỏi màn hình.
   // Cách sửa: đo độ rộng layout thật; nếu lệch so với độ rộng mong muốn thì ép trình duyệt áp lại meta (đổi sang giá trị khác rồi trả về đúng giá trị).
-  let lastFix = 0;
+  const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  let lastFix = 0, fixTry = 0;
+  let fsState = false;
   const verify = () => {
-    if (!vpW || innerHeight > innerWidth) return;
+    if (!vpW || innerHeight > innerWidth || IOS) return;   // iPhone/iPad: không có API toàn màn hình cho trang web, meta viewport luôn được áp → bỏ qua bước ép
     const now = performance.now();
     if (now - lastFix < 400) return;
     if (Math.abs(document.documentElement.clientWidth - vpW) <= Math.max(40, vpW * 0.03)) return;
-    lastFix = now; apply(vpW + 8); requestAnimationFrame(() => setTimeout(() => apply(vpW), 60));
+    if (fixTry >= 2) return;
+    fixTry++; lastFix = now; apply(vpW + 8); requestAnimationFrame(() => setTimeout(() => apply(vpW), 60));
+  };
+  const rootEl = document.documentElement;
+  let fzOn = false;
+  const updateFz = (portrait: boolean) => {
+    const cw = rootEl.clientWidth;
+    const bad = !portrait && vpW > 0 && cw > 0 && cw < vpW * 0.92 && cw > 300;   // meta bị bỏ qua: layout hẹp hơn mong muốn
+    if (bad) {
+      const z = cw / vpW;
+      rootEl.style.setProperty("--fz", z.toFixed(4)); rootEl.style.setProperty("--fw", Math.round(innerWidth / z) + "px"); rootEl.style.setProperty("--fh", Math.round(innerHeight / z) + "px");
+    }
+    if (bad !== fzOn) { fzOn = bad; rootEl.classList.toggle("fz", bad); }
   };
   const refit = () => { vpW = 0; lastFix = 0; setTimeout(() => { vpW = 0; }, 350); setTimeout(() => { vpW = 0; }, 900); };   // sau khi đổi toàn màn hình / xoay: tính lại và áp meta lại vài lần
   for (const ev of ["fullscreenchange", "webkitfullscreenchange", "orientationchange", "resize"]) addEventListener(ev, refit);
@@ -195,7 +215,8 @@ html.touch .rpg{display:flex}
   const tick = () => {
     const portrait = innerHeight > innerWidth;
     fit(portrait);
-    verify();
+    verify(); updateFz(portrait);
+    if (isFull() !== fsState) { fsState = isFull(); fixTry = 0; }
     if (portrait && rotTxt.textContent !== (RT[locale.lang] ?? RT.en)) setRotText();   // IP đoán xong / đổi ngôn ngữ sau khi nạp trang → cập nhật chữ
     rot.style.display = portrait ? "flex" : "none";   // vào trang là bắt xoay ngang ngay (không chỉ khi vào ván)
     const show = G.phase === "play" && !G.mini && !portrait;
