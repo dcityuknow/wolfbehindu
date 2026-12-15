@@ -16,7 +16,7 @@ import "dotenv/config";
 import { ethers } from "ethers";
 
 const env = process.env;
-const AMOUNT = ethers.parseEther(env.FAUCET_ETH || "0.005");
+const AMOUNT = ethers.parseEther(env.FAUCET_ETH || "0.002");
 const WAIT = Number(env.FAUCET_WAIT_H || 48) * 3600e3;
 const DAY_CAP = ethers.parseEther(env.FAUCET_DAY_ETH || "1.5");
 const HAS_GAS = ethers.parseEther(env.FAUCET_MIN_BAL || "0.002");

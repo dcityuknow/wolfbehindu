@@ -139,9 +139,9 @@ export const VI: Dict = {
   "rules.3.h": "🕵 Nếu bạn là Gián điệp",
   "rules.3.b": `<p>Chờ ai đó đi lạc một mình, tiến lại gần (&lt; 2,2 m) và nhấn <kbd>Q</kbd> để ám sát — <b>mỗi lượt một lần</b>.<br>
   Nhấn <kbd>E</kbd> ở hang bí mật (hố đá phát sáng xanh) để chui ra ở một hang khác. Giả vờ làm nhiệm vụ để giữ vỏ bọc, rồi đổ lỗi cho người khác trong lúc họp.</p>`,
-  "rules.4.bt": `<p>📱 <b>Xoay ngang điện thoại.</b> <b>Ngón cái trái:</b> chạm vào bất kỳ đâu ở nửa dưới bên trái rồi kéo — cần điều khiển hiện ra, bạn đi theo hướng kéo · <b>vuốt màn hình</b> để xoay camera · <kbd>👁</kbd> đổi góc nhìn: thứ ba / thứ nhất<br>
-  <kbd>⤴</kbd> nhảy · <kbd>🤸</kbd> lăn (né về phía trước, hồi 1 giây) · đi xuống biển hoặc hồ để bơi (đang bơi không bắn được) · dưới nước giữ <kbd>🤸</kbd> để lặn, <kbd>⤴</kbd> để nổi lên (nín thở ~20 giây) · <kbd>E</kbd> tương tác (nhiệm vụ / hang bí mật / ngồi ở lửa trại giữa bản đồ để gọi hoặc vào họp) · <kbd>🗡</kbd> ám sát (chỉ gián điệp)<br>
-  <b>Súng:</b> giữ <kbd>🔥</kbd> để bắn (vừa giữ vừa kéo ngón tay để ngắm) · <kbd>🎯</kbd> chạm để bật/tắt ngắm · <kbd>↻</kbd> nạp đạn · <kbd>🔫</kbd> đổi súng · <kbd>💣</kbd> lựu đạn</p>
+  "rules.4.bt": `<p>📱 <b>Xoay ngang điện thoại.</b> <b>Ngón cái trái:</b> chạm vào bất kỳ đâu ở nửa dưới bên trái rồi kéo — cần điều khiển hiện ra, bạn đi theo hướng kéo · <b>vuốt màn hình</b> để xoay camera · <kbd>C</kbd> đổi góc nhìn: thứ ba / thứ nhất<br>
+  <kbd>JUMP</kbd> nhảy · <kbd>SLIDE</kbd> lăn (né về phía trước, hồi 1 giây) · đi xuống biển hoặc hồ để bơi (đang bơi không bắn được) · dưới nước giữ <kbd>SLIDE</kbd> để lặn, <kbd>JUMP</kbd> để nổi lên (nín thở ~20 giây) · <kbd>E</kbd> tương tác (nhiệm vụ / hang bí mật / ngồi ở lửa trại giữa bản đồ để gọi hoặc vào họp) · <kbd>🗡</kbd> ám sát (chỉ gián điệp)<br>
+  <b>Súng:</b> giữ <kbd>FIRE</kbd> để bắn (vừa giữ vừa kéo ngón tay để ngắm) · <b>chạm 2 lần</b> vào vùng nửa dưới bên trái để bật/tắt ngắm · <kbd>R</kbd> nạp đạn · <kbd>⇄</kbd> đổi vũ khí: súng ngắn → súng dài → súng ngắm → lựu đạn (với lựu đạn: giữ <kbd>FIRE</kbd> để giật chốt, thả để ném)</p>
   <p class="dim">Tầm nhìn bị giới hạn: bạn chỉ thấy người trong vùng sáng và không bị đá, nhà, bụi cây che. Không ai đi xuống biển sâu được.</p>`,
   "rules.4.h": "🎮 Điều khiển",
   "rules.4.b": `<p><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> di chuyển theo hướng đang nhìn · <b>chuột</b> xoay camera (nhấn vào màn hình để khoá chuột)<br><kbd>V</kbd> đổi góc nhìn: thứ ba / thứ nhất · lăn chuột để zoom<br>
