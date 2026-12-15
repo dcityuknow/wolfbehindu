@@ -79,7 +79,19 @@ let funding: Promise<void> | null = null;
 const isFunds = (e: any) => /insufficient funds/i.test(String(e?.shortMessage ?? "") + String(e?.message ?? "") + String(e?.info?.error?.message ?? ""));
 
 export function leanGas(w: ethers.Wallet, fees: FeeSrc = liveFees, fund: (to: string, amount: bigint) => Promise<void> = fundFromMain): ethers.Wallet {
-  const send = w.sendTransaction.bind(w);
+  const rawSend = w.sendTransaction.bind(w);
+  // "already known" = nút RPC đã có đúng giao dịch này (bị phát lại) → không phải lỗi: lấy lại giao dịch theo hash rồi chờ như thường.
+  const send = async (tx: ethers.TransactionRequest): Promise<ethers.TransactionResponse> => {
+    try { return await rawSend(tx); }
+    catch (e: any) {
+      const raw = e?.payload?.params?.[0];
+      if (typeof raw === "string" && /already known/i.test(String(e?.error?.message ?? e?.message))) {
+        const hash = ethers.keccak256(raw);
+        for (let i = 0; i < 10; i++) { const found = await provider.getTransaction(hash).catch(() => null); if (found) return found; await new Promise((r) => setTimeout(r, 800)); }
+      }
+      throw e;
+    }
+  };
   w.sendTransaction = async (tx: ethers.TransactionRequest) => {
     try {
       const cap = tx.gasLimit != null ? BigInt(tx.gasLimit as ethers.BigNumberish) : 0n;

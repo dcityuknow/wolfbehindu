@@ -1,3 +1,4 @@
+import { lt } from "../i18n/logs";
 export const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
 export const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 /** Thông báo kiểu "radio chat": nền đen, chữ trắng, góc dưới bên trái; mỗi dòng tự mờ dần rồi biến mất. */
@@ -5,7 +6,20 @@ export const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 export const toastHook: { fn: ((m: string) => void) | null } = { fn: null };
 /** Phân loại dòng log theo nội dung: lỗi (✗ ⚠ …) = đỏ, thành công (✓) = xanh lá, còn lại = bình thường. */
 export const logKind = (m: string): "err" | "ok" | "" => (/^\s*(✗|⚠|❌)|\b(lỗi|error|failed|thất bại|revert)/i.test(m) ? "err" : /^\s*(✓|✔|✅)/.test(m) ? "ok" : "");
+/** Lỗi kỹ thuật (JSON của RPC, mã hex…) → một câu người chơi hiểu được; chi tiết đầy đủ vẫn nằm ở console (F12). */
+export function friendly(m: string): string {
+  if (!/could not coalesce|payload=|jsonrpc|code=[A-Z_]{4,}|0x[0-9a-fA-F]{80,}/.test(m)) return m;
+  console.warn("[log]", m);
+  const why = /already known|nonce too low|underpriced|NONCE_EXPIRED/i.test(m) ? "the previous transaction is still processing"
+    : /insufficient funds/i.test(m) ? "not enough gas fee"
+    : /CALL_EXCEPTION|revert/i.test(m) ? "the game contract rejected this move"
+    : /timeout|network|fetch|SERVER_ERROR|rate limit|\b429\b|\b50[234]\b/i.test(m) ? "network is busy, try again in a moment"
+    : "something went wrong, try again";
+  const at = m.search(/:\s*(Error\b|could not|\w+Error\b)|\s*\((error|action)=|\s*could not coalesce/);
+  return (at > 0 ? m.slice(0, at) + ": " : "✗ ") + lt(why);
+}
 export function toast(m: string, link?: { text: string; href: string }) {
+  m = friendly(m);
   toastHook.fn?.(m);
   const kind = logKind(m);
   const box = $("#toast"), d = document.createElement("div");
