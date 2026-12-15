@@ -3,7 +3,7 @@ import { initAchievements } from "./profile/achievements";
 import { swimTick } from "./events";
 import * as THREE from "three";
 import { G } from "./state";
-import { torch, scene, render, renderer } from "./world/scene";
+import { torch, scene, render, renderer, MOBILE_GFX } from "./world/scene";
 import "./world/map";
 import { updateSanctuary } from "./world/sanctuary";
 import { updateDoors } from "./world/nddoors";
@@ -212,6 +212,13 @@ function bgShot(force?: number, fade = true) {
 (window as any).__bgShot = (k: number) => { bgShot(k); bgDue = performance.now() + 3600e3; };   // THỬ góc ảnh nền: mở console → __bgShot(0..9)
 addEventListener("resize", () => { bgShown = false; });   // đổi cỡ cửa sổ làm trống canvas → chụp lại ngay
 let idle = false;   // đang ở màn chờ (không phải cảnh phim): phông nền là ảnh tĩnh, không vẽ liên tục
+/** ĐIỆN THOẠI + đang chiếu cảnh phim mở đầu (nhảy dù / rơi tự do): ngừng vẽ lại bản đồ bóng đổ mỗi khung. Ra khỏi cảnh phim → bật lại như cũ. PC: thoát ngay, không đổi gì. Độ phân giải KHÔNG đổi. */
+let tuneOn = false;
+function mobileCineTune() {
+  if (!MOBILE_GFX) return;
+  const on = CINE.active;
+  if (on !== tuneOn) { tuneOn = on; renderer.shadowMap.autoUpdate = !on; }
+}
 (function loop(now: number) {
   if (worldPaused()) { last = now; bgShown = false; bgReset(); fpsTick(now); requestAnimationFrame(loop); return; }   // chợ / tủ đồ phủ kín màn hình: bỏ hẳn update + vẽ thế giới 3D phía sau
   const wait = G.phase === "menu" && !CINE.active;
@@ -220,7 +227,7 @@ let idle = false;   // đang ở màn chờ (không phải cảnh phim): phông 
     if (!bgShown) bgShot(undefined, false); else if (now >= bgDue) bgShot();
     last = now; fpsTick(now); requestAnimationFrame(loop); return;
   }
-  fpsTick(now);
+  fpsTick(now); mobileCineTune();
   update(Math.min(0.05, (now - last) / 1e3)); last = now;
   render(); requestAnimationFrame(loop);
 })(last);

@@ -5,14 +5,8 @@ import { W } from "../weaponState";
 export const canvasEl = document.getElementById("c") as HTMLCanvasElement;
 /** Điện thoại / máy tính bảng (màn cảm ứng): giảm tải GPU. PC (chuột) giữ nguyên 100% như cũ. */
 export const MOBILE_GFX = typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches;
-const MOBILE_PIXEL_BUDGET = 1_250_000;   // tối đa ~1,25 triệu điểm ảnh được vẽ mỗi khung (≈ 1620×770) — điện thoại dpr 2.6–3 trước đây vẽ gấp 3–4 lần mức này
-/** Tỉ lệ điểm ảnh: PC = min(dpr, 2) như cũ · điện thoại = bị chặn theo ngân sách điểm ảnh ở trên. */
-const pixelRatio = () => {
-  const base = Math.min(devicePixelRatio, 2);
-  return MOBILE_GFX ? Math.max(0.75, Math.min(base, Math.sqrt(MOBILE_PIXEL_BUDGET / Math.max(1, innerWidth * innerHeight)))) : base;
-};
 export const renderer = new THREE.WebGLRenderer({ canvas: canvasEl, antialias: !MOBILE_GFX, ...(MOBILE_GFX ? { powerPreference: "high-performance" as const } : {}) });
-renderer.setPixelRatio(pixelRatio());
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));   // độ phân giải: giữ nguyên như bản gốc (cả PC lẫn mobile)
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = MOBILE_GFX ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 export const scene = new THREE.Scene();
 export const camera = new THREE.PerspectiveCamera(70, 1, 0.04, 700);   // near 0,04 (trước 0,1): thêm một lớp an toàn khi sát vách; độ chính xác độ sâu vẫn đủ cho far 700
@@ -40,6 +34,8 @@ export function followSun(x: number, y: number, z: number) {
 }
 
 // Bầu trời gradient + mặt trời
+const FBM_DET = MOBILE_GFX ? "base" : "fbm(uv*3.2+uTime*.02)";   // điện thoại: bỏ lớp mây chi tiết (đỡ 2 lần fbm trên mỗi điểm ảnh)
+const FBM_NS = MOBILE_GFX ? "fbm((uv+sl)*.8)" : "fbm((uv+sl)*.8)*.78+fbm((uv+sl)*3.2+uTime*.02)*.22";
 const FBM_OCT = MOBILE_GFX ? 3 : 5, FBM_NORM = MOBILE_GFX ? "*1.107" : "";   // điện thoại: 3 tầng nhiễu thay vì 5 (nhân 1.107 để mật độ mây tương đương, vì tổng biên độ 3 tầng = 0.875)
 export const sky = new THREE.Mesh(new THREE.SphereGeometry(400, 48, 32), new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, fog: false,
@@ -65,11 +61,11 @@ void main(){
   if(d.y>0.){
     vec2 uv=d.xz/(d.y*.85+.14)*1.15+vec2(uTime*.010,uTime*.0045);                       // chiếu lên 1 tầng mây phẳng: xa chân trời thì dẹt lại như thật
     float thr=mix(.58,.34,uCover);
-    float base=fbm(uv*.8),det=fbm(uv*3.2+uTime*.02);
+    float base=fbm(uv*.8),det=${FBM_DET};
     float n=base*.78+det*.22;
     float dn=smoothstep(thr,thr+.22,n);
     vec2 sl=normalize(sunDir.xz+1e-4)*.07;
-    float ns=fbm((uv+sl)*.8)*.78+fbm((uv+sl)*3.2+uTime*.02)*.22;
+    float ns=${FBM_NS};
     float lit=clamp((n-ns)*5.+.55,0.,1.);                                                // phía hướng nắng sáng hơn, phía kia xám
     vec3 shade=mix(cloudCol*vec3(.52,.58,.70),cloudCol,lit)+mid*.10;
     vec3 cc=shade+sunCol*uSunI*(.20*lit+pow(sd,5.)*.45*(1.-dn*.4));
@@ -87,7 +83,6 @@ const orb = (r: number, col: number, x: number, y: number, z: number) => { const
 export const sunOrb = orb(14, 0xfff6c8, 230, 190, 150);
 
 function resize() {
-  renderer.setPixelRatio(pixelRatio());
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
 }
