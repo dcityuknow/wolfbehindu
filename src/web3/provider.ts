@@ -100,7 +100,7 @@ function pickDialog(list: WalletOpt[]): Promise<WalletOpt | null> {
     const ov = document.createElement("div");
     ov.style.cssText = "position:fixed;inset:0;z-index:200000;background:#000a;display:flex;align-items:center;justify-content:center;font-family:inherit";
     const box = document.createElement("div");
-    box.style.cssText = "background:#141a3a;border:1px solid #3b4aa0;border-radius:14px;padding:18px;width:min(360px,92vw);color:#e8ecff;box-shadow:0 10px 40px #000a";
+    box.style.cssText = "background:#141a3a;border:1px solid #3b4aa0;border-radius:14px;padding:18px;width:min(360px,calc(92 * var(--vw,1vw)));color:#e8ecff;box-shadow:0 10px 40px #000a";
     const h = document.createElement("div"); h.textContent = "🔗 " + T.title; h.style.cssText = "font-weight:700;font-size:16px;margin-bottom:4px";
     const s = document.createElement("div"); s.textContent = T.sub; s.style.cssText = "font-size:12px;opacity:.75;margin-bottom:12px";
     box.append(h, s);

@@ -171,7 +171,7 @@ export function initIntro(onPlay: () => void, onPvp?: () => void) {
   mountCredits(ob); mountWalletPanel(); mountTech($("#tkBtn"));
   // Ví: bấm nút ở góc trên phải → bảng ví xổ xuống đè lên trang (không phải một bước riêng); bấm ra ngoài / Esc để đóng
   const drop = $("#gwDrop"), wbtn = $("#obWallet");
-  const place = () => { const r = wbtn.getBoundingClientRect(); drop.style.top = r.bottom + 6 + "px"; drop.style.maxHeight = `calc(100vh - ${r.bottom + 18}px)`; };
+  const place = () => { const r = wbtn.getBoundingClientRect(); drop.style.top = r.bottom + 6 + "px"; drop.style.maxHeight = `calc(calc(100 * var(--vh,1vh)) - ${r.bottom + 18}px)`; };
   const toggle = (open: boolean) => { drop.style.display = open ? "block" : "none"; wbtn.setAttribute("aria-expanded", String(open)); wbtn.classList.toggle("a", open); if (open) { place(); void checkEnv(); } };
   $("#obWardrobe").onclick = (e) => { e.stopPropagation(); openWardrobe(); };
   $("#obMarket").onclick = (e) => { e.stopPropagation(); void openMarket(); };

@@ -192,7 +192,7 @@ const BG_MIN = 6000, BG_MAX = 10000, BG_FADE = 1600, BG_ZOOM = 1.07;   // phông
 // chuyển cảnh: ảnh cũ nằm đè lên (ovl) rồi MỜ DẦN trong BG_FADE ms để lộ ảnh mới bên dưới; ảnh mới đồng thời zoom-out chậm từ BG_ZOOM về 1 suốt thời gian hiển thị
 let bgDue = 0, bgShown = false;   // bgDue: lúc đổi ảnh kế · bgShown: đã có ảnh
 const cvMain = renderer.domElement, snap = document.createElement("canvas"), ovl = document.createElement("canvas");
-ovl.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;display:none;opacity:0";
+ovl.style.cssText = "position:fixed;inset:0;width:calc(100 * var(--vw,1vw));height:calc(100 * var(--vh,1vh));pointer-events:none;display:none;opacity:0";
 cvMain.after(ovl);
 const copyTo = (dst: HTMLCanvasElement) => { dst.width = cvMain.width; dst.height = cvMain.height; dst.getContext("2d")!.drawImage(cvMain, 0, 0); };   // PHẢI gọi ngay sau render() trong cùng một tác vụ (WebGL không giữ bộ đệm)
 function bgReset() { ovl.style.display = "none"; ovl.style.transition = "none"; ovl.style.opacity = "0"; cvMain.style.transition = "none"; cvMain.style.transform = ""; }

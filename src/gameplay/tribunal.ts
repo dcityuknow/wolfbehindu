@@ -79,14 +79,14 @@ function mountUi() {
   if (!document.getElementById("tribCss")) {
     const st = document.createElement("style"); st.id = "tribCss";
     st.textContent = `#trib{position:fixed;inset:0;z-index:8;pointer-events:none;font-family:system-ui,sans-serif}
-#trib .tbar{position:absolute;left:0;right:0;height:9vh;background:#000;transition:transform .8s;margin:0;border-radius:0}#trib .bt{top:0;transform:translateY(-100%)}#trib .bb{bottom:0;transform:translateY(100%)}
+#trib .tbar{position:absolute;left:0;right:0;height:calc(9 * var(--vh,1vh));background:#000;transition:transform .8s;margin:0;border-radius:0}#trib .bt{top:0;transform:translateY(-100%)}#trib .bb{bottom:0;transform:translateY(100%)}
 #trib.on .bt,#trib.on .bb{transform:none}
 #trib .vig{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 55%,rgba(0,0,0,0) 45%,rgba(0,0,0,.65) 100%)}
-#trib .sub{position:absolute;left:50%;bottom:11vh;transform:translateX(-50%);width:min(860px,92vw);text-align:center;opacity:0;transition:opacity .2s;text-shadow:0 2px 6px #000,0 0 3px #000}
+#trib .sub{position:absolute;left:50%;bottom:calc(11 * var(--vh,1vh));transform:translateX(-50%);width:min(860px,calc(92 * var(--vw,1vw)));text-align:center;opacity:0;transition:opacity .2s;text-shadow:0 2px 6px #000,0 0 3px #000}
 #trib .sub.on{opacity:1}#trib .sub small{display:block;font:800 13px ui-monospace,monospace;letter-spacing:.16em;margin-bottom:3px;color:#ffb35a}
-#trib .sub i{display:none;margin-top:4px;font-style:normal;font-size:clamp(15px,2vw,22px);font-weight:600;color:#ffd98a;line-height:1.3}
-#trib .sub b{display:block;font-size:clamp(20px,2.9vw,31px);color:#fff;font-weight:800;line-height:1.3}
-#trib .tag{position:absolute;left:3vw;top:11vh;color:#ff5a4a;font:800 14px ui-monospace,monospace;letter-spacing:.14em;opacity:0;transition:opacity .4s}
+#trib .sub i{display:none;margin-top:4px;font-style:normal;font-size:clamp(15px,calc(2 * var(--vw,1vw)),22px);font-weight:600;color:#ffd98a;line-height:1.3}
+#trib .sub b{display:block;font-size:clamp(20px,calc(2.9 * var(--vw,1vw)),31px);color:#fff;font-weight:800;line-height:1.3}
+#trib .tag{position:absolute;left:calc(3 * var(--vw,1vw));top:calc(11 * var(--vh,1vh));color:#ff5a4a;font:800 14px ui-monospace,monospace;letter-spacing:.14em;opacity:0;transition:opacity .4s}
 #trib .tag.on{opacity:1;animation:tribBlink 1.2s infinite}@keyframes tribBlink{50%{opacity:.35}}
 #trib .flash{position:absolute;inset:0;background:#fff;opacity:0}#trib .flash.go{animation:tribFlash .5s ease-out}@keyframes tribFlash{0%{opacity:.85}100%{opacity:0}}
 #trib .fade{position:absolute;inset:0;background:#000;opacity:0;transition:opacity 1.4s}`;

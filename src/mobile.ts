@@ -23,7 +23,7 @@ function init() {
 html.touch canvas#c{touch-action:none}
 /* HUD điện thoại: Role / Seal tasks / Round nằm 1 dòng; log radio lên góc trái trên (cạnh bản đồ); bảng súng + Check mission dời sang trái cụm nút để không bị nút đè */
 html.touch #hudR #top{display:flex;flex-wrap:nowrap;align-items:center;gap:6px 14px;white-space:nowrap}
-html.touch #toast{left:calc(212px / var(--hud,1.4));top:calc(12px / var(--hud,1.4));bottom:auto;width:min(340px,calc(50vw / var(--hud,1.4)))}
+html.touch #toast{left:calc(212px / var(--hud,1.4));top:calc(12px / var(--hud,1.4));bottom:auto;width:min(340px,calc(calc(50 * var(--vw,1vw)) / var(--hud,1.4)))}
 html.touch #hudBR{right:calc(435px / var(--hud,1.4))}
 html.touch #lockhint{display:none!important}
 /* điện thoại: nút "Hướng dẫn" + nút "Góc nhìn" nằm chung HÀNG THỨ 2 (dưới dòng Role/Tasks/Round) để không đè lên nút C */
@@ -48,7 +48,7 @@ html.touch #ob #lgList .lb{font-size:17px;padding:10px 16px}
 /* GIỚI THIỆU & LUẬT CHƠI trên điện thoại: mỗi lần CHỈ 1 mục, vuốt ngang để sang mục mới (mục không nằm trong khung thì không dựng video 3D → nhẹ máy) */
 html.touch #ob section[data-s="0"] .rg.one{display:flex;grid-template-columns:none;grid-auto-rows:unset;gap:14px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none;touch-action:pan-x pan-y}
 html.touch #ob section[data-s="0"] .rg.one::-webkit-scrollbar{display:none}
-html.touch #ob section[data-s="0"] .rg.one .card{flex:0 0 100%;width:auto!important;scroll-snap-align:center;scroll-snap-stop:always;flex-direction:row;align-items:center;gap:22px;box-sizing:border-box;height:calc(100vh - 300px);min-height:290px;padding:16px 20px;font-size:21px}
+html.touch #ob section[data-s="0"] .rg.one .card{flex:0 0 100%;width:auto!important;scroll-snap-align:center;scroll-snap-stop:always;flex-direction:row;align-items:center;gap:22px;box-sizing:border-box;height:calc(calc(100 * var(--vh,1vh)) - 300px);min-height:290px;padding:16px 20px;font-size:21px}
 html.touch #ob section[data-s="0"] .rg.one .card .clipw{flex:0 0 46%;margin:0}
 html.touch #ob section[data-s="0"] .rg.one .card .txt{flex:1;align-self:stretch;overflow-y:auto;padding-right:6px}
 html.touch #ob section[data-s="0"] .rg.one .card h3{font-size:1.3em}
@@ -202,9 +202,16 @@ html.touch .rpg{display:flex}
     const bad = !portrait && vpW > 0 && cw > 0 && cw < vpW * 0.92 && cw > 300;   // meta bị bỏ qua: layout hẹp hơn mong muốn
     if (bad) {
       const z = cw / vpW;
-      rootEl.style.setProperty("--fz", z.toFixed(4)); rootEl.style.setProperty("--fw", Math.round(innerWidth / z) + "px"); rootEl.style.setProperty("--fh", Math.round(innerHeight / z) + "px");
+      const fw = Math.round(innerWidth / z), fh = Math.round(innerHeight / z), st = rootEl.style;
+      st.setProperty("--fz", z.toFixed(4)); st.setProperty("--fw", fw + "px"); st.setProperty("--fh", fh + "px");
+      // đơn vị vw / vh trong CSS đã được đổi thành var(--vw,1vw)… → khi bị zoom thì 1vw = 1% độ rộng LAYOUT (đã chia zoom), nếu không khung menu bị co lại còn ~57%
+      st.setProperty("--vw", fw / 100 + "px"); st.setProperty("--vh", fh / 100 + "px"); st.setProperty("--dvh", fh / 100 + "px");
+      st.setProperty("--vmin", Math.min(fw, fh) / 100 + "px"); st.setProperty("--vmax", Math.max(fw, fh) / 100 + "px");
     }
-    if (bad !== fzOn) { fzOn = bad; rootEl.classList.toggle("fz", bad); }
+    if (bad !== fzOn) {
+      fzOn = bad; rootEl.classList.toggle("fz", bad);
+      if (!bad) for (const v of ["--vw", "--vh", "--dvh", "--vmin", "--vmax"]) rootEl.style.removeProperty(v);
+    }
   };
   const refit = () => { vpW = 0; lastFix = 0; setTimeout(() => { vpW = 0; }, 350); setTimeout(() => { vpW = 0; }, 900); };   // sau khi đổi toàn màn hình / xoay: tính lại và áp meta lại vài lần
   for (const ev of ["fullscreenchange", "webkitfullscreenchange", "orientationchange", "resize"]) addEventListener(ev, refit);
