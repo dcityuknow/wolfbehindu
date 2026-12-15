@@ -185,22 +185,32 @@ export async function withdrawAll(): Promise<string[]> {
   return out;
 }
 
+/** Phí cho giao dịch thay thế 0 ETH (21000 gas): cao để chắc chắn đè được giao dịch kẹt. */
+async function replaceFees() {
+  const b = await provider.getBlock("latest"), base = b?.baseFeePerGas ?? 1_000_000n;
+  const tip = ethers.parseUnits("3", "gwei"), maxFee = (base * 4n > ethers.parseUnits("10", "gwei") ? base * 4n : ethers.parseUnits("10", "gwei")) + tip;
+  return { tip, maxFee, each: 21000n * maxFee };   // each = ETH tối đa mỗi giao dịch thay thế được giữ trước
+}
+const stuckNoEth = (n: number, bal: bigint, need: bigint) => lt("⚠ Game wallet has {0} stuck transaction(s) but not enough ETH to clear them: has {1} ETH, needs about {2} ETH. Please top up the game wallet.", String(n), eth3(bal), eth3(need));
+
 /** GỠ KẸT NONCE: nếu ví game có giao dịch treo trong mempool (nonce pending > nonce đã mined) thì thay từng giao dịch đó bằng một giao dịch 0 ETH gửi cho chính nó,
  *  cùng nonce, phí cao (≥ 10% hơn giao dịch cũ chắc chắn, tốn < 0.0003 ETH mỗi cái). Trả về số giao dịch kẹt đã gỡ. */
 export async function unstickGameWallet(onNote: (m: string) => void = () => {}): Promise<number> {
   const w = await unlockGameWallet();
   const [latest, pending] = await Promise.all([provider.getTransactionCount(w.address, "latest"), provider.getTransactionCount(w.address, "pending")]);
   if (pending <= latest) return 0;
-  onNote(lt("🧹 Clearing {0} stuck transaction(s) of the game wallet…", String(pending - latest)));
-  const b = await provider.getBlock("latest"), base = b?.baseFeePerGas ?? 1_000_000n;
-  const tip = ethers.parseUnits("3", "gwei"), maxFee = (base * 4n > ethers.parseUnits("10", "gwei") ? base * 4n : ethers.parseUnits("10", "gwei")) + tip;
+  const stuck = pending - latest, { tip, maxFee, each } = await replaceFees(), bal = await provider.getBalance(w.address);
+  // Mỗi giao dịch thay thế cần ETH giữ trước (~0.0003). Không đủ cho tất cả → báo rõ, chỉ gỡ số lượng đủ tiền (nonce thấp nhất trước); không đủ cho cái nào → dừng.
+  const afford = Math.min(stuck, Number(bal / each));
+  if (afford < stuck) { onNote(stuckNoEth(stuck, bal, each * BigInt(stuck))); if (afford === 0) return 0; }
+  onNote(lt("🧹 Clearing {0} stuck transaction(s) of the game wallet…", String(afford)));
   const sent: ethers.TransactionResponse[] = [];
-  for (let n = latest; n < pending; n++) {
+  for (let n = latest; n < latest + afford; n++) {
     try { sent.push(await ethers.Wallet.prototype.sendTransaction.call(w, { to: w.address, value: 0n, nonce: n, gasLimit: 21000n, maxFeePerGas: maxFee, maxPriorityFeePerGas: tip })); }
     catch (e) { console.warn("[unstick] nonce " + n, e); }
   }
   for (const t of sent) { try { await Promise.race([t.wait(), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 120_000))]); } catch (e) { console.warn("[unstick] wait", e); } }
-  return pending - latest;
+  return afford;
 }
 
 /** Lấp một nonce bị bỏ trống (giao dịch song song có nonce cố định mà một cái lỗi → các nonce sau nằm chờ vô hạn) bằng giao dịch 0 ETH gửi cho chính ví. */
@@ -236,5 +246,9 @@ export async function ensureReady(onNote: (m: string) => void = () => {}): Promi
   await ensureGas(onNote);
   const w = await unlockGameWallet();
   const [latest, pending] = await Promise.all([provider.getTransactionCount(w.address, "latest"), provider.getTransactionCount(w.address, "pending")]);
-  if (pending > latest) throw new Error(lt("Your game wallet still has {0} stuck transaction(s) that are being replaced. Wait a minute and try again.", String(pending - latest)));
+  if (pending > latest) {
+    const stuck = pending - latest, { each } = await replaceFees(), bal = await provider.getBalance(w.address);
+    if (bal < each * BigInt(stuck)) throw new Error(stuckNoEth(stuck, bal, each * BigInt(stuck)));   // thiếu ETH để gỡ → bảo người chơi nạp thêm
+    throw new Error(lt("Your game wallet still has {0} stuck transaction(s) that are being replaced. Wait a minute and try again.", String(stuck)));
+  }
 }
