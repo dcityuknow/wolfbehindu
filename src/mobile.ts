@@ -14,17 +14,17 @@ function init() {
 #rot{position:fixed;inset:0;z-index:2147483000;background:#05070f;color:#fff;display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;font:600 18px system-ui;text-align:center;padding:24px}
 #rot i{font-size:64px;font-style:normal;animation:rot 1.6s ease-in-out infinite}@keyframes rot{0%,30%{transform:rotate(0)}70%,100%{transform:rotate(-90deg)}}
 #tc{position:fixed;inset:0;z-index:5;pointer-events:none;display:none;user-select:none;-webkit-user-select:none}
-#tc b{position:absolute;pointer-events:auto;touch-action:none;display:flex;align-items:center;justify-content:center;width:52px;height:52px;border-radius:50%;background:#0008;border:1px solid #fff5;color:#fff;font:600 22px system-ui}
-#tc b.on{background:#d9a52acc}
+#tc b{position:absolute;pointer-events:auto;touch-action:none;display:flex;align-items:center;justify-content:center;width:52px;height:52px;border-radius:50%;background:#ffffff2e;border:2px solid #ffffffb0;color:#fff;font:700 22px system-ui;text-shadow:0 1px 3px #000a;letter-spacing:.3px}
+#tc b.on{background:#ffffff70}
 #jz{position:absolute;left:0;bottom:0;width:38%;height:64%;pointer-events:auto;touch-action:none;zoom:1!important}
-#stk{position:absolute;left:calc(30px + env(safe-area-inset-left));bottom:24px;width:190px;height:190px;border-radius:50%;background:#ffffff1f;border:2px solid #fff7;pointer-events:none;opacity:.55;zoom:1!important}
+#stk{position:absolute;left:calc(30px + env(safe-area-inset-left));bottom:24px;width:190px;height:190px;border-radius:50%;background:#ffffff26;border:2px solid #fff8;pointer-events:none;opacity:0;zoom:1!important}
 #stk.on{opacity:1}
 #stk u{position:absolute;left:55px;top:55px;width:80px;height:80px;border-radius:50%;background:#fffc}
 html.touch canvas#c{touch-action:none}
 /* HUD điện thoại: Role / Seal tasks / Round nằm 1 dòng; log radio lên góc trái trên (cạnh bản đồ); bảng súng + Check mission dời sang trái cụm nút để không bị nút đè */
 html.touch #hudR #top{display:flex;flex-wrap:nowrap;align-items:center;gap:6px 14px;white-space:nowrap}
 html.touch #toast{left:calc(212px / var(--hud,1.4));top:calc(12px / var(--hud,1.4));bottom:auto;width:min(340px,calc(50vw / var(--hud,1.4)))}
-html.touch #hudBR{right:calc(470px / var(--hud,1.4))}
+html.touch #hudBR{right:calc(435px / var(--hud,1.4))}
 html.touch #lockhint{display:none!important}
 #tc>*{zoom:1.6}
 /* MENU trên điện thoại: chữ thanh trên cùng to hơn, xếp 2 hàng gọn (hàng 1: logo + ngôn ngữ + FHE · hàng 2: các bước + Thay đồ / Chợ / Ví) */
@@ -76,7 +76,7 @@ html.touch .rpg{display:flex}
   // nút: giữ = nhấn giữ phím / chuột
   const look = (dx: number, dy: number) => { const k = 0.005 * (W.scoped ? 0.28 : 1), lim = rig.mode === "first" ? 1.35 : 1.45; rig.yaw -= dx * k; rig.pitch = Math.max(-lim, Math.min(lim, rig.pitch + dy * k)); };
   const btn = (label: string, right: number, bottom: number, on: (d: boolean) => void, size = 52, aimDrag = false) => {
-    const b = document.createElement("b"); b.textContent = label;
+    const b = document.createElement("b"); b.textContent = label; if (label.length > 2) b.style.fontSize = "15px";
     b.style.cssText = `right:calc(${right}px + env(safe-area-inset-right));bottom:${bottom}px;width:${size}px;height:${size}px`;
     let held = false;
     const set = (d: boolean) => { if (d !== held) { held = d; b.classList.toggle("on", d); on(d); } };
@@ -88,22 +88,24 @@ html.touch .rpg{display:flex}
     releases.push(() => set(false)); tc.append(b);
   };
   const hold = (code: string) => (d: boolean) => key(code, d);
-  // Cụm nút bên phải: dồn sát góc dưới-phải (đơn vị = px × zoom 1.6). Cột phải: bắn → nhảy → ném lựu đạn; các cột trái xếp thành vòng cung quanh nút bắn.
-  btn("🔥", 14, 14, (d) => mouse(0, d), 84, true);
+  // Cụm nút bên phải xếp như game mẫu (đơn vị = px × zoom 1.6): FIRE to ở góc · JUMP bên trái · R · E · SLIDE · ⇄ · C xếp cung lên trên.
+  // Ngắm (chuột phải) KHÔNG còn nút riêng: chạm 2 lần vào vùng cần di chuyển (bên dưới).
   let aim = false;
-  btn("🎯", 108, 18, (d) => { if (d) mouse(2, (aim = !aim)); });
+  const toggleAim = () => mouse(2, (aim = !aim));
   releases.push(() => { if (aim) mouse(2, (aim = false)); });
-  btn("🤸", 172, 18, hold("ShiftLeft"));
-  btn("⤴", 24, 108, hold("Space"));
-  btn("↻", 104, 100, hold("KeyR"));
-  btn("E", 168, 84, hold("KeyE"));
-  btn("🗡", 232, 84, hold("KeyQ"));      // ám sát (chỉ gián điệp mới có tác dụng — nút hiện cho mọi người để không lộ vai)
-  btn("💣", 24, 172, hold("KeyG"));
-  btn("🔫", 96, 164, (d) => key(`Digit${(W.nade ? W.cur : (W.cur + 1) % 3) + 1}`, d));
-  btn("👁", 168, 150, hold("KeyV"));     // đổi góc nhìn: ngôi thứ ba ↔ thứ nhất
+  btn("FIRE", 25, 35, (d) => mouse(0, d), 96, true);
+  btn("JUMP", 142, 36, hold("Space"), 66);
+  btn("R", 132, 116, hold("KeyR"), 53);
+  btn("E", 97, 179, hold("KeyE"), 53);
+  btn("SLIDE", 19, 142, hold("ShiftLeft"), 61);
+  // ⇄ đổi vũ khí theo vòng: súng 1 → 2 → 3 → lựu đạn (phím 4) → súng 1 …  (chọn lựu đạn rồi giữ FIRE = giật chốt, thả = ném)
+  btn("⇄", 19, 213, (d) => { if (d) key(`Digit${((W.nade ? 3 : W.cur) + 1) % 4 + 1}`, true); }, 53);
+  btn("C", 19, 273, hold("KeyV"), 46);                  // đổi góc nhìn: ngôi thứ ba ↔ thứ nhất
+  btn("🗡", 216, 40, hold("KeyQ"), 46);                 // ám sát (chỉ gián điệp mới có tác dụng — nút hiện cho mọi người để không lộ vai)
 
   // cần di chuyển → W A S D
   // JOYSTICK NỔI (như game tham khảo): chạm bất kỳ đâu ở nửa dưới bên trái → cần hiện đúng chỗ ngón tay, kéo để chạy, thả thì cần về vị trí cũ
+  let dT = 0, dX = 0, dY = 0, moved = 0, tapT = 0, tapX = 0, tapY = 0;   // nhận biết chạm 2 lần (double-tap) để bật / tắt ngắm
   const jz = tc.querySelector<HTMLElement>("#jz")!, stk = tc.querySelector<HTMLElement>("#stk")!, knob = stk.querySelector("u")!;
   let sid = -1, ox = 0, oy = 0;
   const move = (x: number, y: number) => {
@@ -113,10 +115,19 @@ html.touch .rpg{display:flex}
   };
   const place = (cx: number, cy: number) => { stk.style.left = cx - 95 + "px"; stk.style.top = cy - 95 + "px"; stk.style.bottom = "auto"; };
   const home = () => { stk.style.left = stk.style.top = stk.style.bottom = ""; };
-  jz.addEventListener("pointerdown", (e) => { if (sid >= 0) return; e.preventDefault(); sid = e.pointerId; jz.setPointerCapture(sid); ox = e.clientX; oy = e.clientY; place(ox, oy); stk.classList.add("on"); move(0, 0); });
-  jz.addEventListener("pointermove", (e) => { if (e.pointerId === sid) move(e.clientX - ox, e.clientY - oy); });
+  jz.addEventListener("pointerdown", (e) => { if (sid >= 0) return; e.preventDefault(); sid = e.pointerId; jz.setPointerCapture(sid); ox = e.clientX; oy = e.clientY; dT = performance.now(); dX = ox; dY = oy; moved = 0; place(ox, oy); stk.classList.add("on"); move(0, 0); });
+  jz.addEventListener("pointermove", (e) => { if (e.pointerId === sid) { moved = Math.max(moved, Math.hypot(e.clientX - ox, e.clientY - oy)); move(e.clientX - ox, e.clientY - oy); } });
   const stop = () => { sid = -1; move(0, 0); stk.classList.remove("on"); home(); };
-  jz.addEventListener("pointerup", stop); jz.addEventListener("pointercancel", stop); releases.push(stop);
+  const tapEnd = (e: PointerEvent) => {
+    if (e.pointerId !== sid) return;
+    const now = performance.now();
+    if (now - dT < 260 && moved < 18) {                                            // một cú chạm nhanh, không kéo
+      if (now - tapT < 380 && Math.hypot(dX - tapX, dY - tapY) < 70) { tapT = 0; toggleAim(); }   // chạm lần 2 ngay tại chỗ → ngắm
+      else { tapT = now; tapX = dX; tapY = dY; }
+    } else tapT = 0;
+  };
+  jz.addEventListener("pointerup", (e) => { tapEnd(e); stop(); });
+  jz.addEventListener("pointercancel", stop); releases.push(stop);
 
   // vuốt màn hình để xoay góc nhìn
   const last = new Map<number, [number, number]>();
