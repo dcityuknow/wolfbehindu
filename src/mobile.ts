@@ -26,6 +26,9 @@ html.touch #hudR #top{display:flex;flex-wrap:nowrap;align-items:center;gap:6px 1
 html.touch #toast{left:calc(212px / var(--hud,1.4));top:calc(12px / var(--hud,1.4));bottom:auto;width:min(340px,calc(50vw / var(--hud,1.4)))}
 html.touch #hudBR{right:calc(435px / var(--hud,1.4))}
 html.touch #lockhint{display:none!important}
+/* điện thoại: nút "Hướng dẫn" + nút "Góc nhìn" nằm chung HÀNG THỨ 2 (dưới dòng Role/Tasks/Round) để không đè lên nút C */
+#hudRow{display:contents}
+html.touch #hudRow{display:flex;flex-direction:row;align-items:center;justify-content:flex-end;gap:5px}
 #tc>*{zoom:1.6}
 /* MENU trên điện thoại: chữ thanh trên cùng to hơn, xếp 2 hàng gọn (hàng 1: logo + ngôn ngữ + FHE · hàng 2: các bước + Thay đồ / Chợ / Ví) */
 html.touch #obTop{gap:10px 16px;margin-bottom:16px}
@@ -170,14 +173,29 @@ html.touch .rpg{display:flex}
       }
     }
     if (Math.abs(w - vpW) < 24) return;
-    vpW = w; vp.content = `width=${w || "device-width"},${w ? "" : "initial-scale=1,"}maximum-scale=1,user-scalable=no,viewport-fit=cover`;
+    vpW = w; apply(w);
   };
+  const apply = (w: number) => { vp.content = `width=${w || "device-width"},${w ? "" : "initial-scale=1,"}maximum-scale=1,user-scalable=no,viewport-fit=cover`; };
+  // Chrome Android hay BỎ QUA <meta viewport> khi vừa vào / thoát toàn màn hình (hoặc vừa xoay) → trang dựng lại bằng device-width (~900px) nên HUD + nút bị phóng to ~1.7 lần, tràn khỏi màn hình.
+  // Cách sửa: đo độ rộng layout thật; nếu lệch so với độ rộng mong muốn thì ép trình duyệt áp lại meta (đổi sang giá trị khác rồi trả về đúng giá trị).
+  let lastFix = 0;
+  const verify = () => {
+    if (!vpW || innerHeight > innerWidth) return;
+    const now = performance.now();
+    if (now - lastFix < 400) return;
+    if (Math.abs(document.documentElement.clientWidth - vpW) <= Math.max(40, vpW * 0.03)) return;
+    lastFix = now; apply(vpW + 8); requestAnimationFrame(() => setTimeout(() => apply(vpW), 60));
+  };
+  const refit = () => { vpW = 0; lastFix = 0; setTimeout(() => { vpW = 0; }, 350); setTimeout(() => { vpW = 0; }, 900); };   // sau khi đổi toàn màn hình / xoay: tính lại và áp meta lại vài lần
+  for (const ev of ["fullscreenchange", "webkitfullscreenchange", "orientationchange", "resize"]) addEventListener(ev, refit);
+  document.addEventListener("fullscreenchange", refit);
 
   rot.addEventListener("click", lockLand);
   let shown = false;
   const tick = () => {
     const portrait = innerHeight > innerWidth;
     fit(portrait);
+    verify();
     if (portrait && rotTxt.textContent !== (RT[locale.lang] ?? RT.en)) setRotText();   // IP đoán xong / đổi ngôn ngữ sau khi nạp trang → cập nhật chữ
     rot.style.display = portrait ? "flex" : "none";   // vào trang là bắt xoay ngang ngay (không chỉ khi vào ván)
     const show = G.phase === "play" && !G.mini && !portrait;
