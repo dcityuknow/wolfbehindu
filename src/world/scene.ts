@@ -3,9 +3,17 @@ import { LIGHT } from "../config";
 import { W } from "../weaponState";
 
 export const canvasEl = document.getElementById("c") as HTMLCanvasElement;
-export const renderer = new THREE.WebGLRenderer({ canvas: canvasEl, antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+/** Điện thoại / máy tính bảng (màn cảm ứng): giảm tải GPU. PC (chuột) giữ nguyên 100% như cũ. */
+export const MOBILE_GFX = typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches;
+const MOBILE_PIXEL_BUDGET = 1_250_000;   // tối đa ~1,25 triệu điểm ảnh được vẽ mỗi khung (≈ 1620×770) — điện thoại dpr 2.6–3 trước đây vẽ gấp 3–4 lần mức này
+/** Tỉ lệ điểm ảnh: PC = min(dpr, 2) như cũ · điện thoại = bị chặn theo ngân sách điểm ảnh ở trên. */
+const pixelRatio = () => {
+  const base = Math.min(devicePixelRatio, 2);
+  return MOBILE_GFX ? Math.max(0.75, Math.min(base, Math.sqrt(MOBILE_PIXEL_BUDGET / Math.max(1, innerWidth * innerHeight)))) : base;
+};
+export const renderer = new THREE.WebGLRenderer({ canvas: canvasEl, antialias: !MOBILE_GFX, ...(MOBILE_GFX ? { powerPreference: "high-performance" as const } : {}) });
+renderer.setPixelRatio(pixelRatio());
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = MOBILE_GFX ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 export const scene = new THREE.Scene();
 export const camera = new THREE.PerspectiveCamera(70, 1, 0.04, 700);   // near 0,04 (trước 0,1): thêm một lớp an toàn khi sát vách; độ chính xác độ sâu vẫn đủ cho far 700
 camera.rotation.order = "YXZ"; camera.layers.enable(1);   // layer 1 = súng / tay góc thứ nhất
@@ -18,7 +26,7 @@ scene.fog = new THREE.FogExp2(HORIZON, LIGHT.fogPlay);
 export const hemi = new THREE.HemisphereLight(0xcfe6ff, 0xe3d3a0, LIGHT.ambient);
 scene.add(hemi, torch);
 export const sun = new THREE.DirectionalLight(0xfff0d6, LIGHT.sun);
-sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+sun.castShadow = true; sun.shadow.mapSize.set(MOBILE_GFX ? 1024 : 2048, MOBILE_GFX ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -28, right: 28, top: 28, bottom: -28, near: 1, far: 120 });
 sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04;
 scene.add(sun, sun.target);
@@ -32,6 +40,7 @@ export function followSun(x: number, y: number, z: number) {
 }
 
 // Bầu trời gradient + mặt trời
+const FBM_OCT = MOBILE_GFX ? 3 : 5, FBM_NORM = MOBILE_GFX ? "*1.107" : "";   // điện thoại: 3 tầng nhiễu thay vì 5 (nhân 1.107 để mật độ mây tương đương, vì tổng biên độ 3 tầng = 0.875)
 export const sky = new THREE.Mesh(new THREE.SphereGeometry(400, 48, 32), new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, fog: false,
   uniforms: {
@@ -46,7 +55,7 @@ export const sky = new THREE.Mesh(new THREE.SphereGeometry(400, 48, 32), new THR
 uniform vec3 top,mid,hor,sunDir,sunCol,cloudCol,fogCol;uniform float uEnc,uTime,uSunI,uCover;varying vec3 p;
 float hash(vec2 q){q=fract(q*vec2(123.34,456.21));q+=dot(q,q+45.32);return fract(q.x*q.y);}
 float vnoise(vec2 q){vec2 i=floor(q),f=fract(q);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
-float fbm(vec2 q){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*vnoise(q);q=q*2.03+vec2(17.1,9.2);a*=.5;}return s;}
+float fbm(vec2 q){float a=.5,s=0.;for(int i=0;i<${FBM_OCT};i++){s+=a*vnoise(q);q=q*2.03+vec2(17.1,9.2);a*=.5;}return s${FBM_NORM};}
 void main(){
   vec3 d=normalize(p);float h=clamp(d.y,0.,1.);
   // (nửa dưới + sát chân trời = ĐÚNG màu sương → tấm biển/đáy xa bị sương phủ hoà liền vào trời, không còn lộ mép tấm phẳng)
@@ -78,6 +87,7 @@ const orb = (r: number, col: number, x: number, y: number, z: number) => { const
 export const sunOrb = orb(14, 0xfff6c8, 230, 190, 150);
 
 function resize() {
+  renderer.setPixelRatio(pixelRatio());
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
 }
