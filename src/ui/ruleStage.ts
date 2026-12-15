@@ -467,8 +467,7 @@ const CAPS: Record<number, [number, string][]> = {
 };
 /* Phím hiện trên phim: [từ giây, đến giây, phím đang bấm, ...các phím cùng hiển thị] */
 const KEYS: Record<number, [number, number, string, ...string[]][]> = {
-  2: [[0, 2.5, "E"]], 3: [[3.2, 4.8, "Q"]], 6: [[0, 1.6, "E"]],
-  4: [[0, 3, "WASD", "SPACE", "V"], [3, 5, "SPACE", "WASD", "V"], [5, 6.3, "WASD", "SPACE", "V"], [6.3, 8, "V", "WASD", "SPACE"]],
+  2: [[0, 2.5, "E"]], 3: [[3.2, 4.8, "Q"]], 6: [[0, 1.6, "E"]], 
 };
 function keyCaps(n: number, at: number) {
   const k = KEYS[n]?.find(([a, b]) => at >= a && at < b); if (!k) return "";
