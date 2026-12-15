@@ -16,8 +16,8 @@ import { ctx } from "./context";
  *  · Ví hợp đồng (Safe, Coinbase Smart Wallet…) ký không cố định → ví game sẽ đổi giữa các lần: ta lưu địa chỉ lần đầu (localStorage) và cảnh báo nếu địa chỉ lệch.
  */
 export const RPC = "https://ethereum-sepolia-rpc.publicnode.com";
-export const FUND = "0.05";   // ví game trả gas cho MỌI thứ (mint/approve/wrap cUSDT, vào phòng, cược…) nên nạp dư hơn trước
-export const MIN = ethers.parseEther("0.008");
+export const FUND = "0.001";   // ví game trả gas cho MỌI thứ; Sepolia gas rất rẻ (~0.0001–0.0003 ETH / giao dịch) nên 0.001 là đủ (trước đây 0.05 → báo "needs 0.0520 ETH")
+export const MIN = ethers.parseEther("0.001");   // ngưỡng "đủ gas" (ví thường). Trước đây 0.008
 export const GUEST_MIN = ethers.parseEther("0.0005");   // chế độ khách: faucet cấp 0.002 ETH/lần nên ngưỡng "đủ gas" thấp hơn
 export const GUEST_FUND = "0.002";   // phải khớp FAUCET_ETH của scripts/faucet.mjs (nút "+" hiển thị đúng số này)
 /** Dưới mức này mới coi là "hết gas thật": ở trên mức này mà nạp (faucet) bị từ chối thì vẫn cho chơi tiếp. */
@@ -74,7 +74,7 @@ type FeeSrc = () => Promise<{ base: bigint; tip: bigint } | null>;
 const liveFees: FeeSrc = async () => { const [b, f] = await Promise.all([provider.getBlock("latest"), provider.getFeeData()]); return b?.baseFeePerGas != null ? { base: b.baseFeePerGas, tip: f.maxPriorityFeePerGas ?? 1_000_000n } : null; };
 const eth3 = (v: bigint) => Number(ethers.formatEther(v)).toPrecision(3);   // số nhỏ vẫn đọc được (fmtEth chỉ 4 chữ số thập phân)
 const MIN_MAXFEE = 100_000_000n;   // sàn 0.1 gwei: Sepolia baseFee ~0.001 gwei nhưng có lúc nhảy vọt; giá quá sát baseFee thì giao dịch kẹt mempool vô thời hạn
-const MAX_AUTOFUND = ethers.parseEther("0.3"), AUTOFUND_EXTRA = ethers.parseEther("0.01");
+const MAX_AUTOFUND = ethers.parseEther("0.3"), AUTOFUND_EXTRA = ethers.parseEther("0.001");
 let funding: Promise<void> | null = null;
 const isFunds = (e: any) => /insufficient funds/i.test(String(e?.shortMessage ?? "") + String(e?.message ?? "") + String(e?.info?.error?.message ?? ""));
 
