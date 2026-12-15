@@ -13,11 +13,12 @@ import { beginTribunal } from "./tribunal";
 import { locale } from "../i18n";
 import { clearCombat } from "./combat";
 import { ctx } from "../web3/context";
-import { callMeeting, castVote, fetchStatuses, getRoom, parseEvents, tallyAndFinalize, reportFriendlyKill, setBotPlan, botsCatchUp, asBackupMaster } from "../web3/chain";
+import { callMeeting, castVote, fetchStatuses, getRoom, parseEvents, tallyAndFinalize, reportFriendlyKill, setBotPlan, botsCatchUp, asBackupMaster, botsVote } from "../web3/chain";
 import { ensureActed, finish, nextRound, checkpoint, scheduleDummyAct } from "./round";
 import { endBecauseVotedOut } from "./gameover";
 import { splash, hideSplash } from "../ui/hud";
 import { UI } from "../story";
+import { lt } from "../i18n/logs";
 import { sfx, cineSfx } from "../audio";
 import { NET, isMaster, isHuman } from "../net/state";
 import { netSend } from "../net/net";
@@ -178,6 +179,9 @@ async function openOnChain(): Promise<boolean> {
     syncRoster();
     if (G.ghost && !wasGhost) { $("#skip").style.display = "none"; $("#mstat").textContent = UI.spectating; void vote(abstain()); }   // chính bạn bị giết bí mật: chuyển sang khán giả
     else { const ms = $("#mstat"); if (ms.textContent === UI.callChain) ms.textContent = G.ghost ? UI.spectating : ""; }
+    // PvP: bot ballots are random (botPlan = null) and do not depend on the debate -> send them NOW, in the background, instead of after the clock hits 0
+    // (botsVote only acts for the driver and skips bots that already voted, so tallyAndFinalize later finds nothing left to do).
+    if (NET.on) void (async () => { await sleep(15000); if (G.phase === "meet") await botsVote(); })().catch(() => {});
     return true;
   } catch { abortMeeting(); return false; }
 }
@@ -223,10 +227,29 @@ let autoVote = true, lastChoice: number | null = null, meetEnd = 0;
 const abstain = () => (ctx.opGame ? null : NO_TARGET);
 
 /** tallyVotes is refused until everyone voted or the deadline passed (block time can lag our clock a little): wait and retry. */
+/** While the tally runs on-chain (several tx + KMS): the log says what is going on. The contract counts everything in ONE encrypted pass, so the "soldier by soldier" lines are only a narration (ballots are sealed: nobody knows whose is whose). */
+function startCountToasts(): () => void {
+  let on = true;
+  void (async () => {
+    toast(lt("📋 Vote closed — counting the ballots…"));
+    const names = entities.filter((e) => !e.dead && !e.out && !(e.i === G.slot && G.ghost)).map((e) => NAMES[e.i]).sort(() => Math.random() - 0.5);
+    for (const n of names) { await sleep(1600 + Math.random() * 900); if (!on) return; toast(lt("📋 Counting {0}'s ballot…", n)); }
+  })();
+  return () => { on = false; };
+}
+/** Wait (silently) until the CHAIN's own clock has passed the vote deadline. The meeting clock on screen starts before callMeeting is mined, so at "0 s" the chain is usually still inside its 100 s:
+ *  trying tallyVotes then only produces a failed tx + a red toast every second. */
+async function waitVoteDeadline() {
+  try {
+    const dl = Number((await getRoom()).voteDeadline), pv = ctx.game.runner.provider!;
+    const first = await pv.getBlock("latest"); if (first && Number(first.timestamp) < dl) toast(lt("⏳ Waiting for the chain's clock to close the vote (~{0}s)…", Math.max(1, dl - Number(first.timestamp))));
+    for (let k = 0; k < 300; k++) { const b = await pv.getBlock("latest"); if (!b || Number(b.timestamp) >= dl) return; await sleep(600); }
+  } catch { /* any problem: just fall back to the plain retry loop below */ }
+}
 async function tallyRetry() {
-  for (let k = 0; k < 30; k++) {
-    try { return await tallyAndFinalize(); }
-    catch (e: any) { if (!/still open/i.test(String(e.reason || e.shortMessage || e.message))) throw e; await sleep(4000); }
+  for (let k = 0; k < 120; k++) {   // fallback loop: 1 s per try (was 4 s x 30)
+    try { return await tallyAndFinalize(); }   // first try is immediate: it succeeds at once when everybody already voted (or solo operator)
+    catch (e: any) { if (!/still open/i.test(String(e.reason || e.shortMessage || e.message))) throw e; if (!k) await waitVoteDeadline(); else await sleep(1000); }
   }
   throw new Error("The vote is still open on-chain — try again in a moment.");
 }
@@ -236,7 +259,7 @@ async function tallyRetry() {
  *  chờ xác nhận on-chain; đúng lúc giao dịch trả ai bị loại thì người cầm phiếu công bố, cả nhóm lột đồ, trói vào gốc cây và xử bắn. */
 async function vote(t: number | null) {
   if (G.voted) return; G.voted = true; lastChoice = t;
-  let trib: ReturnType<typeof beginTribunal> | null = null;
+  let trib: ReturnType<typeof beginTribunal> | null = null, stopCount = () => {};
   try {
     if (!G.ghost) $("#mstat").textContent = UI.callChain;
     if (!(await meetReady)) return;   // chuỗi chưa mở họp xong: phiếu / kiểm phiếu phải đợi; lỗi -> abortMeeting đã đưa ván về trạng thái chơi
@@ -251,8 +274,10 @@ async function vote(t: number | null) {
     $("#mstat").textContent = UI.tally;
     stopDebate(); hide("#meet"); unmountStage();
     trib = beginTribunal();   // clip chờ kết quả: chạy song song với giao dịch kiểm phiếu
+    stopCount = startCountToasts();
     const drv = NET.on ? meetingDriver() : null;
     const ev = NET.on ? await pvpMeetingResult(drv === "master" ? () => tallyRetry() : drv === "standin" ? () => asBackupMaster(() => tallyRetry()) : null) : parseEvents(await tallyRetry());
+    stopCount();
     const ej = ev.find((x: any) => x.name === "PlayerEjected"), end = ev.find((x: any) => x.name === "GameEnded");
     const slot = ej ? Number(ej.args.slotId) : null;
     if (ej && ej.args.wasImpostor) emit({ type: "vote:spyEjected" });
@@ -262,6 +287,7 @@ async function vote(t: number | null) {
     if (slot !== null) { const e = entities[slot]; G.dead.add(slot); e.out = true; e.g.visible = false; }
     if (end) finish(Number(end.args.winner)); else nextRound();
   } catch (e: any) {
+    stopCount();
     // Never loop: stop auto-voting and offer a manual retry button. Giao dịch lỗi -> dừng phiên tòa, mở lại màn họp.
     if (trib) { trib.abort(); mountStage($("#meet"), $("#mrow"), $<HTMLCanvasElement>("#mcv"), (i) => entities[i].dead || entities[i].out || (entities[i].i === G.slot && G.ghost)); show("#meet"); }
     autoVote = false; G.voted = false; toast("✗ " + String(e.reason || e.shortMessage || e.message || e).slice(0, 120));
