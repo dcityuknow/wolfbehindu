@@ -1,5 +1,5 @@
 import { $ } from "./dom";
-import { t } from "../i18n";
+import { t, locale } from "../i18n";
 import { loginWallet, loginGuest } from "../web3/wallet";
 import { guestMode, setGuestMode, hasGuestKey, exportGuestKey, importGuestKey } from "../web3/guestwallet";
 import { getEthProvider } from "../web3/provider";
@@ -24,7 +24,7 @@ export const walletPanelHtml = () => `
  <div id="gwOff"><p class="dim">${t("gw.intro")}</p><button id="gwConn" class="big">${t("gw.connect")}</button> <button id="gwGuest" class="big g">${t("gw.guest")}</button><p class="dim">${t("gw.guestnote")}</p></div>
  <div id="gwOn" style="display:none">
   <div class="gwad"><span class="l" id="gwMainL">${t("gw.main")}</span><code id="gwMain"></code></div>
-  <div id="gwKeys" style="display:none"><p class="dim">${t("gw.guestwarn")}</p><button id="gwExp" class="g sm">${t("gw.exportkey")}</button> <button id="gwImp" class="g sm">${t("gw.importkey")}</button></div>
+  <div id="gwKeys" style="display:none"><p class="dim">${t("gw.guestwarn")}</p><button id="gwExp" class="g sm">${t("gw.exportkey")}</button> <button id="gwImp" class="g sm">${t("gw.importkey")}</button> <button id="gwLeave" class="g sm">${t("gw.leave")}</button></div>
   <div class="gwad"><span class="l">${t("gw.game")}</span><code id="gwAddr"></code><button id="gwCopy" class="g sm">${t("gw.copy")}</button></div>
   <div class="gwsec">${t("gw.assets")}<button id="gwRef" class="g sm" aria-label="refresh">↻</button></div>
   <div class="gwrow"><div class="gwic">${ICO_ETH}</div><div class="gwnm"><b>ETH</b><small>${t("gw.ethsub")}</small></div><div class="gwbl"><b id="gwEth">…</b></div><div class="gwbt"><button id="gwTop" class="gwb">＋ ${guestMode() ? GUEST_FUND : FUND}</button><button id="gwEOut" class="gwb g" title="${t("gw.eout")}">${t("gw.wd")}</button></div></div>
@@ -61,6 +61,35 @@ export function mountWalletPanel() {
     const k = prompt(t("gw.importprompt")); if (!k) return;
     try { importGuestKey(k); } catch { note("✗ " + t("gw.badkey")); return; }
     location.reload();   // nạp lại để ví game đổi theo khoá mới
+  };
+  // Thoát ví khách → hộp cảnh báo bắt buộc: phải sao chép khoá + tick "đã lưu" mới cho thoát. Khoá khách vẫn còn trong trình duyệt (chỉ tắt chế độ khách),
+  // nhưng xoá dữ liệu trang là mất vĩnh viễn ví khách + đồ trong đó. Nạp lại trang để ví game / hồ sơ của ví khách bị xoá sạch khỏi bộ nhớ.
+  $("#gwLeave").onclick = () => {
+    const bg = document.createElement("div");
+    bg.style.cssText = "position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:#000b;padding:16px;box-sizing:border-box";
+    const box = document.createElement("div");
+    box.style.cssText = "max-width:420px;width:100%;max-height:calc(100dvh - 32px);max-height:calc(100vh - 32px);overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box;background:#12183f;border:1px solid #ff6b6b;border-radius:14px;padding:18px;color:#e8ecff;font-size:14px;line-height:1.5;box-shadow:0 10px 40px #000a";
+    box.dir = locale.lang === "ar" ? "rtl" : "ltr";
+    box.innerHTML = `<h3 style="margin:0 0 8px;color:#ff8f8f">⚠ ${t("gw.lv.title")}</h3>
+      <p style="margin:0 0 8px">${t("gw.lv.body")}</p>
+      <p style="margin:0 0 12px"><b>${t("gw.lv.ask")}</b></p>
+      <button id="lvCopy" class="g sm">${t("gw.exportkey")}</button> <span id="lvMsg" class="dim"></span>
+      <label style="display:flex;gap:8px;align-items:flex-start;margin:14px 0;cursor:pointer"><input type="checkbox" id="lvChk" style="margin-top:1px;width:22px;height:22px;flex:none"><span>${t("gw.lv.check")}</span></label>
+      <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button id="lvNo" class="g sm">${t("gw.lv.cancel")}</button><button id="lvOk" class="gwb" disabled style="opacity:.45">${t("gw.lv.ok")}</button></div>`;
+    bg.appendChild(box); document.body.appendChild(bg);
+    const q = <T extends HTMLElement>(id: string) => box.querySelector<T>("#" + id)!;
+    const close = () => { bg.remove(); document.removeEventListener("keydown", onKey); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+    document.addEventListener("keydown", onKey);
+    bg.onclick = (e) => { if (e.target === bg) close(); };
+    q("lvNo").onclick = close;
+    q("lvCopy").onclick = async () => {
+      const k = exportGuestKey();
+      try { await navigator.clipboard.writeText(k); q("lvMsg").textContent = t("gw.keycopied"); } catch { prompt(t("gw.exportkey"), k); }
+    };
+    const chk = q<HTMLInputElement>("lvChk"), ok = q<HTMLButtonElement>("lvOk");
+    chk.onchange = () => { ok.disabled = !chk.checked; ok.style.opacity = chk.checked ? "1" : ".45"; };
+    ok.onclick = () => { if (!chk.checked) return; setGuestMode(false); ctx.guest = false; location.reload(); };
   };
   $("#gwCopy").onclick = async () => { try { await navigator.clipboard.writeText(addr); note(t("gw.copied", short(addr))); } catch { note(addr); } };
   $("#gwRef").onclick = () => busy("…", async () => { await refresh(); note(""); });
