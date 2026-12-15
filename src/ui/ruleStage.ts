@@ -459,7 +459,34 @@ function clip7(E: Env): Clip {
 /* ───────────── chạy: một vòng rAF chung, chỉ dựng + render cảnh của thẻ đang nhìn thấy ───────────── */
 const MAKE: Record<number, (E: Env) => Clip> = { 1: clip1, 2: clip2, 3: clip3, 4: clip4, 5: clip5, 6: clip6, 7: clip7 };
 export const hasClip = (n: number) => !!MAKE[n];
-export const clipHtml = (n: number) => (MAKE[n] ? `<div class="clipw"><canvas class="clip" data-c="${n}" width="${RW}" height="${RH}" aria-hidden="true"></canvas><button class="clipfs" type="button" title="Fullscreen" aria-label="Fullscreen">⛶</button></div>` : "");
+/* Thẻ 1–6: phim quay sẵn từ engine thật (film/studio.ts → public/film/). Phụ đề vẫn theo ngôn ngữ người chơi. [giây bắt đầu, khoá i18n] */
+const CAPS: Record<number, [number, string][]> = {
+  1: [[5, "clip.1.spy"]], 2: [[2.8, "clip.2.body"], [5, "clip.2.meet"], [6.6, "clip.2.vote"]],
+  3: [[2, "clip.3.stab"], [5.4, "clip.3.burrow"], [7, "clip.3.alibi"]], 4: [], 5: [[3.6, "clip.5.ouch"]],
+  6: [[0, "clip.6.a"], [1.6, "clip.6.b"], [3.4, "clip.6.c"], [5.6, "clip.6.d"]],
+};
+/* Phím hiện trên phim: [từ giây, đến giây, phím đang bấm, ...các phím cùng hiển thị] */
+const KEYS: Record<number, [number, number, string, ...string[]][]> = {
+  2: [[0, 2.5, "E"]], 3: [[3.2, 4.8, "Q"]], 6: [[0, 1.6, "E"]],
+  4: [[0, 3, "WASD", "SPACE", "V"], [3, 5, "SPACE", "WASD", "V"], [5, 6.3, "WASD", "SPACE", "V"], [6.3, 8, "V", "WASD", "SPACE"]],
+};
+function keyCaps(n: number, at: number) {
+  const k = KEYS[n]?.find(([a, b]) => at >= a && at < b); if (!k) return "";
+  const [, , on, ...rest] = k, order = ["WASD", "SPACE", "V", "E", "Q"];
+  return [on, ...rest].sort((a, b) => order.indexOf(a) - order.indexOf(b)).map((x) =>
+    `<span style="display:inline-block;margin-right:6px;padding:3px 10px;border-radius:6px;border:2px solid #fff;font:700 13px system-ui,sans-serif;${x === on ? "background:#ffd23f;color:#111" : "background:rgba(0,0,0,.55);color:#fff"}">${x === "WASD" ? "W A S D" : x}</span>`).join("");
+}
+const filmHtml = (n: number) => `<div class="clipw" style="position:relative"><video class="film" data-c="${n}" src="film/rule${n}.mp4" poster="film/rule${n}.jpg" muted loop playsinline preload="none" style="display:block;width:100%;aspect-ratio:854/480;cursor:pointer"></video><div class="filmcap" style="position:absolute;left:0;right:0;bottom:2.5%;text-align:center;color:#fff;font:600 14px system-ui,sans-serif;letter-spacing:.06em;pointer-events:none"></div><div class="filmkeys" style="position:absolute;left:3%;top:2%;pointer-events:none"></div></div>`;
+function mountFilms(root: ParentNode) {
+  const io = new IntersectionObserver((es) => { for (const e of es) { const v = e.target as HTMLVideoElement; if (e.isIntersecting) void v.play().catch(() => {}); else v.pause(); } }, { threshold: 0.25 });
+  root.querySelectorAll<HTMLVideoElement>("video.film").forEach((v) => {
+    if (v.dataset.on) return; v.dataset.on = "1"; io.observe(v);
+    const cap = v.nextElementSibling as HTMLElement;
+    v.addEventListener("timeupdate", () => { const c = CAPS[Number(v.dataset.c)]?.filter(([a]) => v.currentTime >= a).pop(); cap.textContent = c ? tr(c[1]) : ""; const kh = cap.nextElementSibling as HTMLElement, h = keyCaps(Number(v.dataset.c), v.currentTime); if (kh.innerHTML !== h) kh.innerHTML = h; });
+    v.addEventListener("click", () => { if (document.fullscreenElement) void document.exitFullscreen(); else if ("requestFullscreen" in v.parentElement!) void v.parentElement!.requestFullscreen(); else (v as any).webkitEnterFullscreen?.(); });
+  });
+}
+export const clipHtml = (n: number) => (CAPS[n] ? filmHtml(n) : MAKE[n] ? `<div class="clipw"><canvas class="clip" data-c="${n}" width="${RW}" height="${RH}" aria-hidden="true"></canvas><button class="clipfs" type="button" title="Fullscreen" aria-label="Fullscreen">⛶</button></div>` : "");
 
 const clips = new Map<number, Clip>(), seen = new Set<HTMLCanvasElement>(), shown = new Set<HTMLCanvasElement>();
 let raf = 0, io: IntersectionObserver | null = null, last = 0, E0: Env | null = null;
@@ -491,9 +518,11 @@ function frame(now: number) {
 const calm = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 /** Gắn video vào mọi <canvas class="clip"> trong root (gọi sau khi chèn HTML của thẻ). Không có WebGL → ẩn canvas, thẻ vẫn còn chữ. */
 export function mountClips(root: ParentNode = document) {
+  mountFilms(root);
   const cvs = Array.from(root.querySelectorAll<HTMLCanvasElement>("canvas.clip")); if (!cvs.length) return;
   // bấm vào video (hoặc nút ⛶) = xem toàn màn hình thật; bấm lần nữa / Esc để thoát
   root.querySelectorAll<HTMLElement>(".clipw").forEach((w) => {
+    if (!w.querySelector("canvas")) return;
     const cv = w.querySelector("canvas")!, go = () => { try { if (document.fullscreenElement) void document.exitFullscreen(); else void (cv.requestFullscreen ?? (cv as any).webkitRequestFullscreen)?.call(cv); } catch { /* bỏ qua */ } };
     cv.addEventListener("click", go); w.querySelector(".clipfs")!.addEventListener("click", go);
   });
