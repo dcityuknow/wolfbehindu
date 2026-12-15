@@ -6,7 +6,14 @@ export const canvasEl = document.getElementById("c") as HTMLCanvasElement;
 /** Điện thoại / máy tính bảng (màn cảm ứng): giảm tải GPU. PC (chuột) giữ nguyên 100% như cũ. */
 export const MOBILE_GFX = typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches;
 export const renderer = new THREE.WebGLRenderer({ canvas: canvasEl, antialias: !MOBILE_GFX, ...(MOBILE_GFX ? { powerPreference: "high-performance" as const } : {}) });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));   // độ phân giải: giữ nguyên như bản gốc (cả PC lẫn mobile)
+/** iPhone / iPad: Safari TỰ ĐÓNG trang (tải lại rồi báo lỗi) khi dùng quá nhiều bộ nhớ. Game dựng trang rộng ~1600px (viewport meta) mà iOS luôn báo dpr = 2–3 → canvas ~3200×1450 (≈4,6 triệu điểm ảnh) + bóng đổ + render target kính ngắm = vượt ngưỡng.
+ *  Chỉ iOS bị chặn ở ~1,4 triệu điểm ảnh (≈ ratio 1.1). Android và PC KHÔNG đổi. */
+const IOS = typeof navigator !== "undefined" && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
+const pixelRatio = () => {
+  const base = Math.min(devicePixelRatio, 2);
+  return IOS ? Math.max(0.75, Math.min(base, Math.sqrt(1_400_000 / Math.max(1, innerWidth * innerHeight)))) : base;
+};
+renderer.setPixelRatio(pixelRatio());
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = MOBILE_GFX ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 export const scene = new THREE.Scene();
 export const camera = new THREE.PerspectiveCamera(70, 1, 0.04, 700);   // near 0,04 (trước 0,1): thêm một lớp an toàn khi sát vách; độ chính xác độ sâu vẫn đủ cho far 700
@@ -83,6 +90,7 @@ const orb = (r: number, col: number, x: number, y: number, z: number) => { const
 export const sunOrb = orb(14, 0xfff6c8, 230, 190, 150);
 
 function resize() {
+  if (IOS) renderer.setPixelRatio(pixelRatio());   // iOS: tính lại sau khi viewport meta áp xong / xoay màn hình
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
 }
