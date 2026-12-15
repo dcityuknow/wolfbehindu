@@ -5,7 +5,7 @@
 // Cấu hình trong .env (cùng thư mục với package.json):
 //   FAUCET_KEY=0x…            (BẮT BUỘC để bật faucet — ví quỹ RIÊNG, chỉ để vài ETH test, KHÔNG dùng khoá deploy/keeper)
 //   FAUCET_ETH=0.005          (mỗi lần xin)           FAUCET_WAIT_H=48   (giờ chờ giữa 2 lần, mỗi IP và mỗi địa chỉ)
-//   FAUCET_DAY_ETH=1.5        (trần tổng mỗi ngày)    FAUCET_MIN_BAL=0.002 (ví game đã có ≥ mức này thì không cấp)
+//   FAUCET_DAY_ETH=1.5        (trần tổng mỗi ngày)    FAUCET_MIN_BAL=0.001 (ví game đã có ≥ mức này thì không cấp)
 //   FAUCET_LOW_ETH=0.05       (ví quỹ dưới mức này thì in cảnh báo)   FAUCET_ON=0 (tắt khẩn cấp)
 //   TURNSTILE_SECRET=…        (tuỳ chọn: bật captcha Cloudflare; site key đặt ở src/config/faucet.json)
 //   RPC_URL=…                 (tuỳ chọn)
@@ -19,7 +19,7 @@ const env = process.env;
 const AMOUNT = ethers.parseEther(env.FAUCET_ETH || "0.002");
 const WAIT = Number(env.FAUCET_WAIT_H || 48) * 3600e3;
 const DAY_CAP = ethers.parseEther(env.FAUCET_DAY_ETH || "1.5");
-const HAS_GAS = ethers.parseEther(env.FAUCET_MIN_BAL || "0.002");
+const HAS_GAS = ethers.parseEther(env.FAUCET_MIN_BAL || "0.001");
 const LOW = ethers.parseEther(env.FAUCET_LOW_ETH || "0.05");
 const FILE = env.FAUCET_FILE || path.join(process.cwd(), "data", "faucet.json");
 const provider = new ethers.JsonRpcProvider(env.RPC_URL || env.RPC || "https://ethereum-sepolia-rpc.publicnode.com", 11155111, { staticNetwork: true });
