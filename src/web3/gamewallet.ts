@@ -33,6 +33,14 @@ const kAddr = (a: string) => "li_gw2_addr_" + a.toLowerCase();
 let wallet: ethers.Wallet | null = null, owner = "";
 /** drift = địa chỉ ví game lần này khác lần trước của cùng ví chính (ví ký không cố định). */
 export const gwState = { drift: false };
+/** Nơi nhận log gas để hiện lên game (chain.ts gắn toast vào). */
+export const gasLog: { fn: (m: string) => void } = { fn: (m) => console.info(m) };
+/** Claim faucet (khách) / xin ví chính nạp, có log trước và sau. */
+async function topUpLogged(run: () => Promise<void>, note: (m: string) => void) {
+  note(lt(ctx.guest ? "⛽ Claiming free ETH from the faucet automatically…" : "⛽ Asking your main wallet to top up the game wallet…"));
+  try { await run(); } catch (e: any) { note(lt("✗ Top-up failed: {0}", String(e?.shortMessage || e?.message || e))); throw e; }
+  note(lt("✓ ETH received by the game wallet"));
+}
 
 export const gwMessage = (account: string) => [
   "Lost Island - game wallet", "",
@@ -88,10 +96,22 @@ export function leanGas(w: ethers.Wallet, fees: FeeSrc = liveFees, fund: (to: st
       if (!isFunds(e)) throw e;
       const bal = await provider.getBalance(w.address), lim = tx.gasLimit != null ? BigInt(tx.gasLimit as ethers.BigNumberish) : 0n, mf = tx.maxFeePerGas != null ? BigInt(tx.maxFeePerGas as ethers.BigNumberish) : 0n;
       const need = lim > 0n && mf > 0n ? lim * mf + BigInt((tx.value as ethers.BigNumberish) ?? 0) : bal + ethers.parseEther(FUND);
+      gasLog.fn(lt("⚠ Not enough gas fee: game wallet has {0} ETH, needs {1} ETH", eth3(bal), eth3(need)));
+      // Số dư vẫn đủ trả giá gas THẬT, chỉ thiếu phần giữ trước → hạ maxFeePerGas vừa với ví và gửi lại, không cần xin thêm ETH (faucet khách chỉ cấp 1 lần / 48h).
+      const value = BigInt((tx.value as ethers.BigNumberish) ?? 0);
+      if (lim > 0n && bal > value) {
+        const fit = (bal - value) / lim, base = (await fees().catch(() => null))?.base;
+        if (base != null && fit < mf && fit >= (base * 3n) / 2n) {
+          const oldTip = BigInt((tx.maxPriorityFeePerGas as ethers.BigNumberish) ?? 0), room = fit - base;
+          gasLog.fn(lt("⚙ Lowering the max fee to fit the balance, resending…"));
+          try { return await send({ ...tx, maxFeePerGas: fit, maxPriorityFeePerGas: oldTip < room ? oldTip : room }); }
+          catch (e1) { if (!isFunds(e1)) throw e1; }
+        }
+      }
       const miss = need > bal ? need - bal : 0n, top = miss + AUTOFUND_EXTRA;
       console.warn("[gas] ví " + w.address + " thiếu ETH: có " + eth3(bal) + ", cần " + eth3(need) + " (gasLimit " + lim + ", maxFee " + mf + " wei)");
       if (top > MAX_AUTOFUND) throw new Error(lt("Game wallet {0} is low on ETH: has {1}, needs {2}. Top up the game wallet or try again later.", short(w.address), eth3(bal), eth3(need)));
-      funding ??= fund(w.address, top).finally(() => { funding = null; });
+      funding ??= topUpLogged(() => fund(w.address, top), gasLog.fn).finally(() => { funding = null; });
       await funding;
       for (let i = 0; i < 20 && (await provider.getBalance(w.address)) < need; i++) await new Promise((r) => setTimeout(r, 1000));
       try { return await send(tx); }
@@ -185,9 +205,9 @@ export async function ensureGas(onNote: (m: string) => void = () => {}) {
   const w = await unlockGameWallet();
   const min = minGas();
   if ((await provider.getBalance(w.address)) >= min) { await unstickGameWallet(onNote).catch((e) => console.warn("[unstick]", e)); return; }
-  onNote(lt("⛽ Funding game wallet…"));
+  onNote(lt("⚠ Not enough gas fee: game wallet has {0} ETH, needs {1} ETH", eth3(await provider.getBalance(w.address)), eth3(min)));
   try {
-    await (await ctx.mainSigner.sendTransaction({ to: w.address, value: ethers.parseEther(fundAmount()) })).wait();   // khách: mainSigner giả → faucet backend gửi ETH
+    await topUpLogged(async () => { await (await ctx.mainSigner.sendTransaction({ to: w.address, value: ethers.parseEther(fundAmount()) })).wait(); }, onNote);   // khách: mainSigner giả → faucet backend gửi ETH
     for (let i = 0; i < 40 && (await provider.getBalance(w.address)) < min; i++) await new Promise((r) => setTimeout(r, 1000));   // RPC công cộng có thể trễ
   } catch (e) {
     // Nạp thất bại (vd faucet 429 "đã xin trong 48h"). Nếu ví game vẫn còn đủ gas tối thiểu (Sepolia gas rẻ: mint/approve/wrap chỉ tốn ~0.0001–0.0003 ETH) thì KHÔNG chặn người chơi.

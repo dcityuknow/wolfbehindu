@@ -5,11 +5,12 @@ import { Contract } from "ethers";
 import { emit, txUrl, shortHash } from "./events";
 import { encrypt8, encryptMany, userDecrypt, publicDecryptPending, publicDecryptValues, errDetail } from "./fhe";
 import { toast } from "../ui/dom";
-import { fillNonce, provider as rpc } from "./gamewallet";
+import { fillNonce, gasLog, provider as rpc } from "./gamewallet";
 import { NAMES } from "../config";
 import { showCrypt, wantsFx } from "../ui/cryptFx";
 import { NO_TARGET } from "../config";
 
+gasLog.fn = (m) => toast(m);
 let queue: Promise<unknown> = Promise.resolve();
 /** Nhãn giao dịch → bước (để màn cuối game giải thích từng giao dịch bằng ngôn ngữ người chơi). */
 const STEP: Record<string, string> = { "Prove your death (FHE)": "req", "Submit death proof": "submit", "Unlock roles (FHE public decrypt)": "reveal", "Record your death on-chain": "exec" };
