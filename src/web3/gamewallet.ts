@@ -111,6 +111,17 @@ export function leanGas(w: ethers.Wallet, fees: FeeSrc = liveFees, fund: (to: st
       gasLog.fn(lt("⚠ Not enough gas fee: game wallet has {0} ETH, needs {1} ETH", eth3(bal), eth3(need)));
       // Số dư vẫn đủ trả giá gas THẬT, chỉ thiếu phần giữ trước → hạ maxFeePerGas vừa với ví và gửi lại, không cần xin thêm ETH (faucet khách chỉ cấp 1 lần / 48h).
       const value = BigInt((tx.value as ethers.BigNumberish) ?? 0);
+      // gasLimit CHƯA đặt (vd lượt 10 nước đi của AI): RPC tính trần gas theo số dư ÷ maxFee. maxFee sàn 0.1 gwei cao gấp ~50 lần baseFee Sepolia thật
+      // (~0.002 gwei) nên ví 0.0019 ETH cũng bị "insufficient funds" dù cả trận chỉ tốn ~0.0001. → gửi lại với maxFee sát baseFee (×1.5), KHÔNG xin faucet.
+      if (lim === 0n && bal > value) {
+        const base = (await fees().catch(() => null))?.base;
+        if (base != null && (base * 3n) / 2n < mf) {
+          const low = (base * 3n) / 2n, oldTip = BigInt((tx.maxPriorityFeePerGas as ethers.BigNumberish) ?? 0), room = low - base;
+          gasLog.fn(lt("⚙ Lowering the max fee to fit the balance, resending…"));
+          try { return await send({ ...tx, maxFeePerGas: low, maxPriorityFeePerGas: oldTip < room ? oldTip : room }); }
+          catch (e1) { if (!isFunds(e1)) throw e1; }
+        }
+      }
       if (lim > 0n && bal > value) {
         const fit = (bal - value) / lim, base = (await fees().catch(() => null))?.base;
         if (base != null && fit < mf && fit >= (base * 3n) / 2n) {
