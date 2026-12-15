@@ -136,8 +136,23 @@ html.touch .rpg{display:flex}
   // nằm ngang → dựng trang rộng như màn máy tính (cao ~640) rồi trình duyệt tự thu nhỏ: menu + HUD giống hệt bản PC
   const vp = document.querySelector<HTMLMetaElement>('meta[name="viewport"]')!;
   let vpW = 0;
+  // Toàn màn hình làm đổi tỉ lệ khung (thanh trình duyệt biến mất) → nếu cứ tính theo tỉ lệ thì layout bị co hẹp, chữ to lên và nút xuống dòng.
+  // Nên: ghi nhớ độ rộng layout đo được khi CHƯA toàn màn hình, rồi toàn màn hình dùng lại đúng độ rộng đó (chữ giữ nguyên như chế độ thường).
+  const BASE_KEY = "si_vpw";
+  let baseW = 0;
+  try { baseW = +(localStorage.getItem(BASE_KEY) || 0); } catch { /* bỏ qua */ }
+  if (!(baseW >= 900 && baseW <= 2600)) baseW = 1600;   // chưa đo được (vào thẳng toàn màn hình) → dùng cỡ mặc định gần với chế độ thường
+  const isFull = () => !!(document.fullscreenElement || (document as any).webkitFullscreenElement);
   const fit = (portrait: boolean) => {
-    const w = portrait ? 0 : Math.round((640 * innerWidth) / innerHeight);
+    let w = 0;
+    if (!portrait) {
+      const natural = Math.round((640 * innerWidth) / innerHeight);
+      if (isFull()) w = Math.max(baseW, natural);
+      else {
+        w = natural;
+        if (Math.abs(natural - baseW) >= 24) { baseW = natural; try { localStorage.setItem(BASE_KEY, String(natural)); } catch { /* bỏ qua */ } }
+      }
+    }
     if (Math.abs(w - vpW) < 24) return;
     vpW = w; vp.content = `width=${w || "device-width"},${w ? "" : "initial-scale=1,"}maximum-scale=1,user-scalable=no,viewport-fit=cover`;
   };
