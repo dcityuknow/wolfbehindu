@@ -4,7 +4,7 @@ import { lt } from "../i18n/logs";
 import { Contract } from "ethers";
 import { emit, txUrl, shortHash } from "./events";
 import { encrypt8, encryptMany, userDecrypt, publicDecryptPending, publicDecryptValues, errDetail } from "./fhe";
-import { toast } from "../ui/dom";
+import { toast, sleep } from "../ui/dom";
 import { fillNonce, gasLog, provider as rpc } from "./gamewallet";
 import { NAMES } from "../config";
 import { showCrypt, wantsFx } from "../ui/cryptFx";
@@ -155,13 +155,44 @@ export const botsVote = () => serial(async () => {
     await sendBatches(n, (left) => `🪖 AI soldiers cast their secret votes — ${left} to vote`, () => op().runBotVotes(ctx.roomId));
   }
 });
+/** The contract refuses act / callMeeting / completeTask while a public decryption is pending ("Decryption pending": victory check or death proof,
+ *  a 2-step flow: request -> KMS -> submit, ~5-10 s). Opening the campfire meeting right after a task / kill used to collide with it -> "rejected this move" -> meeting cancelled.
+ *  So: remember the in-flight flows, wait for them (and, if nobody is finishing a pending one, finish it ourselves), and retry once. */
+const flights = new Set<Promise<unknown>>();
+const flight = <T,>(p: Promise<T>): Promise<T> => { flights.add(p); const done = () => { flights.delete(p); }; p.then(done, done); return p; };
+async function finishStalePending(kind: number) {
+  const d = await publicDecryptPending();
+  if (kind === 1) await tx("Submit proof", () => op().submitCheckpoint(ctx.roomId, d.abiEncodedClearValues, d.decryptionProof));
+  else if (kind === 3) await tx("Submit death proof", () => op().submitDeathProof(ctx.roomId, d.abiEncodedClearValues, d.decryptionProof));
+}
+async function clearPending(maxMs = 30000) {
+  await Promise.allSettled([...flights]);   // our own victory check / death proof first
+  const t0 = Date.now();
+  for (;;) {
+    const kind = Number((await getRoom()).pendingKind); if (!kind) return;
+    if (Date.now() - t0 > 8000) { try { await finishStalePending(kind); } catch { /* someone else submitted it first */ } }   // PvP: another player started it and went silent
+    if (Date.now() - t0 > maxMs) return;
+    await sleep(1200);
+  }
+}
+/** tx() that first waits out any pending decryption, and retries ONCE if the contract still bounced it because one started in between. */
+async function txAfterPending(label: string, fn: () => Promise<any>) {
+  await clearPending();
+  try { return await tx(label, fn); }
+  catch (e: any) {
+    if (e?.code !== "CALL_EXCEPTION") throw e;
+    if (!Number((await getRoom().catch(() => ({ pendingKind: 0 }))).pendingKind)) throw e;   // a different revert: do not retry
+    await clearPending();
+    return tx(label + " (retry)", fn);
+  }
+}
 export async function secretAct(target: number = NO_TARGET) {
   await botsCatchUp();
   const e = await encrypt8(target, actAddr());
-  return tx("Action (encrypted)", () => actGame().executeSecretKill(ctx.roomId, e.handles[0], e.inputProof));
+  return txAfterPending("Action (encrypted)", () => actGame().executeSecretKill(ctx.roomId, e.handles[0], e.inputProof));
 }
-export const completeTask = () => tx("Complete task (on-chain)", () => actGame().completeTask(ctx.roomId));
-export const callMeeting = async () => { await botsCatchUp(); return tx("Open meeting (on-chain)", () => op().callMeeting(ctx.roomId)); };
+export const completeTask = () => txAfterPending("Complete task (on-chain)", () => actGame().completeTask(ctx.roomId));
+export const callMeeting = async () => { await botsCatchUp(); return txAfterPending("Open meeting (on-chain)", () => op().callMeeting(ctx.roomId)); };
 export const getRoom = () => ctx.game.getRoom(ctx.roomId);
 export async function castVote(target: number) {
   const e = await encrypt8(target, actAddr());
@@ -179,7 +210,8 @@ export async function finalizeTallyOnly() {
   const d = await publicDecryptPending();
   return tx("Submit decryption proof", () => op().finalizeTally(ctx.roomId, d.abiEncodedClearValues, d.decryptionProof));
 }
-export async function checkpointOnChain() {
+export const checkpointOnChain = () => flight(checkpointFlow());
+async function checkpointFlow() {
   await botsCatchUp();
   await tx("Check victory (FHE)", () => op().requestCheckpoint(ctx.roomId));
   const d = await publicDecryptPending();
@@ -207,7 +239,8 @@ export async function revealAllRoles(n: number): Promise<number[]> {
 
 /** VERIFIABLE assassination: the contract makes YOUR encrypted status public, the KMS decrypts + signs it, the contract checks the signatures
  *  and only then ends the game. Nothing here is taken on the client's word. */
-export async function proveDeath() {
+export const proveDeath = () => flight(proveDeathFlow());
+async function proveDeathFlow() {
   await tx("Prove your death (FHE)", () => new Contract(ctx.address, REVEAL_ABI, ctx.opGame?.runner ?? ctx.signer).requestDeathProof(ctx.roomId));   // session wallet when available: no popup
   const d = await publicDecryptPending();
   const c = new Contract(ctx.address, REVEAL_ABI, ctx.opGame?.runner ?? ctx.signer);
