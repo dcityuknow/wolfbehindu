@@ -17,10 +17,14 @@ function init() {
 #tc b{position:absolute;pointer-events:auto;touch-action:none;display:flex;align-items:center;justify-content:center;width:52px;height:52px;border-radius:50%;background:#0008;border:1px solid #fff5;color:#fff;font:600 22px system-ui}
 #tc b.on{background:#d9a52acc}
 #jz{position:absolute;left:0;bottom:0;width:38%;height:64%;pointer-events:auto;touch-action:none;zoom:1!important}
-#stk{position:absolute;left:calc(30px + env(safe-area-inset-left));bottom:30px;width:150px;height:150px;border-radius:50%;background:#ffffff1f;border:2px solid #fff7;pointer-events:none;opacity:.55;zoom:1!important}
+#stk{position:absolute;left:calc(30px + env(safe-area-inset-left));bottom:24px;width:190px;height:190px;border-radius:50%;background:#ffffff1f;border:2px solid #fff7;pointer-events:none;opacity:.55;zoom:1!important}
 #stk.on{opacity:1}
-#stk u{position:absolute;left:43px;top:43px;width:64px;height:64px;border-radius:50%;background:#fffc}
+#stk u{position:absolute;left:55px;top:55px;width:80px;height:80px;border-radius:50%;background:#fffc}
 html.touch canvas#c{touch-action:none}
+/* HUD điện thoại: Role / Seal tasks / Round nằm 1 dòng; log radio lên góc trái trên (cạnh bản đồ); bảng súng + Check mission dời sang trái cụm nút để không bị nút đè */
+html.touch #hudR #top{display:flex;flex-wrap:nowrap;align-items:center;gap:6px 14px;white-space:nowrap}
+html.touch #toast{left:calc(212px / var(--hud,1.4));top:calc(12px / var(--hud,1.4));bottom:auto;width:min(340px,calc(50vw / var(--hud,1.4)))}
+html.touch #hudBR{right:calc(470px / var(--hud,1.4))}
 html.touch #lockhint{display:none!important}
 #tc>*{zoom:1.6}
 /* MENU trên điện thoại: chữ thanh trên cùng to hơn, xếp 2 hàng gọn (hàng 1: logo + ngôn ngữ + FHE · hàng 2: các bước + Thay đồ / Chợ / Ví) */
@@ -84,29 +88,30 @@ html.touch .rpg{display:flex}
     releases.push(() => set(false)); tc.append(b);
   };
   const hold = (code: string) => (d: boolean) => key(code, d);
-  btn("🔥", 20, 150, (d) => mouse(0, d), 84, true);
+  // Cụm nút bên phải: dồn sát góc dưới-phải (đơn vị = px × zoom 1.6). Cột phải: bắn → nhảy → ném lựu đạn; các cột trái xếp thành vòng cung quanh nút bắn.
+  btn("🔥", 14, 14, (d) => mouse(0, d), 84, true);
   let aim = false;
-  btn("🎯", 104, 136, (d) => { if (d) mouse(2, (aim = !aim)); });
+  btn("🎯", 108, 18, (d) => { if (d) mouse(2, (aim = !aim)); });
   releases.push(() => { if (aim) mouse(2, (aim = false)); });
-  btn("⤴", 24, 234, hold("Space"));
-  btn("↻", 104, 200, hold("KeyR"));
-  btn("💣", 90, 262, hold("KeyG"));
-  btn("🔫", 166, 232, (d) => key(`Digit${(W.nade ? W.cur : (W.cur + 1) % 3) + 1}`, d));
-  btn("E", 170, 172, hold("KeyE"));
-  btn("🤸", 232, 136, hold("ShiftLeft"));
-  btn("🗡", 24, 306, hold("KeyQ"));      // ám sát (chỉ gián điệp mới có tác dụng — nút hiện cho mọi người để không lộ vai)
-  btn("👁", 166, 296, hold("KeyV"));     // đổi góc nhìn: ngôi thứ ba ↔ thứ nhất
+  btn("🤸", 172, 18, hold("ShiftLeft"));
+  btn("⤴", 24, 108, hold("Space"));
+  btn("↻", 104, 100, hold("KeyR"));
+  btn("E", 168, 84, hold("KeyE"));
+  btn("🗡", 232, 84, hold("KeyQ"));      // ám sát (chỉ gián điệp mới có tác dụng — nút hiện cho mọi người để không lộ vai)
+  btn("💣", 24, 172, hold("KeyG"));
+  btn("🔫", 96, 164, (d) => key(`Digit${(W.nade ? W.cur : (W.cur + 1) % 3) + 1}`, d));
+  btn("👁", 168, 150, hold("KeyV"));     // đổi góc nhìn: ngôi thứ ba ↔ thứ nhất
 
   // cần di chuyển → W A S D
   // JOYSTICK NỔI (như game tham khảo): chạm bất kỳ đâu ở nửa dưới bên trái → cần hiện đúng chỗ ngón tay, kéo để chạy, thả thì cần về vị trí cũ
   const jz = tc.querySelector<HTMLElement>("#jz")!, stk = tc.querySelector<HTMLElement>("#stk")!, knob = stk.querySelector("u")!;
   let sid = -1, ox = 0, oy = 0;
   const move = (x: number, y: number) => {
-    const l = Math.hypot(x, y), k = l > 55 ? 55 / l : 1; knob.style.transform = `translate(${x * k}px,${y * k}px)`;
-    const want: Record<string, boolean> = { KeyW: y < -16, KeyS: y > 16, KeyA: x < -16, KeyD: x > 16 };
+    const l = Math.hypot(x, y), k = l > 70 ? 70 / l : 1; knob.style.transform = `translate(${x * k}px,${y * k}px)`;
+    const want: Record<string, boolean> = { KeyW: y < -20, KeyS: y > 20, KeyA: x < -20, KeyD: x > 20 };
     for (const c in want) key(c, want[c]);
   };
-  const place = (cx: number, cy: number) => { stk.style.left = cx - 75 + "px"; stk.style.top = cy - 75 + "px"; stk.style.bottom = "auto"; };
+  const place = (cx: number, cy: number) => { stk.style.left = cx - 95 + "px"; stk.style.top = cy - 95 + "px"; stk.style.bottom = "auto"; };
   const home = () => { stk.style.left = stk.style.top = stk.style.bottom = ""; };
   jz.addEventListener("pointerdown", (e) => { if (sid >= 0) return; e.preventDefault(); sid = e.pointerId; jz.setPointerCapture(sid); ox = e.clientX; oy = e.clientY; place(ox, oy); stk.classList.add("on"); move(0, 0); });
   jz.addEventListener("pointermove", (e) => { if (e.pointerId === sid) move(e.clientX - ox, e.clientY - oy); });
