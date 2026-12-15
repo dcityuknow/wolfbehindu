@@ -130,7 +130,7 @@ function dropPapers() { if (S.papers) { squareSheets(S.papers); S.papers.g.paren
 
 /** Bản "cởi trần, không mũ, không vũ khí" của người bị xử — thay vào chỗ model cũ lúc bị lột đồ. */
 function makeBare(e: Entity) {
-  const d0 = defOf(SQUAD[e.i]), def = { ...d0, bare: true, vest: null, pouch: null, pack: null, tabs: null, glove: null, hat: { kind: "none", c: 0 } };
+  const d0 = defOf(SQUAD[e.i]), def = { ...d0, bare: true, vest: null, pouch: null, pack: null, tabs: null, glove: null, hat: d0.hat?.bare ? d0.hat : { kind: "none", c: 0, bare: true } };   // bare: true → tóc đầy đủ (không phải "mái mỏng dưới mũ")
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
   const s = buildSoldier(def, m, COLORS[e.i]); s.g.userData = { armL: s.armL, armR: s.armR, legL: s.legL, legR: s.legR, hip: s.hip, head: s.head, face: s.face };
   scene.add(s.g); return s;
@@ -150,7 +150,7 @@ function dropLoot(e: Entity, x: number, z: number) {
   const def = defOf(SQUAD[e.i]), pal = def.uni.pal as number[], gy = groundAt(x, z), g = group(x, gy, z);
   for (let k = 0; k < 7; k++) { const b = box(0.28 + Math.random() * 0.22, 0.07, 0.24 + Math.random() * 0.2, pal[k % pal.length], (Math.random() - 0.5) * 0.45, 0.04 + k * 0.045, (Math.random() - 0.5) * 0.4, g); b.rotation.y = Math.random() * 3; }
   box(0.34, 0.1, 0.3, def.vest ?? 0x4a5236, 0.1, 0.4, 0, g);
-  const hat = box(0.3, 0.14, 0.3, typeof def.hat.c === "number" ? def.hat.c : pal[1], -0.12, 0.45, 0.05, g); hat.rotation.y = 0.5;
+  if (!def.hat.bare) { const hat = box(0.3, 0.14, 0.3, typeof def.hat.c === "number" ? def.hat.c : pal[1], -0.12, 0.45, 0.05, g); hat.rotation.y = 0.5; }
   const gid = (e.g.userData.gunId as string) ?? "rifle", gun = buildGun((e.i === G.slot ? GUNS[W.cur].id : gid) as "rifle"); gun.rotation.set(0, Math.random() * 6, 0); gun.position.set(0.55, 0.06, 0.3); g.add(gun);
   for (let k = 0; k < 14; k++) burst(new THREE.Vector3(x, gy + 1.3, z), "dust", 1, 3.5, 0.09, 0.9, 1.5);
 }
