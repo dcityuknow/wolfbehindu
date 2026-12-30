@@ -20,21 +20,7 @@
 | 🐦 **X (Twitter) Post** | `[https://x.com/your-handle/status/...]` |
 | 📖 **Architecture Docs** | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
 
-**Contracts on Ethereum Sepolia (chainId `11155111`)** — also stored in [`src/config/deployment.json`](src/config/deployment.json):
-
-| Contract | Role | Address |
-| :--- | :--- | :--- |
-| `SpaceImpostorFHE` | Core game (rooms, roles, kills, tasks, votes, settlement) | [`0x0599f4313b195ff71BFbe586E00327DF58d2A223`](https://sepolia.etherscan.io/address/0x0599f4313b195ff71BFbe586E00327DF58d2A223) |
-| `StakeVault` | Escrow for encrypted cUSDT stakes, pot, payouts, refunds | [`0x07A13F4e175fd9042c8cD30cB5fC7f72A6bce7ab`](https://sepolia.etherscan.io/address/0x07A13F4e175fd9042c8cD30cB5fC7f72A6bce7ab) |
-| `LostIslandStats` | Leaderboard + opt-in public encrypted earnings | [`0x9c90282c44304300f491B81d0aB2e30767C30F86`](https://sepolia.etherscan.io/address/0x9c90282c44304300f491B81d0aB2e30767C30F86) |
-| `LastWill` | Encrypted last will of a proven murder victim | [`0xF8215069B0214F469D3b43b93B741787538ED856`](https://sepolia.etherscan.io/address/0xF8215069B0214F469D3b43b93B741787538ED856) |
-| `RoomChat` | Members-only table talk | [`0xc60AbDa382026F7c75C032c0f9c1743c60d6F094`](https://sepolia.etherscan.io/address/0xc60AbDa382026F7c75C032c0f9c1743c60d6F094) |
-| `BountyBoard` | Secret personal tasks paid out of the pot | [`0x2DB68E15E28c1D8fb5BFB20C96Cc38fdbD067316`](https://sepolia.etherscan.io/address/0x2DB68E15E28c1D8fb5BFB20C96Cc38fdbD067316) |
-| `BribeEscrow` | Conditional encrypted bribes verified inside FHE | [`0xc28482A8323b6efd14b2bdB24aAD2d3844066ef9`](https://sepolia.etherscan.io/address/0xc28482A8323b6efd14b2bdB24aAD2d3844066ef9) |
-| `PlayerNames` | Unique on-chain player names (one per game wallet) | [`0x42553AD0b88AB11A1C5192F737500811b8a01c3B`](https://sepolia.etherscan.io/address/0x42553AD0b88AB11A1C5192F737500811b8a01c3B) |
-| `GameItems` | Cosmetic item tokens (ERC-1155): skins, horse armor sets | [`0xe8eFF027A67398f6C1119bF7206439caee2Da42E`](https://sepolia.etherscan.io/address/0xe8eFF027A67398f6C1119bF7206439caee2Da42E) |
-| `ItemAuction` | Sealed-bid item market + system shop | [`0xd0311c1d400058D4fe65c26a5B4355a5dEFeca56`](https://sepolia.etherscan.io/address/0xd0311c1d400058D4fe65c26a5B4355a5dEFeca56) |
-| cUSDT (ERC-7984) | Confidential stake token (Zama protocol registry) | [`0x4E7B06D78965594eB5EF5414c357ca21E1554491`](https://sepolia.etherscan.io/address/0x4E7B06D78965594eB5EF5414c357ca21E1554491) |
+**Contracts on Ethereum Sepolia (chainId `11155111`)**: the current addresses are in [`src/config/deployment.json`](src/config/deployment.json), rewritten on every deploy.
 
 ---
 
@@ -165,6 +151,10 @@ Used by checkpoint, tally, death proof and role reveal: (1) the contract calls `
 
 The game would not fit in one contract (EIP-170: 24,576 bytes), so core logic is split into inherited modules, and every non-core feature is a separate satellite wired once by the deployer. Satellites touch secrets only through narrow **hooks** (`crewAliveFlag`, `ballotMatches`) that return an `ebool` via `FHE.allowTransient`. See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
+### Passkey accounts (experimental)
+
+**Play without a wallet** derives the wallet key from a passkey (WebAuthn PRF). Transactions are sent with EIP-7702 and a Pimlico paymaster, so the player needs no extension and no ETH. The API key stays on the server (`api/pimlico.js`). The key is held in `sessionStorage` for the tab. This path builds and type-checks but still needs end-to-end verification on Sepolia; `passkey.html` is a local test page for it.
+
 ### Session wallets
 
 A member can register a throw-away session key (kept in the browser) that may play *inside that room only* — secret kill, task, vote, meeting, checkpoint, death proof — so there are no pop-ups mid-game. It can **never move money** (stake, payout, bribe).
@@ -173,25 +163,63 @@ A member can register a throw-away session key (kept in the browser) that may pl
 
 ## 🏗️ Architecture
 
-```text
-┌────────────────────────────────────────────────────────────────────┐
-│                   Frontend (Vite + TypeScript + Three.js)          │
-│  ┌──────────────────────┐   ┌───────────────────────────────────┐  │
-│  │  3D Voxel Engine     │   │  Zama SDK (@zama-fhe/sdk 3.x)     │  │
-│  │  • Island & physics  │   │  • Input encryption (ZKPoK)       │  │
-│  │  • AI squad & combat │   │  • userDecrypt (private role)     │  │
-│  │  • Cutscenes & audio │   │  • publicDecrypt (KMS proofs)     │  │
-│  └──────────────────────┘   └───────────────────────────────────┘  │
-└───────────────────────────────┬────────────────────────────────────┘
-                                │  Sepolia JSON-RPC / Relayer
-┌───────────────────────────────▼────────────────────────────────────┐
-│               SpaceImpostorFHE  (one deployed contract)            │
-│  RoomModule · PlayModule · MeetingModule · SettlementModule        │
-│  GameStorage / GameTypes / ModuleApi                               │
-└─────┬───────────────┬──────────────┬──────────────┬────────────────┘
-      │               │              │              │
- StakeVault     LostIslandStats  LastWill · RoomChat · BountyBoard · BribeEscrow
- (ERC-7984 cUSDT)   (leaderboard)    (satellites, hooks return encrypted ebool)
+### System overview
+
+```mermaid
+flowchart TB
+  subgraph Browser
+    UI["3D game (Three.js + TypeScript)"]
+    SDK["Zama SDK: encrypt and decrypt"]
+    W["Wallet: MetaMask or passkey"]
+  end
+  subgraph Server
+    PX["/api/pimlico proxy"]
+    RL["PvP relay (WebSocket)"]
+  end
+  subgraph Sepolia
+    PM["Pimlico bundler + paymaster"]
+    G["SpaceImpostorFHE"]
+    S["StakeVault, Stats, LastWill, Chat, Bounty, Bribe"]
+    Z["Zama coprocessor + KMS"]
+  end
+  UI --> SDK
+  UI --> W
+  UI <--> RL
+  W -- "passkey" --> PX --> PM --> G
+  W -- "MetaMask" --> G
+  G --> S
+  G --> Z
+  SDK <--> Z
+```
+
+### Passkey login and gasless transaction
+
+```mermaid
+sequenceDiagram
+  participant P as Player
+  participant B as Browser
+  participant A as /api/pimlico
+  participant M as Pimlico
+  participant C as Game contract
+  P->>B: Fingerprint, face or PIN
+  B->>B: WebAuthn PRF output becomes the wallet key
+  B->>A: UserOperation with EIP-7702 authorization
+  A->>M: Add API key on the server
+  M->>C: Submit, gas paid by the paymaster
+  C-->>B: Events and encrypted handles
+```
+
+### One round
+
+```mermaid
+flowchart LR
+  A["Create or join room"] --> B["Encrypted role draw"]
+  B --> C["Tasks and secret kills"]
+  C --> D["Meeting and encrypted vote"]
+  D --> E{"Win condition?"}
+  E -- "no" --> C
+  E -- "yes" --> F["Reveal roles with KMS proof"]
+  F --> G["Settle stakes"]
 ```
 
 ### Repository structure
@@ -206,7 +234,7 @@ A member can register a throw-away session key (kept in the browser) that may pl
 │   ├── market/                   # GameItems (ERC-1155), ItemAuction (sealed-bid market)
 │   ├── interfaces/               # narrow surfaces between contracts
 │   └── mocks/MockCUSDT.sol       # tests only
-├── hh/                           # Hardhat + FHEVM mock tests (64 tests)
+├── hh/                           # Hardhat + FHEVM mock tests (65 tests)
 ├── scripts/                      # deploy.mjs · run.mjs (one-command setup) · sync-hh.mjs · keeper.mjs · relay.mjs · deploy-names.mjs
 ├── src/
 │   ├── web3/                     # wallet, FHE encrypt/decrypt helpers, chain sync
@@ -227,7 +255,7 @@ A member can register a throw-away session key (kept in the browser) that may pl
 git clone https://github.com/dcityuknow/wolfbehindu.git
 cd wolfbehindu
 npm install
-cp env.example .env       # then set PRIVATE_KEY (throw-away testnet key only!)
+cp env.example .env       # then set PRIVATE_KEY and PIMLICO_API_KEY
 npm run deploy            # compile + deploy to Sepolia, writes src/config/deployment.json
 npm run dev               # Vite at http://localhost:3000
 ```
@@ -239,10 +267,16 @@ Or run `npm start` (Windows: double-click `CHAY.bat`) for install + deploy-if-ne
 | Variable | Required | Meaning |
 | :--- | :--- | :--- |
 | `PRIVATE_KEY` | for deploy | Throw-away Sepolia key. **Never use a mainnet key and never commit `.env`.** |
+| `PIMLICO_API_KEY` | for passkey play | Server-side only. On Vercel, add it under Settings → Environment Variables. |
+| `VITE_RELAY_URL_1` | for PvP on Vercel | `wss://` address of a running `scripts/relay.mjs`; Vercel does not host it. |
 | `RPC_URL` | no | Sepolia RPC (default: `https://ethereum-sepolia-rpc.publicnode.com`). |
 | `STAKE_TOKEN` | no | ERC-7984 token for stakes (default: Sepolia cUSDT above; `0x000…000` disables staking and the vault-based modules). |
 
 **Try it in 3 minutes (no deployment needed if you use the live demo):** open the demo → choose **Play without a wallet** (passkey sign-in, gas paid by a paymaster), or connect a wallet on Sepolia → click **Play** → sign once to start the FHE session → read your role (decrypted only for you) → complete tasks, call a meeting, vote.
+
+### Deploy the web app to Vercel
+
+Import the repository (framework: Vite), set the variables above and deploy. Keep one domain: a passkey only works on the domain where it was created.
 
 ### Tests
 
@@ -250,7 +284,7 @@ Or run `npm start` (Windows: double-click `CHAY.bat`) for install + deploy-if-ne
 npm test
 ```
 
-64 Hardhat tests run on the FHEVM mock and cover: single-spy role dealing and randomness, role privacy, branchless secret kill (no role leak), task caps, win conditions, forged-proof rejection, shielded voting (ties, skips, dead voters, deadlines), provable death, role reveal, solo bots/operator rules, Quick Match, leaderboard, last will, chat, bounties, bribes, and ERC-7984 staking (payouts, under-funded free-riding, tampered cleartexts, refunds, stalled games).
+65 Hardhat tests (63 passing, 2 known failures) run on the FHEVM mock and cover: single-spy role dealing and randomness, role privacy, branchless secret kill (no role leak), task caps, win conditions, forged-proof rejection, shielded voting (ties, skips, dead voters, deadlines), provable death, role reveal, solo bots/operator rules, Quick Match, leaderboard, last will, chat, bounties, bribes, and ERC-7984 staking (payouts, under-funded free-riding, tampered cleartexts, refunds, stalled games).
 
 ---
 
@@ -267,17 +301,19 @@ npm test
 
 | Criterion | Where to look |
 | :--- | :--- |
-| **Gameplay & UX** | 3D voxel island, parachute drop, campfire meetings, 13 UI languages, no pop-ups during play (session wallets), solo mode for instant play. |
+| **Gameplay & UX** | 3D voxel island, parachute drop, campfire meetings, 13 UI languages, no wallet pop-ups during play, solo mode for instant play. |
 | **Confidentiality design** | [What stays encrypted vs. public](#-what-stays-encrypted-vs-public) — roles, kills, ballots, progress and money are encrypted; only the minimum is decrypted. |
 | **Fairness** | On-chain `FHE.randEuint8` role deal + [verification steps](#-verify-the-fairness-yourself) with KMS-checked reveal and settlement. |
 | **Functionality** | Full round on Sepolia: create/join → play → vote → finish → reveal → settle → payout/refund. |
-| **Code quality** | Modular contracts under the 24 KB limit, 64 tests, [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), custom errors where bytecode is tight. |
+| **Code quality** | Modular contracts under the 24 KB limit, 65 tests, [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), custom errors where bytecode is tight. |
 
 ---
 
 ## ⚠️ Known Limitations (honest notes)
 
-* **Solo mode is partly client-attested.** Because the contract has no world positions, `reportExecution` and `reportFriendlyKill` (gun kills inside the 3D world) are reported by the client, and are restricted to solo rooms by the contract. The encrypted core (roles, secret kill, votes, checkpoint) is enforced on-chain in every mode.
+* **Solo mode is partly client-attested.** The contract has no world positions, so gun kills inside the 3D world are reported by the client. `reportFriendlyKill` is solo-only. In PvP, `reportExecution` only lets a player declare their own death.
+* **PvP bots abstain**, so only real players decide a vote. When every real player is dead the game ends: a living spy wins, otherwise the crew does.
+* **Passkey play is experimental**, depends on browser PRF support and on the Pimlico monthly quota.
 * **Bots in solo** are driven by a client-held session wallet; their random ballots come from `FHE.randEuint8`, while debate-driven ballots are encrypted by the client.
 * **Relayer latency.** Public decryption can take a few seconds after a transaction; the UI retries automatically.
 * **Chat is plain text** by design, and some bookkeeping flags (“has voted”, “has acted”) are public but identical for every role.
