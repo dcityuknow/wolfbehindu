@@ -1,4 +1,12 @@
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig, loadEnv, type Plugin } from "vite";
+// @ts-ignore — same handler as the Vercel function
+import pimlico from "./api/pimlico.js";
+process.env.PIMLICO_API_KEY ||= loadEnv("development", process.cwd(), "").PIMLICO_API_KEY;
+const pimlicoApi = (): Plugin => ({
+  name: "pimlico-proxy",
+  configureServer(s) { s.middlewares.use("/api/pimlico", pimlico); },
+  configurePreviewServer(s) { s.middlewares.use("/api/pimlico", pimlico); },
+});
 // @ts-ignore — plain ESM script shared with `node scripts/relay.mjs`
 import { attachRelay, lobbiesHandler } from "./scripts/relay.mjs";
 // @ts-ignore — player-name registry (unique name per wallet), same server as the relay
@@ -14,7 +22,7 @@ const relay = (): Plugin => ({
   configurePreviewServer(s) { attachRelay(s.httpServer); s.middlewares.use((req, res, next) => { if (!namesHandler(req, res) && !lobbiesHandler(req, res)) next(); }); },
 });
 export default defineConfig({
-  plugins: [relay()],
+  plugins: [relay(), pimlicoApi()],
   optimizeDeps: { exclude: ["@zama-fhe/sdk"] },
   // host: true -> bạn bè trong cùng mạng LAN mở http://<IP máy bạn>:3000 (hoặc qua tunnel ngrok / cloudflared); allowedHosts: true cho tên miền tunnel
   server: { port: 3000, host: true, allowedHosts: true, headers: isolation },

@@ -88,7 +88,7 @@ abstract contract PlayModule is GameStorage {
         bytes calldata decryptionProof
     ) external inPhase(roomId, Phase.Playing) {
         Room storage r = _rooms[roomId];
-        require(r.pendingKind == PendingKind.Checkpoint, "No checkpoint pending");
+        require(r.pendingKind == PendingKind.Checkpoint, "Wrong phase");
 
         // Verify the KMS signatures for EXACTLY the stored handles (the caller cannot choose handles).
         FHE.checkSignatures(_pending[roomId], cleartexts, decryptionProof);
@@ -113,8 +113,8 @@ abstract contract PlayModule is GameStorage {
         require(r.isSolo, "Solo only: client-attested");   // in PvP nobody may declare another player dead
         uint8 killer = _deathActorSlot(roomId);   // the player, or the session wallet acting for the solo player
         require(victim < r.totalSlots, "Bad victim");
-        require(victim != killer, "Cannot target yourself");
-        require(!_players[roomId][killer].ejected, "You are dead");
+        require(victim != killer, "Bad victim");
+        require(!_players[roomId][killer].ejected, "Already dead");
         _setStatus(_players[roomId][victim], FHE.asEuint8(0));
         emit FriendlyKill(roomId, killer, victim, r.round);
     }
@@ -129,7 +129,7 @@ abstract contract PlayModule is GameStorage {
      */
     function reportExecution(uint256 roomId) external {
         Room storage r = _rooms[roomId];
-        require(r.isSolo, "Solo only: client-attested");   // in PvP nobody may end the game for everyone
+        // PvP: a player may only declare THEMSELF dead; the game goes on for the others.
         require(r.phase == Phase.Playing || r.phase == Phase.Voting, "Game not running");
         uint8 slot = _deathActorSlot(roomId);
         Player storage me = _players[roomId][slot];
@@ -137,11 +137,11 @@ abstract contract PlayModule is GameStorage {
 
         me.ejected = true;
         _setStatus(me, FHE.asEuint8(0));
+        emit PlayerExecuted(roomId, slot, r.round);
+        if (!r.isSolo) { r.lastCheckpointRound = 0; return; }   // let the room be re-checked in this round
         // Drop any half-finished decryption request so nothing can resolve the game a second time.
         delete _pending[roomId];
         r.pendingKind = PendingKind.None;
-
-        emit PlayerExecuted(roomId, slot, r.round);
         _finish(roomId, Winner.FriendlyFire);
     }
 
@@ -184,6 +184,7 @@ abstract contract PlayModule is GameStorage {
         _players[roomId][slot].assassinated = true;
         emit PlayerAssassinated(roomId, slot, r.round);
         if (r.isSolo) _finish(roomId, Winner.Impostors);
+        else r.lastCheckpointRound = 0;
     }
 
     // ═════════════════════════════════════════════════════════════════════
@@ -219,7 +220,8 @@ abstract contract PlayModule is GameStorage {
             if (ps[b].hasVoted) continue;
             ps[b].hasVoted = true;
             done++;
-            euint8 vote = FHE.rem(FHE.randEuint8(128), r.totalSlots);
+            // PvP: bots abstain so only real players decide. Solo: encrypted random ballot.
+            euint8 vote = r.isSolo ? FHE.rem(FHE.randEuint8(128), r.totalSlots) : FHE.asEuint8(NO_TARGET);
             _accumulateVote(r, ps, ps[b].status, vote);
         }
         require(done > 0, "Bots already voted");
@@ -239,7 +241,7 @@ abstract contract PlayModule is GameStorage {
         Room storage r = _rooms[roomId];
         _requireMemberOrOperator(roomId);
         Player[] storage ps = _players[roomId];
-        if (bot < r.humanCount || bot >= r.totalSlots || ps[bot].hasVoted) revert BadBotBallots();
+        if (!r.isSolo || bot < r.humanCount || bot >= r.totalSlots || ps[bot].hasVoted) revert BadBotBallots();
         ps[bot].hasVoted = true;
         _accumulateVote(r, ps, ps[bot].status, FHE.fromExternal(encVote, inputProof));
     }

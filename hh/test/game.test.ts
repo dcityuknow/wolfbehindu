@@ -312,14 +312,27 @@ describe("Lost Island - game logic (FHE mock)", function () {
       const roomId = await newPvpRoom(game, ps);
       await game.connect(ps[1]).callMeeting(roomId, GAS);
       const [h, proof] = await enc8(game, ps[0], 1);
-      await expect(game.connect(ps[0]).castBotVote(roomId, 1, h, proof, GAS)).to.be.revertedWithCustomError(game, "BadBotBallots");
+      await expect(game.connect(ps[0]).castBotVote(roomId, 3, h, proof, GAS)).to.be.revertedWithCustomError(game, "BadBotBallots");
     });
 
-    it("client-attested actions (reportExecution / reportFriendlyKill) are solo-only", async () => {
+    it("PvP: when every real player is dead the game ends (living spy wins)", async () => {
+      const { game, signers } = await deployAll(false);
+      const ps = signers.slice(0, 2);
+      const roomId = await newPvpRoom(game, ps, false);
+      const spyIsHuman = (await splitRoles(game, roomId, ps)).spy !== undefined;
+      await game.connect(ps[0]).reportExecution(roomId, GAS);
+      expect((await game.getRoom(roomId)).phase).to.eq(Phase.Playing);
+      await game.connect(ps[1]).reportExecution(roomId, GAS);
+      await checkpoint(game, roomId, ps[0]);
+      const r = await game.getRoom(roomId);
+      expect(r.phase).to.eq(Phase.Finished);
+      expect(r.winner).to.eq(spyIsHuman ? Winner.Crewmates : Winner.Impostors);
+    });
+
+    it("client-attested actions (reportFriendlyKill) are solo-only", async () => {
       const { game, signers } = await deployAll(false);
       const ps = signers.slice(0, 3);
       const roomId = await newPvpRoom(game, ps);
-      await expect(game.connect(ps[0]).reportExecution(roomId)).to.be.revertedWith("Solo only: client-attested");
       await expect(game.connect(ps[0]).reportFriendlyKill(roomId, 1)).to.be.revertedWith("Solo only: client-attested");
     });
 

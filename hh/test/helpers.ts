@@ -96,6 +96,7 @@ export async function botTurns(game: any, roomId: bigint, by: HardhatEthersSigne
 /** every bot casts an encrypted "skip" ballot (deterministic tests: bots never swing a vote). Falls back to random votes if the bots already voted. */
 export async function botsAbstain(game: any, roomId: bigint, by: HardhatEthersSigner) {
   const room = await game.getRoom(roomId), humans = Number(room.humanCount), total = Number(room.totalSlots);
+  if (!room.isSolo) return botVotes(game, roomId, by); // PvP: bots abstain on-chain
   if (Number(await game.pendingBotVotes(roomId)) !== total - humans) return;
   const e = await fhevm.createEncryptedInput(await game.getAddress(), by.address);
   for (let b = humans; b < total; b++) e.add8(NO_TARGET);

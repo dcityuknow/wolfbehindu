@@ -201,6 +201,12 @@ abstract contract GameStorage {
         euint8 crewAlive = FHE.sub(alive, impAlive);
 
         impWin = FHE.le(crewAlive, impAlive);
+        // PvP with every real player dead: the game must end now. Spy still alive => spy wins, otherwise the crew does.
+        if (!r.isSolo) {
+            uint8 h = 0;
+            while (h < r.humanCount && ps[h].ejected) h++;
+            if (h == r.humanCount) impWin = FHE.gt(impAlive, 0);
+        }
         // Commandos also win when no impostor is left alive (e.g. the spy was shot dead).
         tasksDone = FHE.or(FHE.ge(r.taskProgress, r.taskTarget), FHE.eq(impAlive, 0));
     }
