@@ -19,12 +19,8 @@ import { passkeyMode, passkeyWallet } from "../sponsored/wallet";
 export const RPC = "https://ethereum-sepolia-rpc.publicnode.com";
 export const FUND = "0.001";   // ví game trả gas cho MỌI thứ; Sepolia gas rất rẻ (~0.0001–0.0003 ETH / giao dịch) nên 0.001 là đủ (trước đây 0.05 → báo "needs 0.0520 ETH")
 export const MIN = ethers.parseEther("0.001");   // ngưỡng "đủ gas" (ví thường). Trước đây 0.008
-export const GUEST_MIN = ethers.parseEther("0.0005");   // chế độ khách: faucet cấp 0.002 ETH/lần nên ngưỡng "đủ gas" thấp hơn
-export const GUEST_FUND = "0.002";   // phải khớp FAUCET_ETH của scripts/faucet.mjs (nút "+" hiển thị đúng số này)
 /** Dưới mức này mới coi là "hết gas thật": ở trên mức này mà nạp (faucet) bị từ chối thì vẫn cho chơi tiếp. */
 export const HARD_MIN = ethers.parseEther("0.0004");
-const minGas = () => (ctx.guest ? GUEST_MIN : MIN);
-export const fundAmount = () => (ctx.guest ? GUEST_FUND : FUND);
 export const provider = new ethers.JsonRpcProvider(RPC);
 
 const LEGACY_KEY = "li_session_key";   // ví phiên cũ (khoá ngẫu nhiên) — vẫn rút được tiền còn dư
@@ -38,7 +34,7 @@ export const gwState = { drift: false };
 export const gasLog: { fn: (m: string) => void } = { fn: (m) => console.info(m) };
 /** Claim faucet (khách) / xin ví chính nạp, có log trước và sau. */
 async function topUpLogged(run: () => Promise<void>, note: (m: string) => void) {
-  note(lt(ctx.guest ? "⛽ Claiming free ETH from the faucet automatically…" : "⛽ Asking your main wallet to top up the game wallet…"));
+  note(lt("⛽ Asking your main wallet to top up the game wallet…"));
   try { await run(); } catch (e: any) { note(lt("✗ Top-up failed: {0}", String(e?.shortMessage || e?.message || e))); throw e; }
   note(lt("✓ ETH received by the game wallet"));
 }
@@ -182,7 +178,7 @@ export const short = (a: string) => a.slice(0, 6) + "…" + a.slice(-4);
 /** Ví chính chuyển một khoản test-ETH vào ví game (cần 1 lần bấm xác nhận trong MetaMask). */
 export async function topUp(amount = FUND) {
   const w = await unlockGameWallet();
-  return ctx.mainSigner.sendTransaction({ to: w.address, value: ethers.parseEther(ctx.guest ? GUEST_FUND : amount) });
+  return ctx.mainSigner.sendTransaction({ to: w.address, value: ethers.parseEther(amount) });
 }
 
 /** Rút hết ETH còn dư từ ví game (và ví phiên cũ, nếu còn) về ví chính. Trả về các dòng mô tả. cUSDT không nằm ở ví game nên không cần rút. */
@@ -242,11 +238,11 @@ export async function fillNonce(w: ethers.Wallet, nonce: number): Promise<ethers
 export async function ensureGas(onNote: (m: string) => void = () => {}) {
   if (passkeyMode()) return;
   const w = await unlockGameWallet();
-  const min = minGas();
+  const min = MIN;
   if ((await provider.getBalance(w.address)) >= min) { await unstickGameWallet(onNote).catch((e) => console.warn("[unstick]", e)); return; }
   onNote(lt("⚠ Not enough gas fee: game wallet has {0} ETH, needs {1} ETH", eth3(await provider.getBalance(w.address)), eth3(min)));
   try {
-    await topUpLogged(async () => { await (await ctx.mainSigner.sendTransaction({ to: w.address, value: ethers.parseEther(fundAmount()) })).wait(); }, onNote);   // khách: mainSigner giả → faucet backend gửi ETH
+    await topUpLogged(async () => { await (await ctx.mainSigner.sendTransaction({ to: w.address, value: ethers.parseEther(FUND) })).wait(); }, onNote);
     for (let i = 0; i < 40 && (await provider.getBalance(w.address)) < min; i++) await new Promise((r) => setTimeout(r, 1000));   // RPC công cộng có thể trễ
   } catch (e) {
     // Nạp thất bại (vd faucet 429 "đã xin trong 48h"). Nếu ví game vẫn còn đủ gas tối thiểu (Sepolia gas rẻ: mint/approve/wrap chỉ tốn ~0.0001–0.0003 ETH) thì KHÔNG chặn người chơi.

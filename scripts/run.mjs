@@ -87,11 +87,6 @@ function startKeeper() {
   process.on("exit", () => keeper?.kill());
 }
 
-/** Gợi ý (không chặn): chế độ "Chơi không cần ví" cần ví quỹ FAUCET_KEY trong .env — không có thì nút đó báo "faucet chưa bật", các phần khác của game không ảnh hưởng. */
-function faucetHint() {
-  if (/^\s*(?:export\s+)?FAUCET_KEY\s*=\s*\S+/m.test(readEnv())) console.log("✓ Faucet for 'Play without a wallet': ON (limits: see scripts/faucet.mjs)");
-  else console.log("ℹ 'Play without a wallet' needs a faucet wallet: add  FAUCET_KEY=0x…  to .env (a SEPARATE test wallet with a few Sepolia ETH), then run again.");
-}
 
 await install();
 await deployFresh();

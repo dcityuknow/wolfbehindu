@@ -2,10 +2,9 @@ import { $ } from "./dom";
 import { t, locale } from "../i18n";
 import { loginWallet } from "../web3/wallet";
 import { passkeyMode, hasPasskeyKey, signInPasskey, leavePasskey } from "../sponsored/wallet";
-import { guestMode, setGuestMode, exportGuestKey, importGuestKey } from "../web3/guestwallet";
 import { getEthProvider } from "../web3/provider";
 import { ctx } from "../web3/context";
-import { unlockGameWallet, hasCachedKey, ethBalance, fmtEth, short, topUp, withdrawAll, gwState, FUND, GUEST_FUND, ensureGas } from "../web3/gamewallet";
+import { unlockGameWallet, hasCachedKey, ethBalance, fmtEth, short, topUp, withdrawAll, gwState, FUND, ensureGas } from "../web3/gamewallet";
 import { cusdtEnabled, revealCusdt, getTestCusdt, withdrawCusdt, fmtC } from "../web3/ctoken";
 
 /**
@@ -25,10 +24,9 @@ export const walletPanelHtml = () => `
  <div id="gwOff"><p class="dim">${t("gw.intro")}</p><button id="gwConn" class="big">${t("gw.connect")}</button> <button id="gwGuest" class="big g" aria-expanded="false" aria-controls="gwPkBox">${t("gw.guest")} <span id="gwCaret">▾</span></button><div id="gwPkBox" style="display:none;margin-top:6px;padding:10px;border-radius:12px;background:#ffffff0a;border:1px solid #ffffff1f"><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button id="gwPkNew" style="display:flex;flex-direction:column;align-items:center;gap:4px;margin:0;padding:14px 8px;border-radius:10px;cursor:pointer;color:#fff;border:1px solid #7f8cff;background:#3a49d6"><span style="font-size:24px;line-height:1">✨</span><b style="font-size:14px">${locale.lang === "vi" ? "Người mới" : "New player"}</b><small style="font-size:11px;opacity:.75;font-weight:400">${locale.lang === "vi" ? "Tạo passkey" : "Create a passkey"}</small></button><button id="gwPkIn" style="display:flex;flex-direction:column;align-items:center;gap:4px;margin:0;padding:14px 8px;border-radius:10px;cursor:pointer;color:#fff;border:1px solid #ffffff26;background:#ffffff0f"><span style="font-size:24px;line-height:1">🔑</span><b style="font-size:14px">${locale.lang === "vi" ? "Đã có passkey" : "I have one"}</b><small style="font-size:11px;opacity:.75;font-weight:400">${locale.lang === "vi" ? "Đăng nhập" : "Sign in"}</small></button></div><p class="dim" style="margin:8px 0 0;text-align:center">${locale.lang === "vi" ? "Không cần ví, không cần ETH. Xác nhận bằng vân tay, khuôn mặt hoặc mã PIN." : "No wallet, no ETH. Confirm with fingerprint, face or PIN."}</p></div></div>
  <div id="gwOn" style="display:none">
   <div class="gwad"><span class="l" id="gwMainL">${t("gw.main")}</span><code id="gwMain"></code></div>
-  <div id="gwKeys" style="display:none"><p class="dim">${t("gw.guestwarn")}</p><button id="gwExp" class="g sm">${t("gw.exportkey")}</button> <button id="gwImp" class="g sm">${t("gw.importkey")}</button> <button id="gwLeave" class="g sm">${t("gw.leave")}</button></div>
   <div class="gwad"><span class="l">${t("gw.game")}</span><code id="gwAddr"></code><button id="gwCopy" class="g sm">${t("gw.copy")}</button></div>
   <div class="gwsec">${t("gw.assets")}<button id="gwRef" class="g sm" aria-label="refresh">↻</button></div>
-  <div class="gwrow"><div class="gwic">${ICO_ETH}</div><div class="gwnm"><b>ETH</b><small>${t("gw.ethsub")}</small></div><div class="gwbl"><b id="gwEth">…</b></div><div class="gwbt"><button id="gwTop" class="gwb">＋ ${guestMode() ? GUEST_FUND : FUND}</button><button id="gwEOut" class="gwb g" title="${t("gw.eout")}">${t("gw.wd")}</button></div></div>
+  <div class="gwrow"><div class="gwic">${ICO_ETH}</div><div class="gwnm"><b>ETH</b><small>${t("gw.ethsub")}</small></div><div class="gwbl"><b id="gwEth">…</b></div><div class="gwbt"><button id="gwTop" class="gwb">＋ ${FUND}</button><button id="gwEOut" class="gwb g" title="${t("gw.eout")}">${t("gw.wd")}</button></div></div>
   ${cusdtEnabled() ? `<div class="gwrow"><div class="gwic">${ICO_CUSDT}</div><div class="gwnm"><b>cUSDT</b><small>${t("gw.csub")}</small></div><div class="gwbl"><b id="gwC">🔒</b></div><div class="gwbt"><button id="gwRev" class="gwb">${t("gw.reveal")}</button><button id="gwCOut" class="gwb g" title="${t("gw.cout")}">${t("gw.wd")}</button></div></div>
   <p class="dim">${t("gw.cnote")}</p>
   <div class="gwsec">${t("gw.faucet")}</div>
@@ -48,7 +46,7 @@ export function mountWalletPanel() {
     const w = await unlockGameWallet(); addr = w.address;
     $("#gwOff").style.display = "none"; $("#gwOn").style.display = "";
     $("#gwMain").textContent = ctx.mainAccount.slice(0, 6) + "…" + ctx.mainAccount.slice(-4); $("#gwAddr").textContent = addr;
-    $("#gwTop").textContent = "＋ " + (ctx.guest ? GUEST_FUND : FUND); $("#gwKeys").style.display = ctx.guest ? "" : "none"; $("#gwMainL").textContent = ctx.guest ? t("gw.guestwallet") : t("gw.main");
+    $("#gwTop").textContent = "＋ " + FUND; $("#gwMainL").textContent = t("gw.main");
     note(gwState.drift ? t("gw.drift") : ""); await refresh();
     if (passkeyMode()) {   // no main wallet, no ETH to top up or withdraw
       $("#gwTop").style.display = "none"; $("#gwEOut").style.display = "none"; $("#gwMainL").textContent = "Passkey";
@@ -64,54 +62,19 @@ export function mountWalletPanel() {
     note(label);
     try { await fn(); } catch (e: any) { note("✗ " + String(e.shortMessage || e.reason || e.message || e).slice(0, 120)); }
   };
-  $("#gwConn").onclick = () => busy(t("gw.working"), async () => { setGuestMode(false); ctx.guest = false; await loginWallet(); await show(); });
+  $("#gwConn").onclick = () => busy(t("gw.working"), async () => { await loginWallet(); await show(); });
   // passkey: reload afterwards so that no SDK / contract of the previous wallet stays in memory
-  $("#gwPkIn").onclick = () => busy(t("gw.working"), async () => { await signInPasskey(); setGuestMode(false); location.reload(); });
+  $("#gwPkIn").onclick = () => busy(t("gw.working"), async () => { await signInPasskey(); location.reload(); });
   $("#gwPkNew").onclick = () => busy(t("gw.working"), async () => {
     const name = prompt(locale.lang === "vi" ? "Đặt tên người chơi cho passkey mới:" : "Player name for the new passkey:")?.trim();
     if (!name) return;
-    await signInPasskey(name); setGuestMode(false); location.reload();
+    await signInPasskey(name); location.reload();
   });
   $("#gwGuest").onclick = () => {
     const open = $("#gwPkBox").style.display === "none";
     $("#gwPkBox").style.display = open ? "" : "none";
     $("#gwCaret").textContent = open ? "▴" : "▾";
     $("#gwGuest").setAttribute("aria-expanded", String(open));
-  };
-  $("#gwExp").onclick = async () => { const k = exportGuestKey(); try { await navigator.clipboard.writeText(k); note(t("gw.keycopied")); } catch { prompt(t("gw.exportkey"), k); } };
-  $("#gwImp").onclick = () => {
-    const k = prompt(t("gw.importprompt")); if (!k) return;
-    try { importGuestKey(k); } catch { note("✗ " + t("gw.badkey")); return; }
-    location.reload();   // nạp lại để ví game đổi theo khoá mới
-  };
-  // Thoát ví khách → hộp cảnh báo bắt buộc: phải sao chép khoá + tick "đã lưu" mới cho thoát. Khoá khách vẫn còn trong trình duyệt (chỉ tắt chế độ khách),
-  // nhưng xoá dữ liệu trang là mất vĩnh viễn ví khách + đồ trong đó. Nạp lại trang để ví game / hồ sơ của ví khách bị xoá sạch khỏi bộ nhớ.
-  $("#gwLeave").onclick = () => {
-    const bg = document.createElement("div");
-    bg.style.cssText = "position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:#000b;padding:16px;box-sizing:border-box";
-    const box = document.createElement("div");
-    box.style.cssText = "max-width:420px;width:100%;max-height:calc(100dvh - 32px);max-height:calc(100vh - 32px);overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box;background:#12183f;border:1px solid #ff6b6b;border-radius:14px;padding:18px;color:#e8ecff;font-size:14px;line-height:1.5;box-shadow:0 10px 40px #000a";
-    box.dir = locale.lang === "ar" ? "rtl" : "ltr";
-    box.innerHTML = `<h3 style="margin:0 0 8px;color:#ff8f8f">⚠ ${t("gw.lv.title")}</h3>
-      <p style="margin:0 0 8px">${t("gw.lv.body")}</p>
-      <p style="margin:0 0 12px"><b>${t("gw.lv.ask")}</b></p>
-      <button id="lvCopy" class="g sm">${t("gw.exportkey")}</button> <span id="lvMsg" class="dim"></span>
-      <label style="display:flex;gap:8px;align-items:flex-start;margin:14px 0;cursor:pointer"><input type="checkbox" id="lvChk" style="margin-top:1px;width:22px;height:22px;flex:none"><span>${t("gw.lv.check")}</span></label>
-      <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button id="lvNo" class="g sm">${t("gw.lv.cancel")}</button><button id="lvOk" class="gwb" disabled style="opacity:.45">${t("gw.lv.ok")}</button></div>`;
-    bg.appendChild(box); document.body.appendChild(bg);
-    const q = <T extends HTMLElement>(id: string) => box.querySelector<T>("#" + id)!;
-    const close = () => { bg.remove(); document.removeEventListener("keydown", onKey); };
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
-    document.addEventListener("keydown", onKey);
-    bg.onclick = (e) => { if (e.target === bg) close(); };
-    q("lvNo").onclick = close;
-    q("lvCopy").onclick = async () => {
-      const k = exportGuestKey();
-      try { await navigator.clipboard.writeText(k); q("lvMsg").textContent = t("gw.keycopied"); } catch { prompt(t("gw.exportkey"), k); }
-    };
-    const chk = q<HTMLInputElement>("lvChk"), ok = q<HTMLButtonElement>("lvOk");
-    chk.onchange = () => { ok.disabled = !chk.checked; ok.style.opacity = chk.checked ? "1" : ".45"; };
-    ok.onclick = () => { if (!chk.checked) return; setGuestMode(false); ctx.guest = false; location.reload(); };
   };
   $("#gwCopy").onclick = async () => { try { await navigator.clipboard.writeText(addr); note(t("gw.copied", short(addr))); } catch { note(addr); } };
   $("#gwRef").onclick = () => busy("…", async () => { await refresh(); note(""); });
