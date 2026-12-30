@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { scene } from "./scene";
-import { voxMat } from "./voxel";
+import { voxMat, boxMatrix, type Pose } from "./voxel";
 import { groundAt } from "./island";
 import { impact } from "./fx";
 import { treeBoxGeom, treesNear, type TreeRec, type TreeBox } from "./shootable";
@@ -51,7 +51,7 @@ const G6 = [0, 0, 0, 0, 0, 0];
 function applyBox(tb: TreeBox) {
   const m = tb.b.mesh; if (!m) return;
   treeBoxGeom(tb, G6);
-  if (tb.gone) M.makeScale(0, 0, 0); else M.compose(V.set(G6[0], G6[1], G6[2]), Q0, S.set(G6[3] * 2, G6[4] * 2, G6[5] * 2));
+  if (tb.gone) M.makeScale(0, 0, 0); else boxMatrix(tb.b, tb.i, G6, M);
   m.setMatrixAt(tb.i, M); m.instanceMatrix.addUpdateRange(tb.i * 16, 16); m.instanceMatrix.needsUpdate = true;
 }
 const col = (tb: TreeBox): [number, number, number] => { const o = tb.i * 9; return [tb.b.d[o + 6], tb.b.d[o + 7], tb.b.d[o + 8]]; };
@@ -123,15 +123,18 @@ function breakTree(t: TreeRec, yb: number, dir: THREE.Vector3, hitBox: TreeBox) 
   let px = t.x, pz = t.z, ref: TreeBox | null = null;
   const litems: number[] = [];   // tán lá tách riêng (khác hình với thân)
   const lcount: TreeBox[] = [];
+  const poses = new Map<number, Pose>();   // chỉ số trong items → hướng đoạn gỗ
+  const tilt = (tb: TreeBox, f = 1) => { const p = tb.b.pose?.get(tb.i); if (p) poses.set(items.length / 9, { ...p, len: p.len * f }); return p; };
   for (const tb of t.boxes) {
     if (tb.gone) continue;
     const g = treeBoxGeom(tb, G6), bot = g[1] - g[4], top = g[1] + g[4], c = col(tb);
     if (tb.leaf) {
       if (g[1] > yb) { litems.push(g[0], g[1], g[2], g[3] * 2, g[4] * 2, g[5] * 2, c[0], c[1], c[2]); tb.gone = true; applyBox(tb); lcount.push(tb); }
-    } else if (bot >= yb - 1e-3) { items.push(g[0], g[1], g[2], g[3] * 2, g[4] * 2, g[5] * 2, c[0], c[1], c[2]); tb.gone = true; applyBox(tb); }
+    } else if (bot >= yb - 1e-3) { tilt(tb); items.push(g[0], g[1], g[2], g[3] * 2, g[4] * 2, g[5] * 2, c[0], c[1], c[2]); tb.gone = true; applyBox(tb); }
     else if (top > yb) {                                                                // thân đi qua điểm gãy: cắt đôi
-      items.push(g[0], (yb + top) / 2, g[2], g[3] * 2, top - yb, g[5] * 2, c[0], c[1], c[2]);
-      tb.cut = yb; applyBox(tb); if (!ref || tb === hitBox) { ref = tb; px = g[0]; pz = g[2]; }
+      const f = (top - yb) / (top - bot), p = tilt(tb, f), sh = p ? (p.len * (1 - f)) / 2 : 0;
+      items.push(g[0] + (p ? p.u.x * sh : 0), p ? g[1] + p.u.y * sh : (yb + top) / 2, g[2] + (p ? p.u.z * sh : 0), g[3] * 2, top - yb, g[5] * 2, c[0], c[1], c[2]);
+      tb.cut = yb; applyBox(tb); if (!ref || Math.hypot(g[0] - t.x, g[2] - t.z) < Math.hypot(px - t.x, pz - t.z)) { ref = tb; px = g[0]; pz = g[2]; }
     }
   }
   const grp = new THREE.Group();
@@ -140,7 +143,8 @@ function breakTree(t: TreeRec, yb: number, dir: THREE.Vector3, hitBox: TreeBox) 
     const im = new THREE.InstancedMesh(TREE_GEO[part][0], treeMat(part), n);
     for (let i = 0; i < n; i++) {
       const o = i * 9;
-      im.setMatrixAt(i, M.compose(V.set(list[o] - px, list[o + 1] - yb, list[o + 2] - pz), Q0, S.set(list[o + 3], list[o + 4], list[o + 5])));
+      const p = part === "wood" ? poses.get(i) : undefined;
+      im.setMatrixAt(i, M.compose(V.set(list[o] - px, list[o + 1] - yb, list[o + 2] - pz), p ? p.q : Q0, p ? S.set(p.w, p.len, p.w) : S.set(list[o + 3], list[o + 4], list[o + 5])));
       im.setColorAt(i, C.setRGB(list[o + 6], list[o + 7], list[o + 8]));
     }
     im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false; grp.add(im);

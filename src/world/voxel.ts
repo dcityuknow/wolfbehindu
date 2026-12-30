@@ -23,11 +23,24 @@ export const voxMat = (color = 0xffffff, extra: THREE.MeshStandardMaterialParame
   new THREE.MeshStandardMaterial({ map: pixelTexture(), color, roughness: 0.92, metalness: 0, ...extra });
 const unit = new THREE.BoxGeometry(1, 1, 1);
 
+export interface Pose { q: THREE.Quaternion; u: THREE.Vector3; w: number; len: number }
+const UP = new THREE.Vector3(0, 1, 0), Q_ID = new THREE.Quaternion(), BP = new THREE.Vector3(), BS = new THREE.Vector3();
+/** Ma trận vẽ khối i. g = [tâm, nửa kích thước] hiện tại (đã co do rụng lá / bị cắt ngang). Khối xoay bị cắt thì ngắn lại dọc theo trục. */
+export function boxMatrix(b: { d: number[]; pose?: Map<number, Pose> }, i: number, g: number[], M: THREE.Matrix4) {
+  const p = b.pose?.get(i);
+  if (!p) return M.compose(BP.set(g[0], g[1], g[2]), Q_ID, BS.set(g[3] * 2, g[4] * 2, g[5] * 2));
+  const o = i * 9, d = b.d, f = Math.min(1, (g[4] * 2) / d[o + 4]), cut = (p.len * (1 - f)) / 2;   // f < 1: phần trên điểm gãy đã mất
+  BP.set(d[o], d[o + 1], d[o + 2]).addScaledVector(p.u, -cut);
+  return M.compose(BP, p.q, BS.set(p.w, p.len * f, p.w));
+}
+
 /** Gom hàng nghìn khối thành 1 InstancedMesh (1 draw call). box(x,y,z) = TÂM khối. */
 export class VoxelBatch {
   /** 9 số / khối: x, y, z, sx, sy, sz, r, g, b. Công khai để shootable.ts / debris.ts đọc hình học khi đạn trúng. */
   d: number[] = [];
   count = 0;
+  /** Khối xoay (đoạn thân / cành cong): d[] giữ hộp bao để va chạm, pose giữ hướng + đường kính + chiều dài để vẽ. */
+  pose = new Map<number, Pose>();
   /** InstancedMesh sau build() — để sửa từng khối lúc chạy (rụng lá, gãy cây). */
   mesh: THREE.InstancedMesh | null = null;
   /** shoot = true: mọi khối đủ dày được đăng ký làm vật cản trúng đạn (nhà, đá…). Cây của terrain.ts tự đăng ký riêng. */
@@ -39,12 +52,21 @@ export class VoxelBatch {
     if (this.shoot) addStaticBox(x, y, z, sx, sy, sz, color);
     return this.count++;
   }
+  /** Đoạn trụ nghiêng từ a tới b, đường kính w. Trả về chỉ số khối. */
+  seg(a: readonly number[], b: readonly number[], w: number, color: number, jitter = 0.07) {
+    const u = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), L = u.length() || 1e-3; u.divideScalar(L);
+    if (u.y < 0) u.negate();                                                  // đầu to luôn ở dưới
+    const side = (k: number) => w * Math.sqrt(Math.max(0, 1 - k * k));
+    const i = this.box((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, Math.abs(u.x) * L + side(u.x), Math.abs(u.y) * L + side(u.y), Math.abs(u.z) * L + side(u.z), color, jitter);
+    this.pose.set(i, { q: new THREE.Quaternion().setFromUnitVectors(UP, u), u, w, len: L + w * 0.35 });
+    return i;
+  }
   cube(x: number, y: number, z: number, color: number, jitter = 0.07) { this.box(x, y, z, 1, 1, 1, color, jitter); }
   build(cast = true, receive = true, material: THREE.Material = voxMat()) {
     const m = new THREE.InstancedMesh(unit, material, Math.max(1, this.count)), M = new THREE.Matrix4(), col = new THREE.Color();
     for (let i = 0; i < this.count; i++) {
       const o = i * 9, d = this.d;
-      M.compose(new THREE.Vector3(d[o], d[o + 1], d[o + 2]), new THREE.Quaternion(), new THREE.Vector3(d[o + 3], d[o + 4], d[o + 5]));
+      boxMatrix(this, i, [d[o], d[o + 1], d[o + 2], d[o + 3] / 2, d[o + 4] / 2, d[o + 5] / 2], M);
       m.setMatrixAt(i, M); m.setColorAt(i, col.setRGB(d[o + 6], d[o + 7], d[o + 8]));
     }
     m.count = this.count; m.castShadow = cast; m.receiveShadow = receive; m.frustumCulled = false;

@@ -10,6 +10,8 @@ import { WALLS, TRUNKS, CANOPIES } from "./map";
 import { buildCabin } from "./outposts";
 import { buildNotreDame, ndColliders, ndPropColliders, ND_ZC } from "./nhathoparri";
 import { installNdBreak } from "./ndBreak";
+import { buildTrees } from "./treeLook";
+import { spreading, CEDAR, type V3 } from "./treeShapes";
 
 /**
  * THÁNH ĐỊA (v28) — mọi thứ XUNG QUANH khu đất trống 64×144 của nhà thờ. Hướng thiết kế: "thánh địa bị rừng nuốt":
@@ -158,14 +160,24 @@ function lanterns() {                                                           
   for (let x = DOCK_E.x0 - 6; x > PREC.x1 + 2; x -= 9) { post(x, CZ - 4.6, i++); post(x, CZ + 4.6, i++); }
   for (let x = PREC.x1 - 8; x > SANCT.x1 + 4; x -= 12) { post(x, CZ - 11, i++); post(x, CZ + 11, i++); }
 }
-function bigTree(x: number, z: number, gy: number, s = 1) {                                        // cây cổ thụ khổng lồ: thân 2×2, tán rộng, rễ nổi, dây leo
-  const th = Math.round(13 * s), tw = 2.6 * s;
-  box(x, gy + 1.5 * s, z, tw, 3 * s, tw, BARK[0], 0.05); box(x, gy + 3 * s + 2.5 * s, z, tw * 0.85, 5 * s, tw * 0.85, BARK[1], 0.05); box(x, gy + 8 * s + (th - 8 * s) / 2, z, tw * 0.7, th - 8 * s, tw * 0.7, BARK[2], 0.05);
+function bigTree(x: number, z: number, gy: number, s = 1) {                                        // cây cổ thụ khổng lồ: thân vặn, cành lớn vươn ngang, đèn lồng đỏ, dây leo
+  const wood = new VoxelBatch(true), leaf = new VoxelBatch(true), ends: V3[] = [];
+  spreading(CEDAR, 1.5 * s)({
+    limb: (a, b, w, c) => { wood.seg(a, b, w, c, 0.05); if (w < 0.6 && b[1] > gy + 4 && Math.hypot(b[0] - x, b[2] - z) > 3.5) ends.push(b); },
+    leaf: (px, py, pz, sx, sy, sz, c) => void leaf.box(px, py, pz, sx, sy, sz, c, 0.09),
+    root: () => {},
+  }, x, z, gy);
+  buildTrees(scene, [wood], "wood"); buildTrees(scene, [leaf], "leaf");
+  const tw = 1.9 * s;
   for (let k = 0; k < 6; k++) root(x + Math.cos(k * 1.05) * tw * 0.55, z + Math.sin(k * 1.05) * tw * 0.55, gy, k * 1.05 + (R(x, z, 70 + k) - 0.5) * 0.4, 4 + ((R(x, k, 71) * 3) | 0));
-  const top = gy + th, lf = pick(LEAF, R(x, z, 72));
-  box(x, top - 1.5 * s, z, 15 * s, 2.5 * s, 15 * s, lf, 0.08); box(x, top + 0.8 * s, z, 12.5 * s, 2.6 * s, 12.5 * s, pick(LEAF, R(z, x, 73)), 0.08); box(x, top + 3 * s, z, 8.5 * s, 2.4 * s, 8.5 * s, lf, 0.08); box(x, top + 5 * s, z, 4.5 * s, 2 * s, 4.5 * s, pick(LEAF, R(x, x, 74)), 0.08);
-  for (let k = 0; k < 7; k++) { const a = k * 0.9 + R(x, z, 75) * 3, d = 6 * s; vine(x + Math.cos(a) * d, top - 2.6 * s, z + Math.sin(a) * d, 2.5 + R(k, x, 76) * 4); }
-  col(x, z, tw + 0.6, tw + 0.6); TRUNKS.push([x, z, tw / 2 + 0.2, top + 6 * s]); CANOPIES.push([x, z, 7.5 * s, 2.2 * s, top - 2.8 * s, top + 6 * s, 1]);
+  for (let k = 0; k < 3 && ends.length; k++) {                                                      // đèn lồng đỏ treo dưới cành
+    const [px, py, pz] = ends[(R(x + k, z, 75) * ends.length) | 0], ly = py - 1.7;
+    box(px, py - 0.7, pz, 0.07, 1.4, 0.07, 0x2a1c12, 0);
+    box(px, ly + 0.6, pz, 0.55, 0.14, 0.55, 0x2a1c12, 0.05); box(px, ly - 0.6, pz, 0.55, 0.14, 0.55, 0x2a1c12, 0.05);
+    glow(px, ly, pz, 0.8, 0xff3b1f, 1.6 + k * 0.3, k * 2.1 + x, 0.7); box(px, ly - 1, pz, 0.12, 0.65, 0.12, 0xd9a03a, 0.05);
+  }
+  for (let k = 0; k < 6 && ends.length; k++) { const [px, py, pz] = ends[(R(z + k, x, 76) * ends.length) | 0]; vine(px, py - 0.2, pz, 1.2 + R(k, x, 77) * 1.6); }
+  col(x, z, tw + 0.6, tw + 0.6); TRUNKS.push([x, z, tw / 2 + 0.2, gy + 9 * s]); CANOPIES.push([x, z, 3.4, 1.4, gy + 6 * s, gy + 12 * s, 1]);
 }
 
 /* ───────── nhà nguyện cũ ───────── */

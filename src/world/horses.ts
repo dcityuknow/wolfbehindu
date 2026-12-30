@@ -531,6 +531,8 @@ function dismount(forced: boolean) {
 }
 /** Dọn trạng thái cưỡi khi ván kết thúc / người chơi chết / họp. */
 function forceReset() { if (taming) cancelTame(taming, false); if (ride) dismount(true); MV.riding = false; if (!ride) W.maxHp = COMBAT.playerHp; }
+/** Rời ngựa ngay (bị lỗ đen hút đi họp). */
+export const leaveHorse = () => forceReset();
 export function resetHorses() { untiltRiders();   // ván mới: ngựa mới ở chỗ mới (ngựa chết sống lại, mất thu phục)
   forceReset(); hideTameFx(); for (const o of hearts) o.sp.visible = false;
   for (const h of HORSES) scene.remove(h.root); HORSES.length = 0; ready = false; HSKIN.clear();

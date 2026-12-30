@@ -5,6 +5,7 @@ import { CINE } from "./cineState";
 import { VoxelBatch, Glow, hash, fbm, smooth } from "./voxel";
 import { H, WATER_Y, PADS, PONDS, ISLE, SC, limit, dist6, slopeAt, isPond, LAKE_BOX, groundAt, walkable, setH, surfH, burnAt, addCrater, diggable, diggableShallow, NG, SANCT, SANCT_PAD, PREC, sanctZone, sanctClear } from "./island";
 import { buildTrees, updateTreeLod } from "./treeLook";
+import { SPECIES, type SpeciesDef, type TreeEmit } from "./treeShapes";
 import { landMat, makeGrass, makeWeed, seaLook, lakeMat } from "./terrainLook";
 import { WALLS, TRUNKS, CANOPIES } from "./map";
 import { registerTree, treesNear, type TreeBox, type TreeRec } from "./shootable";
@@ -25,6 +26,8 @@ class Chunked {
   private m = new Map<number, VoxelBatch>();
   private b(x: number, z: number) { const k = (Math.floor(x / CH) + 64) * 128 + Math.floor(z / CH) + 64; let v = this.m.get(k); if (!v) { v = new VoxelBatch(); this.m.set(k, v); } return v; }
   box(x: number, y: number, z: number, sx: number, sy: number, sz: number, c: number, j?: number) { const b = this.b(x, z); return { b, i: b.box(x, y, z, sx, sy, sz, c, j) }; }
+  /** Cụm chứa (x, z), tạo nếu chưa có. */
+  at2(x: number, z: number) { return this.b(x, z); }
   cube(x: number, y: number, z: number, c: number, j?: number) { this.b(x, z).cube(x, y, z, c, j); }
   batches() { return [...this.m.values()]; }
   /** Cụm chứa (x, z) nếu đã có (không tạo mới). */
@@ -160,22 +163,12 @@ for (const o of PONDS) {
 
 /* ── Cây ── */
 const padFree = (x: number, z: number, pad = 0) => !PADS.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + pad);
-/* ── Cây v30: rừng Tuyết tùng Liban (Cedrus libani) + vài loài phụ ──
- * Tuyết tùng Liban: thân to xám nâu, cành vươn ngang thành từng TẦNG tán phẳng (cây già có đỉnh dẹt như cái dù), xanh lục ngả lam.
- * Các dáng: giant (cổ thụ thân thấp, tán cực rộng) · wide (thân thấp, tán rộng) · med (thân vừa, tán vừa) · tall (thân cao, tán thon) · young (cây non hình chóp).
- * Loài phụ: umbrella (thông dù: thân cao, tán dẹt) · oak (sồi tán tròn) · birch (bạch dương thân cao mảnh) · cypress (bách cột, tán hẹp). */
-const lr = (a: number, b: number, t: number) => a + (b - a) * t;
-const CED = [0x2e5f48, 0x376b50, 0x2a5841, 0x437c5a], CED_D = [0x234a38, 0x28523f];
-const PINE_C = [0x3d7a3a, 0x477f3f, 0x35703a], OAK_C = [0x4d9a3a, 0x5aa843, 0x428c33], BIRCH_C = [0x7cb248, 0x8cc255, 0x6fa63f], CYP_C = [0x2d5a3a, 0x336644];
-const BARK = [0x5a4332, 0x4d3828, 0x66503a];
-interface TreeOpt { th: number; tw0: number; tw1: number; ws: number[]; gap: number; t: number; cols: number[]; bark: number; stubs?: boolean; spire?: boolean; wob?: number }
+/* ── Cây v31: nhiều dáng (tán rộng · uốn chữ S · xoắn · gió tạt · liễu rủ · nhiều thân · tán vòm · tuyết tùng) — hình dựng trong treeShapes.ts ── */
 /* ── Cây trúng đạn được (rụng lá, văng mảnh gỗ, gãy thân): mỗi cây ghi lại các khối thân / tán của nó ── */
 let TB: TreeBox[] | null = null;
-const LEAVES = new Chunked(), WOOD = new Chunked(), BRANCH = new Chunked(), ROOT = new Chunked();
-let rootNext = false;
+const LEAVES = new Chunked(), WOOD = new Chunked(), ROOT = new Chunked();
 const tbox = (leaf: boolean, x: number, y: number, z: number, sx: number, sy: number, sz: number, c: number, j?: number) => {
-  const part = leaf ? LEAVES : rootNext ? ROOT : sx > 1 && sy < sx * 0.5 ? BRANCH : WOOD;
-  rootNext = false;
+  const part = leaf ? LEAVES : WOOD;
   const r = part.box(x, y, z, sx, sy, sz, c, j);
   if (TB) TB.push({ b: r.b, i: r.i, leaf, dmg: 0, cap: leaf ? 2 + Math.max(sx, sz) * 0.5 : 1, gone: false });
 };
@@ -186,62 +179,26 @@ function endTree(x: number, z: number, y0: number, top: number, tw: number, wall
   for (const t of boxes) { const o = t.i * 9, d = t.b.d; for (let a = 0; a < 3; a++) { mn[a] = Math.min(mn[a], d[o + a] - d[o + 3 + a] / 2); mx[a] = Math.max(mx[a], d[o + a] + d[o + 3 + a] / 2); } }
   registerTree({ x, z, y0, top, tw, min: mn, max: mx, boxes, hits: [], need: 5 + 12 * tw, felled: false, wall, trunk, canopy });
 }
-/** Một tầng tán: tấm chính + vài mỏm cành nhô ra (viền không vuông vức) + phần tán sệ xuống bên dưới (tầng rộng). */
-function plate(x: number, y: number, z: number, w: number, t: number, c: number, sd: number, dark: number) {
-  tbox(true, x, y, z, w, t, w * (0.9 + 0.15 * hash(x, z, sd)), c, 0.07);
-  const nl = w >= 4 ? 3 : w >= 2.5 ? 2 : 0;
-  for (let k = 0; k < nl; k++) {
-    const a = k * 2.1 + hash(x, y, sd + k) * 1.2, d = w * 0.4, sz = w * (0.38 + 0.12 * hash(z, y, sd + k + 7));
-    tbox(true, x + Math.cos(a) * d, y + (hash(y, x, sd + k) - 0.5) * 0.3, z + Math.sin(a) * d, sz, t * 0.9, sz, c, 0.09);
-  }
-  if (w >= 5) tbox(true, x, y - t * 0.75, z, w * 0.6, t * 0.6, w * 0.6, dark, 0.08);
-}
-/** Dựng cây nhiều tầng. Trả về [độ cao đỉnh, y đáy tán, bán kính tán lớn nhất]. */
-function tiered(x: number, z: number, h: number, o: TreeOpt): [number, number, number] {
-  const th = o.th, y0 = h + th - 0.1, n = o.ws.length, topY = y0 + (n - 1) * o.gap + 0.5;
-  rootNext = true; tbox(false, x, h + 0.1, z, o.tw0 + 0.5, 1.4, o.tw0 + 0.5, o.bark, 0.05);                                  // gốc xoè
-  tbox(false, x, h + 0.8 + (th - 0.8) / 2 * 0.6, z, o.tw0, (th - 0.8) * 0.6 + 0.0001, o.tw0, o.bark, 0.05);   // thân dưới (to)
-  const yu = h + 0.8 + (th - 0.8) * 0.6, lenU = topY - yu; tbox(false, x, yu + lenU / 2, z, o.tw1, lenU, o.tw1, o.bark, 0.05);   // thân trên (thon) xuyên qua các tầng tán
-  let rmax = 0;
-  for (let i = 0; i < n; i++) {
-    const w = o.ws[i], y = y0 + i * o.gap + 0.5, wob = (o.wob ?? 0.1) * w, ox = (hash(x, z, 60 + i) - 0.5) * wob, oz = (hash(z, x, 70 + i) - 0.5) * wob;
-    plate(x + ox, y, z + oz, w, o.t, o.cols[(hash(x + i, z, 40 + i) * o.cols.length) | 0], 50 + i * 3, CED_D[i & 1]);
-    rmax = Math.max(rmax, w * 0.62);
-    if (o.stubs && i < n - 1 && w >= 5) for (let k = 0; k < 2; k++) {   // cành lớn thò ra dưới tán
-      const a = hash(x + k, z + i, 80) * 6.283, dx = Math.cos(a) > 0 ? 1 : -1, len = w * 0.4;
-      tbox(false, x + dx * len / 2, y - 0.9, z + (hash(z, i, 81 + k) - 0.5) * 0.8, len, 0.35, 0.4, o.bark, 0.06);
-    }
-  }
-  if (o.spire) tbox(true, x, topY + 0.55, z, 0.8, 1.2, 0.8, o.cols[0], 0.06);
-  const yTop = o.spire ? topY + 1.15 : topY;
-  if (h > 40) tbox(true, x, topY + o.t / 2 + 0.12, z, o.ws[n - 1] * 0.8, 0.25, o.ws[n - 1] * 0.8, 0xf4f8ff, 0.02);   // tuyết trên đỉnh núi
-  return [yTop, y0 - 0.2, rmax];
-}
-type SpDef = { r: number; k: number; make: (x: number, z: number, h: number, v: number) => void };
 const reg = (x: number, z: number, tw: number, top: number, yb: number, rb: number, rt: number, kind: number) => {
   WALLS.push([x, z, tw + 0.2, tw + 0.2]); TRUNKS.push([x, z, tw / 2 + 0.1, top]); CANOPIES.push([x, z, rb, rt, yb, top, kind]);
 };
-const mk = (o: (v: number) => TreeOpt, kind: number, rt: number): SpDef["make"] => (x, z, h, v) => {
-  beginTree();
-  const base = o(v), k2 = hash(x, z, 91), tall = 0.65 + 0.85 * k2 * k2 + 0.2 * hash(z, x, 92), broad = 0.82 + 0.36 * hash(x, z, 93);
-  const op = { ...base, th: Math.max(1.2, base.th * tall), gap: base.gap * (0.8 + 0.2 * tall), ws: base.ws.map((w) => w * broad), tw0: base.tw0 * (0.75 + 0.25 * tall), tw1: base.tw1 * (0.75 + 0.25 * tall) }, [top, yb, rm] = tiered(x, z, h, op); reg(x, z, op.tw0, top, yb, rm, rm * rt, kind);
-  endTree(x, z, h, top, op.tw0, WALLS[WALLS.length - 1], TRUNKS[TRUNKS.length - 1], CANOPIES[CANOPIES.length - 1]);
+const EMIT: TreeEmit = {
+  limb: (a, b, w, c) => { const q = WOOD.at2((a[0] + b[0]) / 2, (a[2] + b[2]) / 2), i = q.seg(a, b, w, c, 0.05); TB?.push({ b: q, i, leaf: false, dmg: 0, cap: 1, gone: false }); },
+  leaf: (x, y, z, sx, sy, sz, c) => tbox(true, x, y, z, sx, sy, sz, c, 0.09),
+  root: (x, y, z, w, c) => { const q = ROOT.box(x, y, z, w, 1.3, w, c, 0.05); TB?.push({ b: q.b, i: q.i, leaf: false, dmg: 0, cap: 1, gone: false }); },
 };
-const SPECIES: Record<string, SpDef> = {
-  giant: { r: 5.5, k: 0, make: mk((v) => ({ th: 4 + ((v * 2) | 0), tw0: 1.9, tw1: 1.4, ws: [9, 8, 6, 4, 2.4], gap: 1.5, t: 1.1, cols: CED, bark: BARK[1], stubs: true, wob: 0.14 }), 0, 0.3) },       // cổ thụ: thân thấp to, tán cực rộng
-  wide: { r: 3.8, k: 0, make: mk((v) => ({ th: 3 + ((v * 2) | 0), tw0: 1.1, tw1: 0.9, ws: [7, 6.2, 4.6, 3, 1.6], gap: 1.35, t: 1.0, cols: CED, bark: BARK[(v * 3) | 0], stubs: true, wob: 0.12 }), 0, 0.3) },   // thân thấp, tán rộng
-  med: { r: 3.0, k: 0, make: mk((v) => ({ th: 4 + ((v * 3) | 0), tw0: 0.9, tw1: 0.7, ws: [5.2, 4.6, 3.8, 2.8, 1.8], gap: 1.25, t: 0.95, cols: CED, bark: BARK[(v * 3) | 0], spire: true }), 0, 0.25) },   // thân vừa, tán vừa
-  tall: { r: 2.6, k: 0, make: mk((v) => ({ th: 8 + ((v * 4) | 0), tw0: 0.9, tw1: 0.7, ws: [4.4, 4, 3.3, 2.5, 1.6], gap: 1.35, t: 0.95, cols: CED, bark: BARK[(v * 3) | 0], spire: true }), 0, 0.3) },   // thân cao, tán thon
-  young: { r: 2.0, k: 0, make: mk((v) => ({ th: 1 + ((v * 2) | 0), tw0: 0.6, tw1: 0.5, ws: [3.4, 2.8, 2, 1.2], gap: 1.1, t: 0.9, cols: CED, bark: BARK[2], spire: true }), 0, 0.25) },   // cây non hình chóp
-  umbrella: { r: 3.6, k: 0, make: mk((v) => ({ th: 8 + ((v * 3) | 0), tw0: 0.8, tw1: 0.7, ws: [7, 5.2, 2.8], gap: 1.15, t: 1.3, cols: PINE_C, bark: BARK[0], wob: 0.2 }), 0, 0.4) },   // thông dù: thân cao, tán dẹt rộng
-  oak: { r: 3.6, k: 1, make: mk((v) => ({ th: 3 + ((v * 2) | 0), tw0: 0.9, tw1: 0.8, ws: [4, 5.6, 6, 5.2, 3.4], gap: 1.0, t: 1.1, cols: OAK_C, bark: 0x6b4a2a, wob: 0.18 }), 1, 0.55) },   // sồi tán tròn
-  birch: { r: 2.2, k: 1, make: mk((v) => ({ th: 5 + ((v * 3) | 0), tw0: 0.5, tw1: 0.45, ws: [3, 3.2, 2.4, 1.4], gap: 0.9, t: 0.9, cols: BIRCH_C, bark: 0xe6e2d8 }), 1, 0.4) },   // bạch dương thân cao mảnh
-  cypress: { r: 1.5, k: 0, make: mk((v) => ({ th: 1 + ((v * 2) | 0), tw0: 0.6, tw1: 0.5, ws: [2.2, 2.4, 2.4, 2.2, 2, 1.6, 1.2, 0.8], gap: 1.0, t: 1.1, cols: CYP_C, bark: BARK[1], wob: 0.05 }), 0, 0.6) },   // bách cột: tán hẹp, cao vút
-};
-const ORDER = ["giant", "wide", "umbrella", "oak", "med", "tall", "birch", "young", "cypress"];   // bán kính tán giảm dần (để rút xuống loài nhỏ hơn khi chỗ chật)
-const W_HI: [string, number][] = [["tall", 0.3], ["med", 0.28], ["wide", 0.14], ["young", 0.16], ["giant", 0.06], ["cypress", 0.06]];                                 // sườn núi cao
-const W_FOREST: [string, number][] = [["tall", 0.32], ["med", 0.3], ["young", 0.1], ["wide", 0.08], ["giant", 0.04], ["umbrella", 0.06], ["cypress", 0.04], ["birch", 0.03], ["oak", 0.03]];   // rừng rậm
-const W_OPEN: [string, number][] = [["wide", 0.22], ["med", 0.2], ["tall", 0.12], ["young", 0.1], ["giant", 0.08], ["oak", 0.14], ["umbrella", 0.08], ["birch", 0.06]];          // đồi thưa
+function grow(sp: SpeciesDef, x: number, z: number, h: number) {
+  beginTree(); sp.make(EMIT, x, z, h);
+  let top = h, yb = 1e9, rm = 1;
+  for (const t of TB!) if (t.leaf) { const o = t.i * 9, d = t.b.d; top = Math.max(top, d[o + 1] + d[o + 4] / 2); yb = Math.min(yb, d[o + 1] - d[o + 4] / 2); rm = Math.max(rm, Math.hypot(d[o] - x, d[o + 2] - z) + d[o + 3] / 2); }
+  rm = Math.min(3.4, rm * 0.8);                                                  // cinePath.ts chỉ xét va tán trong 3,4 m
+  reg(x, z, sp.tw, top, yb, rm, rm * 0.4, sp.kind);
+  endTree(x, z, h, top, sp.tw, WALLS[WALLS.length - 1], TRUNKS[TRUNKS.length - 1], CANOPIES[CANOPIES.length - 1]);
+}
+const ORDER = ["giant", "spread", "dome", "maple", "willow", "wind", "blossom", "serpent", "clump", "twist", "cedar", "young", "cypress"];   // bán kính tán giảm dần (để rút xuống loài nhỏ hơn khi chỗ chật)
+const W_HI: [string, number][] = [["wind", 0.3], ["cedar", 0.22], ["serpent", 0.16], ["spread", 0.1], ["young", 0.14], ["cypress", 0.08]];                              // sườn núi cao: cây cong vì gió
+const W_FOREST: [string, number][] = [["spread", 0.16], ["dome", 0.14], ["serpent", 0.14], ["clump", 0.12], ["twist", 0.1], ["cedar", 0.14], ["giant", 0.06], ["willow", 0.04], ["wind", 0.04], ["young", 0.04], ["cypress", 0.02]];   // rừng rậm
+const W_OPEN: [string, number][] = [["spread", 0.2], ["giant", 0.12], ["dome", 0.12], ["willow", 0.1], ["blossom", 0.1], ["maple", 0.08], ["serpent", 0.1], ["wind", 0.08], ["twist", 0.06], ["clump", 0.04]];   // đồi thưa
 const pickSp = (list: [string, number][], u: number) => { let a = 0; for (const [k, w] of list) { a += w; if (u < a) return k; } return list[list.length - 1][0]; };
 const TG = new Map<number, [number, number, number][]>();   // lưới các cây đã trồng (ô 8 m) để tán rộng không đè nhau
 const tgKey = (cx: number, cz: number) => (cx + 200) * 1000 + cz + 200;
@@ -250,28 +207,29 @@ const treeFree = (x: number, z: number, r: number) => {
   for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const l = TG.get(tgKey(gx + i, gz + j)); if (l) for (const p of l) if (Math.hypot(p[0] - x, p[1] - z) < (r + p[2]) * 0.6) return false; }
   return true;
 };
-function palm(x: number, z: number, h: number) {   // dừa trên bãi cát
-  const th = 5 + ((hash(x, z, 2) * 3) | 0), lx = (hash(x, z, 3) - 0.5) * 0.36, lz = (hash(x, z, 4) - 0.5) * 0.36;
-  beginTree(); let px = x, pz = z;
-  for (let i = 0; i < th; i++) { px = x + lx * i; pz = z + lz * i; tbox(false, px, h + i + 0.5, pz, 0.55 - i * 0.02, 1, 0.55 - i * 0.02, i % 2 ? 0x93693a : 0x84592f, 0.05); }
-  const ty = h + th + 0.2, leaf = [0x2f9e4f, 0x3fb85a, 0x2a8f45][(hash(x, z, 6) * 3) | 0];
+function palm(x: number, z: number, h: number) {   // dừa trên bãi cát: thân cong dần rồi ngóc lên
+  const th = 5 + ((hash(x, z, 2) * 3) | 0), a0 = hash(x, z, 3) * 6.283, bend = 1 + hash(x, z, 4) * 1.6;
+  beginTree(); let prev: [number, number, number] = [x, h - 0.2, z];
+  for (let i = 1; i <= th; i++) { const t = i / th, p: [number, number, number] = [x + Math.cos(a0) * bend * t * t, h + th * t, z + Math.sin(a0) * bend * t * t]; EMIT.limb(prev, p, 0.6 - 0.2 * t, i % 2 ? 0x93693a : 0x84592f); prev = p; }
+  const [px, , pz] = prev, ty = h + th + 0.1, leaf = [0x2f9e4f, 0x3fb85a, 0x2a8f45][(hash(x, z, 6) * 3) | 0];
   tbox(true, px, ty + 0.3, pz, 1, 1, 1, leaf, 0.1);
   for (let a = 0; a < 8; a++) {
     const dx = Math.round(Math.cos((a * Math.PI) / 4)), dz = Math.round(Math.sin((a * Math.PI) / 4));
     for (let s = 1; s <= 3; s++) tbox(true, px + dx * s * 0.85, ty + 0.5 - s * s * 0.12, pz + dz * s * 0.85, dx ? 1 : 0.55, 0.16, dz ? 1 : 0.55, leaf, 0.1);
   }
-  WALLS.push([x, z, 0.8, 0.8]); TRUNKS.push([x, z, 0.35, h + th]); CANOPIES.push([x, z, 2.9, 1.5, h + th - 0.4, h + th + 1.1, 2]);
+  for (let a = 0; a < 4; a++) tbox(true, px + Math.cos(a * 1.571 + 0.8) * 0.9, ty + 0.35, pz + Math.sin(a * 1.571 + 0.8) * 0.9, 1.7, 0.3, 1.7, leaf, 0.1);
+  WALLS.push([x, z, 0.8, 0.8]); TRUNKS.push([x, z, 0.35, h + th]); CANOPIES.push([px, pz, 2.9, 1.5, h + th - 0.4, h + th + 1.1, 2]);
   endTree(x, z, h, h + th + 1, 0.55, WALLS[WALLS.length - 1], TRUNKS[TRUNKS.length - 1], CANOPIES[CANOPIES.length - 1]);
 }
 let trees = 0;
 const BLD = WALLS.slice();                                                    // chỉ công trình (cây cách nhau ≥2m nên không cần so với cây khác)
 /** Chọn loài theo vùng (chủ yếu tuyết tùng Liban), rút xuống loài nhỏ hơn nếu chỗ chật; trả về true nếu đã trồng. */
 function plantTree(cx: number, cz: number, h: number, f: number, u: number) {
-  const list = h > 16 ? W_HI : f > 0.56 ? W_FOREST : W_OPEN, want = pickSp(list, u), v = hash(cx, cz, 33);
+  const list = h > 16 ? W_HI : f > 0.56 ? W_FOREST : W_OPEN, want = pickSp(list, u);
   for (let i = ORDER.indexOf(want); i < ORDER.length; i++) {
     const sp = SPECIES[ORDER[i]], r = sp.r;
     if (!treeFree(cx, cz, r) || !padFree(cx, cz, r * 0.5 + 0.5) || BLD.some(([wx, wz, w, d]) => Math.abs(cx - wx) < w / 2 + r * 0.55 + 0.8 && Math.abs(cz - wz) < d / 2 + r * 0.55 + 0.8)) continue;
-    sp.make(cx, cz, h, v);
+    grow(sp, cx, cz, h);
     const key = tgKey(Math.floor(cx / 8), Math.floor(cz / 8)); (TG.get(key) ?? TG.set(key, []).get(key)!).push([cx, cz, r]);
     return true;
   }
@@ -285,7 +243,7 @@ for (let ix = -NG + 2; ix < NG - 2; ix++) for (let iz = -NG + 2; iz < NG - 2; iz
   if (k === "sand") { if (h <= 2 && r < 0.012 && limit(cx, cz) - dist6(cx, cz) > 3 && walkable(cx, cz)) { palm(cx, cz, surfH(cx, cz)); trees++; } continue; }
   if (k !== "grass") continue;
   if ((ix & 1) === 0 && (iz & 1) === 0) {                                        // tối đa 1 cây / ô 2×2 → cách nhau ≥ 2m
-    const dens = h > 27 ? 0 : h > 17 ? (f > 0.5 ? 0.5 : 0.2) : f > 0.56 ? 0.42 : f > 0.5 ? 0.12 : 0.012;
+    const dens = h > 27 ? 0 : h > 17 ? (f > 0.5 ? 0.5 : 0.2) : f > 0.56 ? 0.3 : f > 0.5 ? 0.1 : 0.012;
     if (r < dens && plantTree(cx, cz, surfH(cx, cz), f, hash(ix, iz, 31))) { trees++; continue; }
   }
   if (s > 0) continue;
@@ -373,7 +331,7 @@ floor.rotation.x = -Math.PI / 2; floor.position.y = -3.02; scene.add(floor);
 export const SEA = { water, waterMat, wu, floor };
 const foamMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false });
 
-buildTrees(scene, LEAVES.batches(), "leaf"); buildTrees(scene, WOOD.batches(), "wood"); buildTrees(scene, BRANCH.batches(), "branch"); buildTrees(scene, ROOT.batches(), "root");
+buildTrees(scene, LEAVES.batches(), "leaf"); buildTrees(scene, WOOD.batches(), "wood"); buildTrees(scene, ROOT.batches(), "root");
 scene.add(D.build(true, true), EM.build(), FOAM.build(false, false, foamMat));
 /* ── HỐ NỔ: hạ độ cao H (đạn / bước chân theo đúng hố), dựng lại mảng đất bị ảnh hưởng, dọn cỏ hoa trong hố. Tối đa 60 hố. ── */
 const craterCells = new Map<number, number>();        // khoá ô → độ cao GỐC trước khi khoét

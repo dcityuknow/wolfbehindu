@@ -37,10 +37,12 @@ function roots() {
   trunk.dispose();
   return geom(pos, idx);
 }
+/** Đoạn thân / cành: thon nhẹ, bịt đầu để khớp nối không hở. */
+const limb = (n: number) => new THREE.CylinderGeometry(0.46, 0.54, 1, n, 1);
 const cyl = (n: number) => new THREE.CylinderGeometry(0.43, 0.56, 1, n, 1, true);
 export const TREE_GEO: Record<Part, [THREE.BufferGeometry, THREE.BufferGeometry]> = {   // [gần, xa]
-  leaf: [lathe(9, [[-0.18, 0.6, 0.16], [0.24, 0.4, 0.1]], -0.3, 0.58), lathe(6, [[-0.1, 0.62, 0.12]], -0.32, 0.55)],
-  wood: [cyl(8), cyl(5)],
+  leaf: [lathe(10, [[-0.2, 0.62, 0.3], [0.24, 0.4, 0.22]], -0.28, 0.52), lathe(6, [[-0.1, 0.62, 0.18]], -0.32, 0.52)],
+  wood: [limb(7), limb(4)],
   branch: [cyl(6).rotateZ(Math.PI / 2), cyl(4).rotateZ(Math.PI / 2)],
   root: [roots(), cyl(6)],
 };
@@ -81,5 +83,5 @@ export function buildTrees(scene: THREE.Scene, batches: VoxelBatch[], p: Part) {
 }
 /** Mảng cây ở xa dùng hình ít tam giác hơn. */
 export function updateTreeLod(cam: THREE.Vector3) {
-  for (const t of lod) { const g = TREE_GEO[t.p][cam.distanceTo(t.c) - t.r < 60 ? 0 : 1]; const m = t.m as THREE.Mesh; if (m.geometry !== g) m.geometry = g; }
+  for (const t of lod) { const g = TREE_GEO[t.p][cam.distanceTo(t.c) - t.r < 45 ? 0 : 1]; const m = t.m as THREE.Mesh; if (m.geometry !== g) m.geometry = g; }
 }

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { scene, camera } from "./scene";
 import { groundAt } from "./island";
 import { treesNear, treeBoxGeom, type TreeRec, type TreeBox } from "./shootable";
+import { boxMatrix } from "./voxel";
 import { leaves, chips, logsNear } from "./debris";
 import { sfx } from "../audio";
 
@@ -87,7 +88,7 @@ const G6 = [0, 0, 0, 0, 0, 0];
 function applyBox(tb: TreeBox) {
   const m = tb.b.mesh; if (!m) return;
   treeBoxGeom(tb, G6);
-  if (tb.gone) M4.copy(ZERO); else M4.compose(V3.set(G6[0], G6[1], G6[2]), Q0, S3.set(G6[3] * 2, G6[4] * 2, G6[5] * 2));
+  if (tb.gone) M4.copy(ZERO); else boxMatrix(tb.b, tb.i, G6, M4);
   m.setMatrixAt(tb.i, M4); m.instanceMatrix.addUpdateRange(tb.i * 16, 16); m.instanceMatrix.needsUpdate = true;
 }
 function tint(tb: TreeBox, r: number, g: number, b: number) {

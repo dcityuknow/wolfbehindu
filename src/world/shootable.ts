@@ -9,7 +9,7 @@ import * as THREE from "three";
 export type HitMat = "stone" | "metal" | "wood" | "leaf";
 
 /** Phần tử tối thiểu của VoxelBatch mà module này cần. */
-export interface BatchLike { d: number[]; mesh: THREE.InstancedMesh | null }
+export interface BatchLike { d: number[]; mesh: THREE.InstancedMesh | null; pose?: Map<number, import("./voxel").Pose> }
 export interface TreeBox { b: BatchLike; i: number; leaf: boolean; dmg: number; cap: number; gone: boolean; cut?: number }
 export interface TreeRec {
   x: number; z: number; y0: number; top: number; tw: number;          // chân cây, độ cao ngọn, độ dày thân
