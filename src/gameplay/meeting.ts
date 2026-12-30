@@ -268,7 +268,15 @@ async function vote(t: number | null) {
       catch (e: any) { if (!/Voting closed/i.test(String(e.reason || e.shortMessage || e.message))) throw e; chat(UI.sysName, UI.timesUp); }   // the deadline passed while signing: not an error, just abstain
     }
     if (!G.ghost) $("#mstat").textContent = SEALED[locale.lang] ?? SEALED.en;
-    while (G.phase === "meet" && meetEnd - Date.now() / 1e3 > 0) await sleep(250);   // họp đủ 100 s
+    // Solo: the player may close the vote early (the contract already allows it). PvP keeps the full clock: every machine has to stay in step.
+    let endNow = false;
+    if (!NET.on) {
+      const b = document.createElement("button");
+      b.textContent = locale.lang === "vi" ? "Chốt phiếu ngay" : "Count the votes now";
+      b.onclick = () => { endNow = true; b.remove(); };
+      $("#mstat").append(" ", b);
+    }
+    while (G.phase === "meet" && !endNow && meetEnd - Date.now() / 1e3 > 0) await sleep(250);
     if (G.phase !== "meet") return;
     setBotPlan(NET.on ? null : lockBallots());   // các bot bỏ phiếu đúng như đã nói ở đống lửa (phiên tòa sau tiếng súng ảnh hưởng phiếu THẬT)
     $("#mstat").textContent = UI.tally;
