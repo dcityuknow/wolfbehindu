@@ -142,6 +142,30 @@ for (let ix = -NG; ix < NG; ix++) for (let iz = -NG; iz < NG; iz++) GP[(ix + NG)
     for (const j of [i + W2, i + 1]) { const d = GP[i] - GP[j], ad = Math.abs(d); if (ad > MAX_SLOPE) { const e = (ad - MAX_SLOPE) * 0.5 * Math.sign(d); GP[i] -= e; GP[j] += e; } }
   }
 }
+/* ── Tạc núi tuyết (SAU khi vuốt mượt, nên không bị làm tròn): sống núi sắc + rãnh xói + vài đỉnh nhọn hình sừng ở phía Bắc. ── */
+/** [x, z, bán kính chân, độ cao đỉnh, góc xoay 3 sống núi] */
+const HORNS: [number, number, number, number, number][] = [[-30, -215, 130, 108, 0.3], [115, -180, 80, 76, 1.7], [-160, -160, 82, 70, 2.9], [45, -285, 70, 72, 4.0]];
+{
+  const ridged = (x: number, z: number) => {
+    let s = 0, a = 0.55, f = 1, w = 1;
+    for (let o = 0; o < 4; o++) { let n = 1 - Math.abs(2 * vnoise(x * f + o * 17.3, z * f + o * 9.1) - 1); n = n * n * w; w = Math.min(1, n * 1.8); s += n * a; a *= 0.5; f *= 2.1; }
+    return s;                                                             // ~0..1: 1 = sống núi, 0 = đáy rãnh
+  };
+  for (let ix = -NG; ix < NG; ix++) for (let iz = -NG; iz < NG; iz++) {
+    const x = ix + 0.5, z = iz + 0.5, rad = dist6(x, z) || 1; if (rad > FAR) continue;
+    const ring = smooth(70, 125, rad) * smooth(-0.3, 0.55, -z / rad); if (ring <= 0) continue;
+    const i = (ix + NG) * W2 + iz + NG, wx = x + (vnoise(x * 0.03, z * 0.03) - 0.5) * 22, wz = z + (vnoise(x * 0.03 + 40, z * 0.03 + 7) - 0.5) * 22;
+    let h = GP[i];
+    for (const [hx, hz, r, top, rot] of HORNS) {
+      const d = Math.hypot(wx - hx, wz - hz); if (d >= r * 1.35) continue;
+      const u = d / (r * (1 + 0.32 * Math.cos(3 * Math.atan2(wz - hz, wx - hx) + rot)));   // chân núi 3 cạnh → có mặt vách + sống núi
+      if (u < 1) h = Math.max(h, lerp(h, top, Math.pow(1 - u, 1.75) * Math.min(1, ring * 1.6)));
+    }
+    const k = ring * smooth(24, 50, h);
+    if (k > 0) h += k * (ridged(wx * 0.028, wz * 0.028) - 0.48) * 22 * (1 - 0.55 * smooth(60, 95, h)) + k * (ridged(wx * 0.09, wz * 0.09) - 0.45) * 5;
+    GP[i] = h > 92 ? 92 + 12 * Math.tanh((h - 92) / 12) : h;              // trần ~104 m (trên 110 m game ẩn mặt biển)
+  }
+}
 /** Độ cao đã vuốt mượt, nội suy song tuyến theo toạ độ thực. */
 function landAt(x: number, z: number): number {
   const fx = x - 0.5 + NG, fz = z - 0.5 + NG, a = Math.max(0, Math.min(W2 - 2, Math.floor(fx))), b = Math.max(0, Math.min(W2 - 2, Math.floor(fz))), u = Math.max(0, Math.min(1, fx - a)), v = Math.max(0, Math.min(1, fz - b));
@@ -272,6 +296,7 @@ function vertH(ix: number, iz: number) {
     let sum = 0;
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) sum += origH(ix + a * 2, iz + b * 2) * (2 - Math.abs(a)) * (2 - Math.abs(b));
     v = h >= 0 ? Math.max(0, sum / 16) : Math.min(-0.3, sum / 16);
+    if (h > 30) { const raw = baseH(x, z); if (Math.abs(raw - h) <= 1) v = lerp(v, raw, smooth(30, 44, h)); }   // núi cao: giữ sống núi sắc, không làm tròn
   }
   SM.set(key, v);
   return v;

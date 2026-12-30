@@ -64,7 +64,7 @@ export const VI: Dict = {
   "ENDING.shot.spy": "Tiếng súng bất cẩn làm lộ vỏ bọc của bạn. Đội bắn hạ bạn chỉ vì nghi ngờ — không bỏ phiếu, không bằng chứng, không ai thắng.",
   "ENDING.shot.over": "GAME OVER — nhiệm vụ kết thúc khi chưa tìm ra gián điệp.",
   "ENDING.absent.title": "🕵 BỊ COI LÀ GIÁN ĐIỆP — BỊ TRUY SÁT",
-  "ENDING.absent.crew": "Cuộc họp được triệu tập và bạn không tới đống lửa trong 30 giây. Cả đội cho rằng chỉ gián điệp mới trốn họp — và đã truy sát bạn tới cùng.",
+  "ENDING.absent.crew": "Cuộc họp được triệu tập và bạn không tới đống lửa trong 15 giây. Cả đội cho rằng chỉ gián điệp mới trốn họp — và đã truy sát bạn tới cùng.",
   "ENDING.absent.spy": "Cuộc họp được triệu tập và bạn tránh xa đống lửa. Cả đội coi sự vắng mặt của bạn là lời thú tội và truy sát bạn.",
   "ENDING.absent.over": "GAME OVER — bạn bỏ lỡ cuộc họp khẩn và bị cả đội hạ gục.",
   "UI.brandedYou": "🚫 Bạn không về kịp lửa trại — cả đội coi bạn là GIÁN ĐIỆP. Cuộc họp bị huỷ và họ đang truy sát bạn!",
@@ -108,7 +108,7 @@ export const VI: Dict = {
   "sc.2.cap": "Một trong 11 người là gián điệp cài sẵn — có thể là bạn! Vai trò được chia ngẫu nhiên và mã hoá bằng Zama FHE: chỉ mình bạn thấy vai trò của mình.",
   "sc.2.head": "🔐 Vai trò được mã hoá", "sc.2.banner": "Chỉ mình bạn thấy: BIỆT KÍCH 🎖",
   "sc.3.title": "Ám sát & báo cáo xác",
-  "sc.3.cap": "Gián điệp bí mật ám sát bất kỳ ai đi lạc một mình (phím Q, tối đa một lần mỗi lượt). Ai thấy xác phải chạy tới đống lửa và ngồi xuống (E) để gọi họp; mọi người có 30 giây tới đống lửa — ai không đến bị coi là gián điệp.",
+  "sc.3.cap": "Gián điệp bí mật ám sát bất kỳ ai đi lạc một mình (phím Q, tối đa một lần mỗi lượt). Ai thấy xác phải chạy tới đống lửa và ngồi xuống (E) để gọi họp; mọi người có 15 giây tới đống lửa — ai không đến bị coi là gián điệp.",
   "sc.4.title": "Họp quanh đống lửa",
   "sc.4.cap": "Cả đội tụ họp quanh lửa, tranh luận rồi bỏ phiếu kín. Phiếu được mã hoá trên chuỗi — không ai biết bạn bầu cho ai. Người nhiều phiếu nhất bị trục xuất.",
   "sc.4.banner": "Bị trục xuất: ĐÚNG LÀ GIÁN ĐIỆP! 🎯",
@@ -134,7 +134,7 @@ export const VI: Dict = {
   <b style="color:#f66">Gián điệp thắng</b> khi số biệt kích còn sống ≤ số gián điệp còn sống.</p>`,
   "rules.2.h": "🎖 Nếu bạn là Biệt kích",
   "rules.2.b": `<p>1. Tìm một <b style="color:#fa3">trạm cam nhấp nháy</b>, đứng gần và nhấn <kbd>E</kbd> để làm nhiệm vụ: 📻 sửa radio · 🔐 giải mã tin · 🔥 nhóm lửa tín hiệu · 💧 lọc nước · 📦 thu hồi thùng tiếp tế (mỗi người 3 việc).<br>
-  2. Thấy xác? Chạy tới đống lửa và nhấn <kbd>E</kbd> để ngồi xuống — thế là gọi họp. Mọi người có <b>30 giây</b> chạy tới lửa và ngồi; ai tránh mặt bị coi là gián điệp.<br>
+  2. Thấy xác? Chạy tới đống lửa và nhấn <kbd>E</kbd> để ngồi xuống — thế là gọi họp. Mọi người có <b>15 giây</b> chạy tới lửa và ngồi; ai tránh mặt bị coi là gián điệp.<br>
   3. Họp ở đống lửa: đọc chat, đối chiếu lời khai, rồi bỏ phiếu loại người bạn nghi ngờ (hoặc bỏ qua).</p>`,
   "rules.3.h": "🕵 Nếu bạn là Gián điệp",
   "rules.3.b": `<p>Chờ ai đó đi lạc một mình, tiến lại gần (&lt; 2,2 m) và nhấn <kbd>Q</kbd> để ám sát — <b>mỗi lượt một lần</b>.<br>

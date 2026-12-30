@@ -50,14 +50,46 @@ landMat.onBeforeCompile = (s) => {
       vec3 c = mix(grass, dirt, smoothstep(.13,.21,slope));
       c = mix(c, rock, smoothstep(.21,.32,slope));
       c = mix(sand, c, smoothstep(.7, 2.4, vP.y + (mid.r - .5) * 2.));
-      float line = 46. + (big.r - .5) * 14. + (mid.r - .5) * 5.;
-      float cover = smoothstep(line - 3., line + 2., vP.y) * (1. - smoothstep(.3,.48,slope));
-      c = mix(c, snow, cover);
+      // ── NÚI CAO: đá sẫm phân tầng + tuyết đọng theo rãnh ──
+      float alp = smoothstep(14., 30., vP.y);
+      vec2 wp = vP.xz + (vec2(big.g, mid.r) - .5) * 3.;
+      // vệt đá kéo dọc theo sườn (chiếu 2 mặt bên, nén theo phương đứng)
+      float wx = abs(n.x) / (abs(n.x) + abs(n.z) + 1e-4);
+      vec2 uz = vec2(wp.x, vP.y * .16), ux = vec2(wp.y, vP.y * .16);
+      float streak = mix(texture2D(uN, uz / 23.).r, texture2D(uN, ux / 23.).r, wx);
+      float thin = mix(texture2D(uN, uz / 7.).r, texture2D(uN, ux / 7.).r, wx);
+      vec3 peakRock = mix(vec3(.028,.031,.04), vec3(.17,.155,.15), smoothstep(.25,.75, streak * .6 + side.r * .4));
+      peakRock *= .75 + .5 * thin;
+      peakRock *= .85 + .25 * smoothstep(-.3,.6, sin(vP.y * .62 + big.r * 11. + mid.r * 2.));   // tầng đá
+      c = mix(c, peakRock, alp * smoothstep(.13,.3,slope));
+      float line = 33. + (big.r - .5) * 14. + (mid.r - .5) * 6.;
+      // ngưỡng dốc giữ tuyết: rãnh (streak thấp) giữ tuyết cả trên vách, sống nhô ra thì trơ đá
+      float hold = .36 + (.5 - streak) * .75 + (.5 - thin) * .35 + smoothstep(55., 95., vP.y) * .07;
+      float cover = smoothstep(line - 4., line + 5., vP.y) * (1. - smoothstep(hold - .035, hold + .035, 1. - n.y));
+      cover = max(cover, smoothstep(line - 14., line, vP.y) * smoothstep(.62,.7, mid.r + (fine.g - .5) * .2) * (1. - smoothstep(.2,.3,slope)));   // mảng tuyết loang dưới chân
+      vec3 snowC = mix(vec3(.72,.8,.93), vec3(.93,.94,.96), smoothstep(.3,.7,big.r)) * (.95 + .08 * fine.g);
+      c = mix(c, snowC, cover);
       diffuseColor.rgb = mix(c, vColor.rgb * (.65 + .7 * fine.g), smoothstep(.05, .95, vPaint + (fine.g - .5) * .5 * step(vPaint, .99)));
       float wet = 1. - smoothstep(-1.0, -.65, vP.y);   // dưới mực nước: cát ẩm ngả xanh + vân nắng lung linh
       float c1 = texture2D(uN, vP.xz / 9. + vec2(uT * .019, uT * .011)).r, c2 = texture2D(uN, vP.xz / 7. - vec2(uT * .014, uT * .023)).r;
       float caus = pow(1. - clamp(abs(c1 - c2) * 4., 0., 1.), 5.);
-      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.7, .92, .9) * (1. + caus * .9), wet);`);
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.7, .92, .9) * (1. + caus * .9), wet);`)
+    .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+      {   // gồ ghề giả từng điểm ảnh cho đá / tuyết trên núi (không thêm tam giác)
+        float far = 1. / (1. + length(vP - cameraPosition) * .006), e = 1. / 256.;
+        vec2 q1 = vP.xz / 29. + vP.y / 83., q2 = vP.xz / 8.3 + vP.y / 21.;
+        float a0 = texture2D(uN, q1).r, b0 = texture2D(uN, q2).r;
+        vec2 g1 = vec2(texture2D(uN, q1 + vec2(e, 0.)).r - a0, texture2D(uN, q1 + vec2(0., e)).r - a0);
+        vec2 g2 = vec2(texture2D(uN, q2 + vec2(e, 0.)).r - b0, texture2D(uN, q2 + vec2(0., e)).r - b0);
+        vec2 gb = (g1 * 16. + g2 * 9.) * alp * mix(1.3, .35, cover) * (.35 + .65 * far) * (1. - vPaint);
+        normal = normalize(normal - (viewMatrix * vec4(gb.x, 0., gb.y, 0.)).xyz);
+      }`)
+    .replace("#include <fog_fragment>", `
+      #ifdef USE_FOG
+        // đỉnh cao nhìn rõ hơn, thung lũng xa mờ sương
+        float ff = (1. - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth)) * mix(1., .4, smoothstep(14., 70., vP.y));
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, ff);
+      #endif`);
 };
 
 /* ── Thảm cỏ: bụi cỏ instanced trong bán kính R quanh camera, lay theo gió, thu nhỏ dần ở rìa ── */

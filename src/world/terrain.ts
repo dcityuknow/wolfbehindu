@@ -16,7 +16,7 @@ import { registerTree, treesNear, type TreeBox, type TreeRec } from "./shootable
  */
 const N = NG - 2;             // bán kính vùng voxel (m) = cả lưới độ cao
 const tint = (a: number, b: number, k: number) => new THREE.Color(a).lerp(new THREE.Color(b), k).getHex();
-const snowLine = (x: number, z: number) => 46 + (fbm(x * 0.04 + 5, z * 0.04 + 2) - 0.5) * 10;   // chỉ đỉnh núi cao mới phủ tuyết
+const snowLine = (x: number, z: number) => 36 + (fbm(x * 0.04 + 5, z * 0.04 + 2) - 0.5) * 10;   // chỉ đỉnh núi cao mới phủ tuyết
 /** Độ dốc trung bình trong bán kính 3 ô (khối/ô): nhìn xa hơn slopeAt để biết sườn dốc thật hay chỉ lệch 1 bậc. */
 const wideSlope = (ix: number, iz: number, h: number) => Math.max(Math.abs(H(ix + 3, iz) - h), Math.abs(H(ix - 3, iz) - h), Math.abs(H(ix, iz + 3) - h), Math.abs(H(ix, iz - 3) - h)) / 3;
 

@@ -39,7 +39,7 @@ export const EN: Dict = {
   "sc.2.cap": "One of the 11 is a spy planted in advance — it could be you! Roles are assigned randomly and encrypted with Zama FHE: only you can see your own role.",
   "sc.2.head": "🔐 Roles are encrypted", "sc.2.banner": "Only you see: COMMANDO 🎖",
   "sc.3.title": "Assassination & body reports",
-  "sc.3.cap": "The spy secretly assassinates anyone who wanders off alone (Q key, at most once per round). Whoever finds a body must run to the campfire and sit down (E) to call the meeting; everyone then has 30 s to reach the fire — whoever does not show up is branded the spy.",
+  "sc.3.cap": "The spy secretly assassinates anyone who wanders off alone (Q key, at most once per round). Whoever finds a body must run to the campfire and sit down (E) to call the meeting; everyone then has 15 s to reach the fire — whoever does not show up is branded the spy.",
   "sc.4.title": "Meeting around the campfire",
   "sc.4.cap": "The squad gathers around the fire, argues, then votes in secret. Votes are encrypted on-chain — nobody knows who you voted for. The player with the most votes is ejected.",
   "sc.4.banner": "Ejected: it WAS the spy! 🎯",
@@ -65,7 +65,7 @@ export const EN: Dict = {
   <b style="color:#f66">The spy wins</b> when living commandos ≤ living spies.</p>`,
   "rules.2.h": "🎖 If you are a Commando",
   "rules.2.b": `<p>1. Find a <b style="color:#fa3">blinking orange station</b>, stand close and press <kbd>E</kbd> to do a task: 📻 repair the radio · 🔐 decrypt the message · 🔥 light the signal fire · 💧 purify water · 📦 recover the supply crate (3 per person).<br>
-  2. Found a body? Run to the campfire and press <kbd>E</kbd> to sit down — that calls the meeting. Everyone has <b>30 s</b> to reach the fire and sit; anyone who stays away is branded the spy.<br>
+  2. Found a body? Run to the campfire and press <kbd>E</kbd> to sit down — that calls the meeting. Everyone has <b>15 s</b> to reach the fire and sit; anyone who stays away is branded the spy.<br>
   3. At the campfire meeting: read the chat, compare stories, then vote out whoever you suspect (or skip).</p>`,
   "rules.3.h": "🕵 If you are the Spy",
   "rules.3.b": `<p>Wait for someone to wander off alone, get close (&lt; 2.2 m) and press <kbd>Q</kbd> to assassinate — <b>once per round</b>.<br>
