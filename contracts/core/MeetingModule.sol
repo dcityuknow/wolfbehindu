@@ -166,6 +166,8 @@ abstract contract MeetingModule is GameStorage {
             _finish(roomId, Winner.Impostors);
         } else if (tasksDone) {
             _finish(roomId, Winner.Crewmates);
+        } else if (r.isSolo && someoneEjected && !_players[roomId][ejectedSlot].isBot) {
+            _finish(roomId, Winner.Impostors); // solo: the only human was voted out -> game over, roles can be unlocked
         } else {
             r.round++;
             r.phase = Phase.Playing;
