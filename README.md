@@ -57,7 +57,7 @@ Three modes, one engine:
 1. **Parachute drop** (cutscene) — everyone lands on the voxel island and is secretly dealt a role.
 2. **Work phase** — each round every player does the *same* two things: an **encrypted action** (the spy picks a victim, crewmates submit a dummy) and a **task** (max 3 per player; the spy only fakes it).
 3. **Body report / meeting** — someone calls a meeting at the campfire; alive/dead status of every slot becomes readable to the table.
-4. **Shielded vote** — 100 s to cast an encrypted ballot (a slot id, or *skip*). A tie or no votes ejects nobody.
+4. **Shielded vote** — 30 s to cast an encrypted ballot (a slot id, or *skip*). A tie or no votes ejects nobody.
 5. **Checkpoint** — a two-bit public decryption (“did the spy win?”, “are the tasks done?”) ends the game or starts the next round.
 6. **Reveal** — once the game is `Finished`, every role is made public and verified against the KMS (see [Verify the fairness](#-verify-the-fairness-yourself)).
 
