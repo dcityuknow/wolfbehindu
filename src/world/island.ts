@@ -221,7 +221,72 @@ for (let ix = -NG; ix < NG; ix++) for (let iz = -NG; iz < NG; iz++) HT[(ix + NG)
 /** Độ cao khối tại ô nguyên (ix, iz). Ngoài lưới = đáy biển. */
 export const H = (ix: number, iz: number) => (ix < -NG || ix >= NG || iz < -NG || iz >= NG ? -3 : HT[(ix + NG) * W2 + iz + NG]);
 /** Sửa độ cao 1 ô (hố nổ lựu đạn). Gọi từ terrain.digCrater — luôn giữ ≥ 0 để ô đất liền không biến thành biển. */
-export const setH = (ix: number, iz: number, h: number) => { if (ix >= -NG && ix < NG && iz >= -NG && iz < NG) HT[(ix + NG) * W2 + iz + NG] = Math.max(0, h); };
+export const setH = (ix: number, iz: number, h: number) => {
+  if (ix < -NG || ix >= NG || iz < -NG || iz >= NG) return;
+  const i = (ix + NG) * W2 + iz + NG;
+  if (!DUG.has(i)) DUG.set(i, HT[i]);
+  HT[i] = Math.max(0, h);
+};
+/* ── Mặt đất TỰ DO (low-poly): đỉnh lưới cách nhau 2 m tại (2i+0.5, 2j+0.5); hố nổ là phần trừ thêm ở độ phân giải 1 m ── */
+const DUG = new Map<number, number>();   // ô đã đào → độ cao gốc
+const origH = (ix: number, iz: number) => DUG.get((ix + NG) * W2 + iz + NG) ?? H(ix, iz);
+const CRATERS: { x: number; z: number; r: number; d: number }[] = [];
+const ease = (t: number) => { const k = Math.max(0, Math.min(1, t)); return k * k * (3 - 2 * k); };
+export const addCrater = (x: number, z: number, r: number, d: number) => { CRATERS.push({ x, z, r, d }); };
+/** Độ sâu hố tại (x, z): lòng chảo tròn, mép có gờ đất hơi nhô (giá trị âm). */
+function digDepth(x: number, z: number) {
+  let deep = 0, rim = 0;
+  for (const c of CRATERS) {
+    const t = Math.hypot(x - c.x, z - c.z) / c.r;
+    if (t >= 1.5) continue;
+    if (t < 1) deep = Math.max(deep, c.d * (1 - t * t) ** 2);
+    rim = Math.max(rim, 0.16 * Math.max(0, 1 - ((t - 1.1) / 0.35) ** 2));
+  }
+  return deep > rim ? deep - rim * (1 - deep / (deep + rim)) : deep - rim;
+}
+/** Độ cháy xém 0..1 (tô đất, không mọc cỏ); viền méo nhẹ cho tự nhiên. */
+export function burnAt(x: number, z: number) {
+  let b = 0;
+  for (const c of CRATERS) {
+    const t = Math.hypot(x - c.x, z - c.z) / c.r + (hash(Math.floor(x * 2), Math.floor(z * 2), 41) - 0.5) * 0.22;
+    b = Math.max(b, ease((1.35 - t) / 0.65));
+  }
+  return b;
+}
+/** Đỉnh lưới đã làm mượt (bỏ bậc thang). Mặt bằng công trình và sân thánh địa giữ nguyên. */
+const SM = new Map<number, number>();
+function vertH(ix: number, iz: number) {
+  const key = (ix + 2048) * 4096 + iz + 2048;
+  let v = SM.get(key);
+  if (v !== undefined) return v;
+  const h = origH(ix, iz), x = ix + 0.5, z = iz + 0.5;
+  // đỉnh sát mặt nước phải nằm dưới nước, nếu không sườn núi lấn ra chỗ bơi và nuốt mất camera
+  let sea = false, bed = 1e9;
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+    const c = origH(ix + a, iz + b);
+    if (c < 0) sea = true; else if (isPond(x + a, z + b)) bed = Math.min(bed, c);
+  }
+  if (sea || bed < 1e9) { v = Math.min(h, bed, sea ? WATER_Y - 0.4 : 1e9); SM.set(key, v); return v; }
+  v = h;
+  if (!inRect(x, z, PREC, 2) && !PADS.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + 1)) {
+    let sum = 0;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) sum += origH(ix + a * 2, iz + b * 2) * (2 - Math.abs(a)) * (2 - Math.abs(b));
+    v = h >= 0 ? Math.max(0, sum / 16) : Math.min(-0.3, sum / 16);
+  }
+  SM.set(key, v);
+  return v;
+}
+/** Độ cao mặt lưới gốc (chưa trừ hố). Mỗi ô lưới = 2 tam giác, đường chéo từ (0,0) tới (1,1). */
+export function baseSurf(x: number, z: number) {
+  const gx = (x - 0.5) / 2, gz = (z - 0.5) / 2, i = Math.floor(gx), j = Math.floor(gz), u = gx - i, v = gz - j;
+  const a = vertH(i * 2, j * 2), c = vertH(i * 2 + 2, j * 2 + 2);
+  if (u > v) { const b = vertH(i * 2 + 2, j * 2); return a + (b - a) * u + (c - b) * v; }
+  const d = vertH(i * 2, j * 2 + 2); return a + (c - d) * u + (d - a) * v;
+}
+/** Mặt đất thật tại (x, z) = đúng mặt lưới đang vẽ. */
+export function surfH(x: number, z: number) {
+  return CRATERS.length ? baseSurf(x, z) - digDepth(x, z) : baseSurf(x, z);
+}
 
 /** Hồ nước trên cao nguyên (mỗi hồ: tâm, bán kính bao, mực nước). Hiện chỉ có 1 hồ lớn. */
 export const PONDS = [{ x: LAKE_C[0], z: LAKE_C[1], r: LAKE.r, y: LAKE.y }];
@@ -283,7 +348,7 @@ export const shoreDist = (x: number, z: number) => { const ix = Math.floor(x), i
 export const swimmable = (x: number, z: number) => !onDock(x, z) && ((H(Math.floor(x), Math.floor(z)) < 0 && shoreDist(x, z) <= SWIM_R) || isPond(x, z));   // biển gần bờ + mọi hồ/ao
 /** Đáy nước (mặt trên khối đáy) tại (x, z): giới hạn độ sâu khi lặn. */
 export const waterBed = (x: number, z: number) => H(Math.floor(x), Math.floor(z));
-export const groundAt = (x: number, z: number) => (onDock(x, z) ? DOCK_Y : swimmable(x, z) ? swimYAt(x, z) : H(Math.floor(x), Math.floor(z)));
+export const groundAt = (x: number, z: number) => (onDock(x, z) ? DOCK_Y : swimmable(x, z) ? swimYAt(x, z) : surfH(x, z));
 /** Đứng được: là đất liền (không phải biển / lòng ao). */
 export const walkable = (x: number, z: number) => onDock(x, z) || (H(Math.floor(x), Math.floor(z)) >= 0 && !isPond(x, z));
 export const CAMP_Y = H(0, 0);
@@ -304,7 +369,10 @@ export function canStep(fx: number, fz: number, y: number, tx: number, tz: numbe
   if (swim && swimmable(tx, tz)) return true;
   if (!walkable(tx, tz)) return false;
   if (swim && swimmable(fx, fz) && y <= swimYAt(fx, fz) + 0.6) return groundAt(tx, tz) <= swimYAt(fx, fz) + 2.76;   // trèo từ nước lên bờ (cao tối đa 1 khối trên mặt nước; hồ: bờ cao hơn mặt nước 0,8)
-  return groundAt(tx, tz) <= Math.max(groundAt(fx, fz), y) + STEP + 1e-3;
+  // luật leo vẫn tính theo ô độ cao (dốc mượt không cho trèo vách); chỉ dùng y khi đang nhảy
+  const from = onDock(fx, fz) || swimmable(fx, fz) || y > groundAt(fx, fz) + 0.05 ? y : H(Math.floor(fx), Math.floor(fz));
+  const to = onDock(tx, tz) ? groundAt(tx, tz) : H(Math.floor(tx), Math.floor(tz));
+  return to <= from + STEP + 1e-3;
 }
 
 /** Đẩy điểm (x,z) ra khỏi các "vách" địa hình: ô cột cao hơn `y + step` mà khoảng cách từ điểm tới ô < r. Dùng cho người chơi / camera,
@@ -315,7 +383,7 @@ export function pushFromTerrainWalls(out: [number, number], y: number, r: number
   for (let it = 0; it < 3; it++) {
     const ix0 = Math.floor(out[0]), iz0 = Math.floor(out[1]); let any = false;
     for (let ix = ix0 - 1; ix <= ix0 + 1; ix++) for (let iz = iz0 - 1; iz <= iz0 + 1; iz++) {
-      if (H(ix, iz) <= y + step + 1e-3) continue;
+      if (H(ix, iz) <= Math.max(y, H(ix0, iz0)) + step + 1e-3) continue;
       const nx = Math.max(ix, Math.min(out[0], ix + 1)), nz = Math.max(iz, Math.min(out[1], iz + 1));
       let dx = out[0] - nx, dz = out[1] - nz; const l = Math.hypot(dx, dz);
       if (l >= r) continue;

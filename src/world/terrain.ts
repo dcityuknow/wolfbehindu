@@ -3,14 +3,15 @@ import { scene, sky, camera } from "./scene";
 import { DAY } from "./daycycle";
 import { CINE } from "./cineState";
 import { VoxelBatch, Glow, hash, fbm, smooth } from "./voxel";
-import { H, WATER_Y, PADS, PONDS, ISLE, SC, limit, dist6, slopeAt, isPond, LAKE_BOX, groundAt, walkable, setH, diggable, diggableShallow, NG, SANCT, SANCT_PAD, PREC, sanctZone, sanctClear } from "./island";
+import { H, WATER_Y, PADS, PONDS, ISLE, SC, limit, dist6, slopeAt, isPond, LAKE_BOX, groundAt, walkable, setH, surfH, burnAt, addCrater, diggable, diggableShallow, NG, SANCT, SANCT_PAD, PREC, sanctZone, sanctClear } from "./island";
+import { buildTrees, updateTreeLod } from "./treeLook";
+import { landMat, makeGrass, makeWeed, seaLook, lakeMat } from "./terrainLook";
 import { WALLS, TRUNKS, CANOPIES } from "./map";
 import { registerTree, treesNear, type TreeBox, type TreeRec } from "./shootable";
-import { mergeAlignedBatches, DIRS, UVS } from "./merge";
 
 /**
  * Đảo hoang dạng Minecraft (v27): cao nguyên cỏ lượn sóng, vách đá dựng đứng ra biển, rừng thông trên sườn núi, đỉnh núi phủ tuyết, vịnh cát + cầu tàu phía Nam.
- * Mọi thứ là khối voxel gom vào InstancedMesh. Độ cao lấy từ island.ts (H). Cột đất cao = 1 khối cỏ/đá trên cùng + 3 khối đất + các khối đá xếp chồng tới mặt nước.
+ * Núi và đất là lưới low-poly; cây cỏ là khối voxel gom vào InstancedMesh. Độ cao lấy từ island.ts (H). Cột đất cao = 1 khối cỏ/đá trên cùng + 3 khối đất + các khối đá xếp chồng tới mặt nước.
  */
 const N = NG - 2;             // bán kính vùng voxel (m) = cả lưới độ cao
 const tint = (a: number, b: number, k: number) => new THREE.Color(a).lerp(new THREE.Color(b), k).getHex();
@@ -90,35 +91,71 @@ function topColor(ix: number, iz: number, h: number, k: Kind) {
   }
 }
 
-const T = new Chunked(), D = new Chunked(), EM = new Glow(), FOAM = new VoxelBatch(), WB = new VoxelBatch();
+const D = new Chunked(), EM = new Glow(), FOAM = new VoxelBatch();
 
-/* ── Cột địa hình ── */
-for (let ix = -N; ix < N; ix++) for (let iz = -N; iz < N; iz++) {
-  const h = H(ix, iz), cx = ix + 0.5, cz = iz + 0.5, k = kindAt(ix, iz);
-  if (k === "sea" && dist6(cx, cz) > limit(cx, cz) + 18) continue;                    // xa bờ: để mặt phẳng đáy biển lo
-  T.cube(cx, h - 0.5, cz, topColor(ix, iz, h, k), 0.05);
-  const mn = Math.min(H(ix - 1, iz), H(ix + 1, iz), H(ix, iz - 1), H(ix, iz + 1)), depth = h - 1 - mn;
-  if (depth <= 0 || h < 0) continue;
-  const dirt = k === "grass" || k === "gravel" ? 0x8b6a45 : k === "earth" ? 0x6a5640 : k === "paved" ? 0x8a8272 : k === "sand" ? 0xdccb8a : k === "bed" ? 0x8a7f69 : k === "snow" ? 0xeef3fa : 0x888888;
-  for (let j = 1; j <= Math.min(3, depth); j++) T.cube(cx, h - j - 0.5, cz, k === "stone" ? STONE[(hash(ix, iz, j) * 4) | 0] : dirt, 0.06);
-  let top = h - 4;                                                                         // phần còn lại: đá, xếp từng đoạn ≤ 3 khối (đỡ kéo dãn hoạ tiết)
-  for (let seg = 0; top > mn; seg++) {
-    const len = Math.min(3, top - mn), cy = top - len / 2;
-    T.box(cx, cy, cz, 1, len, 1, STONE[(hash(ix + seg, iz, 11) * 4) | 0], 0.05);
-    top -= len;
+/* ── Địa hình low-poly: mặt tam giác nghiêng tự do, lưới 2 m, gom theo mảng 64 m (không còn khối vuông) ── */
+const land = new Map<string, THREE.Mesh>();
+const BC = CH / 2, BN = Math.ceil(NG / CH);       // số ô lưới mỗi mảng · số mảng mỗi phía
+const tc = new THREE.Color();
+function buildLand(ci: number, cj: number) {
+  const pos: number[] = [], col: number[] = [], nor: number[] = [], paint: number[] = [];
+  const soil = new THREE.Color(0x3b2b1c);
+  const tri = (p: number[][], e: number) => {
+    const mx = (p[0][0] + p[1][0] + p[2][0]) / 3, mz = (p[0][1] + p[1][1] + p[2][1]) / 3;
+    const ix = Math.floor(mx), iz = Math.floor(mz), k = kindAt(ix, iz);
+    const own = k === "paved" || k === "earth" || k === "bed";
+    if (own) tc.set(topColor(ix, iz, H(ix, iz), k));
+    for (const [x, z] of p) {
+      const nx = (surfH(x - e, z) - surfH(x + e, z)) / (2 * e), nz = (surfH(x, z - e) - surfH(x, z + e)) / (2 * e), l = Math.hypot(nx, 1, nz);   // pháp tuyến mượt
+      const burn = burnAt(x, z), c = own ? tc.clone().lerp(soil, burn) : soil;   // vệt cháy hoà dần theo từng đỉnh
+      pos.push(x, surfH(x, z), z); nor.push(nx / l, 1 / l, nz / l); col.push(c.r, c.g, c.b); paint.push(own ? 1 : burn);
+    }
+  };
+  const quad = (x: number, z: number, s: number) => {
+    const e = s < 1 ? 0.5 : 1;
+    tri([[x, z], [x + s, z + s], [x + s, z]], e); tri([[x, z], [x, z + s], [x + s, z + s]], e);
+  };
+  for (let i = ci * BC; i < (ci + 1) * BC; i++) for (let j = cj * BC; j < (cj + 1) * BC; j++) {
+    const ix = i * 2, iz = j * 2, x = ix + 0.5, z = iz + 0.5;
+    if (Math.max(H(ix, iz), H(ix + 2, iz), H(ix, iz + 2), H(ix + 2, iz + 2)) <= -3) continue;
+    // chia 0,5 m quanh hố nổ · 1 m ở sân thánh địa (giữ hoa văn lát đá)
+    let holed = false;
+    for (let a = -1; a <= 3 && !holed; a++) for (let b = -1; b <= 3; b++) if (burnAt(ix + a + 0.5, iz + b + 0.5) > 0) { holed = true; break; }
+    const n = holed ? 4 : sanctZone(x + 1, z + 1) ? 2 : 1, step = 2 / n;
+    for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) quad(x + a * step, z + b * step, step);
   }
+  const key = ci + "," + cj, old = land.get(key);
+  if (!pos.length) return;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute("paint", new THREE.Float32BufferAttribute(paint, 1));
+  g.computeBoundingSphere();
+  if (old) { old.geometry.dispose(); old.geometry = g; return; }
+  const m = new THREE.Mesh(g, landMat); m.receiveShadow = true; land.set(key, m); scene.add(m);
 }
-/* bọt sóng ven bờ */
-for (let ix = -N + 1; ix < N - 1; ix++) for (let iz = -N + 1; iz < N - 1; iz++) {
-  if (H(ix, iz) >= 0 || H(ix, iz) < -2) continue;
-  if ((H(ix - 1, iz) >= 0 || H(ix + 1, iz) >= 0 || H(ix, iz - 1) >= 0 || H(ix, iz + 1) >= 0) && hash(ix, iz, 21) < 0.6) FOAM.box(ix + 0.5, WATER_Y + 0.05, iz + 0.5, 1, 0.05, 1, 0xffffff, 0);
-}
-/* hồ lớn trên cao nguyên (màu theo độ sâu) */
-for (const o of PONDS) for (let ix = Math.floor(o.x - o.r - 3); ix <= Math.ceil(o.x + o.r + 3); ix++) for (let iz = Math.floor(o.z - o.r - 3); iz <= Math.ceil(o.z + o.r + 3); iz++) {
-  if (!isPond(ix + 0.5, iz + 0.5)) continue;
-  const bed = H(ix, iz), hh = o.y - bed, t = Math.min(1, Math.max(0, (hh - 1.2) / 4.5));   // nông → xanh ngọc nhạt, sâu → xanh thẫm
-  const mix = (a: number, b: number) => Math.round(a + (b - a) * t), col = (mix(0x4f, 0x15) << 16) | (mix(0xc0, 0x57) << 8) | mix(0xc8, 0x92);
-  WB.box(ix + 0.5, bed + hh / 2, iz + 0.5, 1, hh, 1, col, 0);
+for (let ci = -BN; ci < BN; ci++) for (let cj = -BN; cj < BN; cj++) buildLand(ci, cj);
+const weeds = makeWeed(scene, (x, z) => { const y = surfH(x, z); if (isPond(x, z)) return PONDS[0].y - y > 0.7 ? y : null;
+  return H(Math.floor(x), Math.floor(z)) < 0 && y < -1.1 && y > -2.9 ? y : null; });
+const carpet = makeGrass(scene, (x, z) => {
+  const ix = Math.floor(x), iz = Math.floor(z), y = surfH(x, z);
+  if (y < 1.8 || y > 40 || burnAt(x, z) > 0.2 || kindAt(ix, iz) !== "grass" || Math.abs(surfH(x + 1, z) - y) + Math.abs(surfH(x, z + 1) - y) > 0.9) return null;
+  return y;
+});
+/* hồ lớn trên cao nguyên: lưới 1 m ở đúng mực nước, mép mềm theo độ sâu */
+for (const o of PONDS) {
+  const pos: number[] = [], deep: number[] = [];
+  const wet = (ix: number, iz: number) => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (isPond(ix + a + 0.5, iz + b + 0.5)) return true; return false; };
+  for (let ix = Math.floor(o.x - o.r - 3); ix <= Math.ceil(o.x + o.r + 3); ix++) for (let iz = Math.floor(o.z - o.r - 3); iz <= Math.ceil(o.z + o.r + 3); iz++) {
+    if (!wet(ix, iz)) continue;
+    for (const [x, z] of [[ix, iz], [ix + 1, iz + 1], [ix + 1, iz], [ix, iz], [ix, iz + 1], [ix + 1, iz + 1]]) { pos.push(x, o.y, z); deep.push(o.y - surfH(x, z)); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("normal", new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+  g.setAttribute("deep", new THREE.Float32BufferAttribute(deep, 1));
+  const lake = new THREE.Mesh(g, lakeMat); lake.receiveShadow = true; lake.renderOrder = 1; scene.add(lake);
 }
 
 /* ── Cây ── */
@@ -134,8 +171,12 @@ const BARK = [0x5a4332, 0x4d3828, 0x66503a];
 interface TreeOpt { th: number; tw0: number; tw1: number; ws: number[]; gap: number; t: number; cols: number[]; bark: number; stubs?: boolean; spire?: boolean; wob?: number }
 /* ── Cây trúng đạn được (rụng lá, văng mảnh gỗ, gãy thân): mỗi cây ghi lại các khối thân / tán của nó ── */
 let TB: TreeBox[] | null = null;
+const LEAVES = new Chunked(), WOOD = new Chunked(), BRANCH = new Chunked(), ROOT = new Chunked();
+let rootNext = false;
 const tbox = (leaf: boolean, x: number, y: number, z: number, sx: number, sy: number, sz: number, c: number, j?: number) => {
-  const r = D.box(x, y, z, sx, sy, sz, c, j);
+  const part = leaf ? LEAVES : rootNext ? ROOT : sx > 1 && sy < sx * 0.5 ? BRANCH : WOOD;
+  rootNext = false;
+  const r = part.box(x, y, z, sx, sy, sz, c, j);
   if (TB) TB.push({ b: r.b, i: r.i, leaf, dmg: 0, cap: leaf ? 2 + Math.max(sx, sz) * 0.5 : 1, gone: false });
 };
 const beginTree = () => { TB = []; };
@@ -158,7 +199,7 @@ function plate(x: number, y: number, z: number, w: number, t: number, c: number,
 /** Dựng cây nhiều tầng. Trả về [độ cao đỉnh, y đáy tán, bán kính tán lớn nhất]. */
 function tiered(x: number, z: number, h: number, o: TreeOpt): [number, number, number] {
   const th = o.th, y0 = h + th - 0.1, n = o.ws.length, topY = y0 + (n - 1) * o.gap + 0.5;
-  tbox(false, x, h + 0.4, z, o.tw0 + 0.5, 0.8, o.tw0 + 0.5, o.bark, 0.05);                                  // gốc xoè
+  rootNext = true; tbox(false, x, h + 0.1, z, o.tw0 + 0.5, 1.4, o.tw0 + 0.5, o.bark, 0.05);                                  // gốc xoè
   tbox(false, x, h + 0.8 + (th - 0.8) / 2 * 0.6, z, o.tw0, (th - 0.8) * 0.6 + 0.0001, o.tw0, o.bark, 0.05);   // thân dưới (to)
   const yu = h + 0.8 + (th - 0.8) * 0.6, lenU = topY - yu; tbox(false, x, yu + lenU / 2, z, o.tw1, lenU, o.tw1, o.bark, 0.05);   // thân trên (thon) xuyên qua các tầng tán
   let rmax = 0;
@@ -181,7 +222,9 @@ const reg = (x: number, z: number, tw: number, top: number, yb: number, rb: numb
   WALLS.push([x, z, tw + 0.2, tw + 0.2]); TRUNKS.push([x, z, tw / 2 + 0.1, top]); CANOPIES.push([x, z, rb, rt, yb, top, kind]);
 };
 const mk = (o: (v: number) => TreeOpt, kind: number, rt: number): SpDef["make"] => (x, z, h, v) => {
-  beginTree(); const op = o(v), [top, yb, rm] = tiered(x, z, h, op); reg(x, z, op.tw0, top, yb, rm, rm * rt, kind);
+  beginTree();
+  const base = o(v), k2 = hash(x, z, 91), tall = 0.65 + 0.85 * k2 * k2 + 0.2 * hash(z, x, 92), broad = 0.82 + 0.36 * hash(x, z, 93);
+  const op = { ...base, th: Math.max(1.2, base.th * tall), gap: base.gap * (0.8 + 0.2 * tall), ws: base.ws.map((w) => w * broad), tw0: base.tw0 * (0.75 + 0.25 * tall), tw1: base.tw1 * (0.75 + 0.25 * tall) }, [top, yb, rm] = tiered(x, z, h, op); reg(x, z, op.tw0, top, yb, rm, rm * rt, kind);
   endTree(x, z, h, top, op.tw0, WALLS[WALLS.length - 1], TRUNKS[TRUNKS.length - 1], CANOPIES[CANOPIES.length - 1]);
 };
 const SPECIES: Record<string, SpDef> = {
@@ -239,30 +282,32 @@ for (let ix = -NG + 2; ix < NG - 2; ix++) for (let iz = -NG + 2; iz < NG - 2; iz
   const cx = ix + 0.5, cz = iz + 0.5, k = kindAt(ix, iz), s = slopeAt(ix, iz), q = hash(ix, iz, 13), r = hash(ix, iz, 11);
   if (s > 1 || !padFree(cx, cz, 1.8) || sanctClear(cx, cz)) continue;
   const f = forestK(cx, cz);
-  if (k === "sand") { if (h <= 2 && r < 0.012 && limit(cx, cz) - dist6(cx, cz) > 3 && walkable(cx, cz)) { palm(cx, cz, h); trees++; } continue; }
+  if (k === "sand") { if (h <= 2 && r < 0.012 && limit(cx, cz) - dist6(cx, cz) > 3 && walkable(cx, cz)) { palm(cx, cz, surfH(cx, cz)); trees++; } continue; }
   if (k !== "grass") continue;
   if ((ix & 1) === 0 && (iz & 1) === 0) {                                        // tối đa 1 cây / ô 2×2 → cách nhau ≥ 2m
     const dens = h > 27 ? 0 : h > 17 ? (f > 0.5 ? 0.5 : 0.2) : f > 0.56 ? 0.42 : f > 0.5 ? 0.12 : 0.012;
-    if (r < dens && plantTree(cx, cz, h, f, hash(ix, iz, 31))) { trees++; continue; }
+    if (r < dens && plantTree(cx, cz, surfH(cx, cz), f, hash(ix, iz, 31))) { trees++; continue; }
   }
   if (s > 0) continue;
+  const gy = surfH(cx, cz);
   // tầng thấp: cỏ cao, hoa, dương xỉ, đá lẻ
   const e = hash(ix, iz, 17);
-  if (e < 0.06) for (let i = 0; i < 3; i++) D.box(cx + (i - 1) * 0.25, h + 0.22, cz + (hash(ix, iz, i) - 0.5) * 0.4, 0.14, 0.45, 0.14, [0x3f9a4a, 0x4fb35a, 0x2f8a40][i], 0.1);
-  else if (e < 0.085 && f < 0.56) { const c = [0xffffff, 0xffd24d, 0xff7aa8, 0x9fd8ff][(hash(ix, iz, 4) * 4) | 0]; D.box(cx, h + 0.25, cz, 0.12, 0.5, 0.12, 0x3f9a4a); D.box(cx, h + 0.58, cz, 0.38, 0.22, 0.38, c, 0.05); }
-  else if (e < 0.1 && f >= 0.5) for (let i = 0; i < 5; i++) { const a = i * 1.26; D.box(cx + Math.cos(a) * 0.45, h + 0.4 - (i % 2) * 0.1, cz + Math.sin(a) * 0.45, 0.9, 0.1, 0.35, 0x2f9e4f, 0.1); }
-  else if (e < 0.108) { D.box(cx, h + 0.3, cz, 0.9, 0.6, 0.8, 0x8f8f8f, 0.1); D.box(cx + 0.2, h + 0.75, cz, 0.5, 0.4, 0.5, 0x9a9a9a, 0.1); }
+  if (e < 0.06) for (let i = 0; i < 3; i++) D.box(cx + (i - 1) * 0.25, gy + 0.22, cz + (hash(ix, iz, i) - 0.5) * 0.4, 0.14, 0.45, 0.14, [0x3f9a4a, 0x4fb35a, 0x2f8a40][i], 0.1);
+  else if (e < 0.085 && f < 0.56) { const c = [0xffffff, 0xffd24d, 0xff7aa8, 0x9fd8ff][(hash(ix, iz, 4) * 4) | 0]; D.box(cx, gy + 0.25, cz, 0.12, 0.5, 0.12, 0x3f9a4a); D.box(cx, gy + 0.58, cz, 0.38, 0.22, 0.38, c, 0.05); }
+  else if (e < 0.1 && f >= 0.5) for (let i = 0; i < 5; i++) { const a = i * 1.26; D.box(cx + Math.cos(a) * 0.45, gy + 0.4 - (i % 2) * 0.1, cz + Math.sin(a) * 0.45, 0.9, 0.1, 0.35, 0x2f9e4f, 0.1); }
+  else if (e < 0.108) { D.box(cx, gy + 0.3, cz, 0.9, 0.6, 0.8, 0x8f8f8f, 0.1); D.box(cx + 0.2, gy + 0.75, cz, 0.5, 0.4, 0.5, 0x9a9a9a, 0.1); }
 }
 void trees;
 
 /* ── Đảo nhỏ & cột đá ngoài khơi ── */
+const rock = (x: number, y: number, z: number, rt: number, rb: number, hgt: number, c: number, sides = 9) => {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, hgt, sides), new THREE.MeshLambertMaterial({ color: c, flatShading: true }));
+  m.position.set(x, y, z); m.rotation.y = hash(x, z, 3) * 6.28; m.receiveShadow = true; scene.add(m);
+};
 function islet(cx: number, cz: number, r: number, palms = true) {
-  for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++) {
-    const dd = Math.hypot(dx, dz); if (dd > r) continue;
-    const top = Math.round(1.6 - (dd / r) * 4.6 + (hash(cx + dx, cz + dz) - 0.5) * 1.2); if (top < -2) continue;
-    for (let y = top; y > Math.max(-3, top - 4); y--) D.cube(cx + dx, y - 0.5, cz + dz, y > 0 ? (top >= 1 && y === top ? 0x5fbf58 : 0xe9d79e) : y > -1 ? 0xe3d29a : 0xc9bb88, 0.06);
-    if (palms && r >= 4 && top >= 1 && hash(cx + dx, cz + dz, 9) < 0.13) palm2(cx + dx, cz + dz, top);
-  }
+  rock(cx, -1.1, cz, r * 0.7, r * 1.1, 2.8, 0xe9d79e);
+  rock(cx, 0.6, cz, r * 0.4, r * 0.7, 0.6, 0x5fbf58);
+  if (palms && r >= 4) for (let i = 0; i < 3; i++) { const a = i * 2.1 + hash(cx, cz, 9); palm2(cx + Math.cos(a) * r * 0.25, cz + Math.sin(a) * r * 0.25, 0.9); }
 }
 function palm2(x: number, z: number, h: number) { // dừa không va chạm (trên đảo xa)
   const th = 4 + ((hash(x, z, 2) * 2) | 0); beginTree();
@@ -271,19 +316,23 @@ function palm2(x: number, z: number, h: number) { // dừa không va chạm (tr�
   endTree(x, z, h, h + th + 1, 0.5);
 }
 for (const [x, z, r] of [[-250, -190, 6], [210, -250, 5], [262, 60, 7], [-272, 108, 4], [92, 262, 6], [-146, 252, 4], [304, -82, 3], [-20, -296, 5], [-296, -34, 5], [190, 226, 4], [-230, 220, 6], [250, 170, 5]] as [number, number, number][]) islet(Math.round(x * SC), Math.round(z * SC), r);
-for (const [x, z] of [[250, -120], [-240, 126], [180, 180], [-220, -140]].map(([x, z]) => [Math.round(x * SC), Math.round(z * SC)]) as [number, number][]) for (let i = 0; i < 7; i++) {   // cột đá giữa biển
-  const w = 3 - i * 0.3; D.box(x + (i % 2) * 0.2, -3 + i + 0.5, z, w, 1, w * 0.85, i % 2 ? 0x8f8c87 : 0x7e7b76, 0.08);
-}
+for (const [x, z] of [[250, -120], [-240, 126], [180, 180], [-220, -140]]) rock(Math.round(x * SC), 0.5, Math.round(z * SC), 0.5, 2, 7, 0x85827d, 7);   // cột đá giữa biển
 
 /* ── Biển: mặt nước gợn sóng, sắc khác nhau 4 hướng (B xanh ngọc · Đ xanh dương · N lục bảo · T chàm) ── */
 const waterMat = new THREE.MeshStandardMaterial({ color: 0x2aa6c8, transparent: true, opacity: 0.8, roughness: 0.22, metalness: 0.05, depthWrite: false });
 const wu = { uT: { value: 0 }, uBT: { value: -1 }, uBC: { value: new THREE.Vector2() }, uBoil: { value: 0 }, uShock: { value: 110 } };   // uBT = giây kể từ vụ nổ (-1 = không có) · uBC = tâm nổ (x,z) · uBoil = độ sủi bọt quanh đảo đang chìm
 waterMat.onBeforeCompile = (s) => {
   s.uniforms.uT = wu.uT; s.uniforms.uBT = wu.uBT; s.uniforms.uBC = wu.uBC; s.uniforms.uBoil = wu.uBoil; s.uniforms.uShock = wu.uShock;
-  s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nuniform float uT, uBT, uBoil, uShock;\nuniform vec2 uBC;\nvarying vec3 vW;\nvarying float vFoam;")
+  s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nuniform float uT, uBT, uBoil, uShock;\nuniform vec2 uBC;\nvarying vec3 vW;\nvarying float vFoam;\nuniform sampler2D uD;\nvarying float vAmp, vH;")
     .replace("#include <begin_vertex>", `vec3 transformed = position;
       vec3 wp = (modelMatrix * vec4(position, 1.0)).xyz;
-      transformed.z += sin(wp.x * .35 + uT * 1.3) * .07 + sin(wp.z * .5 + uT * 1.7) * .06 + sin((wp.x + wp.z) * .2 + uT * .8) * .09;
+      // sóng 4 hướng, đỉnh nhọn đáy phẳng (kiểu Gerstner, chỉ nhấp nhô theo phương đứng)
+      float w1 = sin(dot(wp.xz, vec2(.45, .16)) + uT * 1.25), w2 = sin(dot(wp.xz, vec2(-.22, .55)) + uT * 1.6);
+      float w3 = sin(dot(wp.xz, vec2(.52, -.45)) + uT * 2.0), w4 = sin(dot(wp.xz, vec2(-.3, -.12)) + uT * .9);
+      // gần bờ (chỗ bơi) sóng vừa phải để không ngập camera; ra khơi cao gấp hơn hai
+      vAmp = mix(1.2, 2.8, smoothstep(.33, .85, texture2D(uD, (wp.xz + 512.) / 1024.).r));
+      vH = (exp(w1) - 1.27) * .09 + (exp(w2) - 1.27) * .06 + (exp(w3) - 1.27) * .03 + w4 * .09;
+      transformed.z += vH * vAmp;
       vFoam = 0.;
       if (uBT > 0.) {   // SÓNG XUNG KÍCH: đỉnh sóng lan ra từ tâm nổ + chuỗi sóng dư tắt dần phía sau + nước sủi quanh đảo đang chìm
         float bd = length(wp.xz - uBC), k = bd - uBT * uShock;
@@ -297,19 +346,7 @@ waterMat.onBeforeCompile = (s) => {
         vFoam = clamp(crest * 1.15 * env * 1.6 + uBoil * isl * (.35 + .5 * sin(wp.x * .5 + wp.z * .43 + uT * 2.)), 0., 1.);
       }
       vW = wp;`);
-  s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uT;\nvarying vec3 vW;\nvarying float vFoam;")
-    .replace("#include <color_fragment>", `#include <color_fragment>
-      vec2 q = vW.xz; float ax = abs(q.x), az = abs(q.y);
-      vec3 cN = vec3(.08,.62,.66), cE = vec3(.07,.30,.80), cS = vec3(.10,.56,.42), cW = vec3(.20,.24,.66);
-      vec3 cx = q.x > 0. ? cE : cW; vec3 cz = q.y < 0. ? cN : cS;
-      vec3 c = mix(cz, cx, smoothstep(-24., 24., ax - az));
-      float dd = pow(pow(ax, 6.) + pow(az, 6.), 1. / 6.);
-      c = mix(vec3(.25,.78,.72), c, smoothstep(${(ISLE * 0.99).toFixed(1)}, ${(ISLE * 1.72).toFixed(1)}, dd));
-      float hiK = smoothstep(40., 160., cameraPosition.y) * smoothstep(200., 900., length(vW - cameraPosition));   // nhìn từ trên cao (nhảy dù): vùng nước nông vuông + 4 mảng màu hoà thành 1 màu biển sâu → không còn tấm/vệt sáng lộ hình
-      c = mix(c, vec3(.07,.34,.62), hiK * .9);
-      c += step(.987, sin(vW.x * 2.9 + uT * 1.8) * sin(vW.z * 3.3 - uT * 1.4)) * .3;
-      c = mix(c, vec3(.93, .97, 1.), vFoam * .9);
-      diffuseColor.rgb = c;`);
+  seaLook(s, (x, z) => surfH(x, z) > WATER_Y);
 };
 /* Tấm nước 1700×1700 m đi theo camera. Sóng chỉ cao ±0,1 m, bước sóng 12–31 m nên KHÔNG cần lưới 4 m ở xa: 3 vành lưới 4 m (±96 m) · 8 m (±288 m) · 16 m (±864 m) — ~35 nghìn tam giác thay vì 361 nghìn,
  * đỉnh vẫn nằm trên bội số của 16 m trong hệ thế giới (tâm nhích theo 16 m) nên sóng không trượt. Pháp tuyến phẳng như cũ → ánh sáng/màu không đổi. */
@@ -335,51 +372,14 @@ floor.rotation.x = -Math.PI / 2; floor.position.y = -3.02; scene.add(floor);
 /** Cảnh bom (knightbomb.ts): tấm nước + uniform sóng xung kích + đáy biển (hạ sâu khi đảo chìm). */
 export const SEA = { water, waterMat, wu, floor };
 const foamMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false });
-const pondMat = new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.78, roughness: 0.2, depthWrite: false });
 
-/* Mặt đất (~420 nghìn khối): chỉ dựng các MẶT nhìn thấy (merge.ts) — hình ảnh y hệt, GPU nhẹ hơn ~4–5 lần */
-const tMerged = mergeAlignedBatches(T.batches(), false, true, true);
-for (const b of tMerged.leftover) { const m = b.build(false, true); m.frustumCulled = true; scene.add(m); }
-for (const b of T.batches()) if (!tMerged.leftover.includes(b)) { b.d = []; b.count = 0; }   // dữ liệu khối đất đã nằm trong mesh → giải phóng ~30 MB
-scene.add(tMerged.group, D.build(true, true), EM.build(), FOAM.build(false, false, foamMat), WB.build(false, false, pondMat));
-/* ───────────── HỐ NỔ LỰU ĐẠN ─────────────
- * Khoét thật xuống nền đất: (1) hạ độ cao logic H (đi vào hố được, đạn/lựu đạn/bước chân theo đúng mặt hố),
- * (2) ẩn các MẶT của khối đất cũ trong mesh gộp (sửa trực tiếp vị trí đỉnh, không dựng lại), (3) dựng một mesh "lòng hố" bằng khối đất cháy sẫm:
- * đáy + vách bậc thang (cùng vật liệu pixel-texture), (4) dọn cỏ/hoa/đá nhỏ nằm trong ô bị khoét. Hố giữ lại tới hết ván (tối đa 60 hố). */
+buildTrees(scene, LEAVES.batches(), "leaf"); buildTrees(scene, WOOD.batches(), "wood"); buildTrees(scene, BRANCH.batches(), "branch"); buildTrees(scene, ROOT.batches(), "root");
+scene.add(D.build(true, true), EM.build(), FOAM.build(false, false, foamMat));
+/* ── HỐ NỔ: hạ độ cao H (đạn / bước chân theo đúng hố), dựng lại mảng đất bị ảnh hưởng, dọn cỏ hoa trong hố. Tối đa 60 hố. ── */
 const craterCells = new Map<number, number>();        // khoá ô → độ cao GỐC trước khi khoét
 const ck = (ix: number, iz: number) => (ix + 2048) * 4096 + iz + 2048;
-let craterMesh: THREE.Mesh | null = null, craterN = 0;
+let craterN = 0;
 const ZERO_M = new THREE.Matrix4().makeScale(0, 0, 0);
-const BOWL_FLOOR = [[0x1e1812, 0x251c14, 0x2b2118], [0x33281c, 0x3a2d1f, 0x42342a]], BOWL_WALL = [0x4a3623, 0x3f2e1e, 0x54402b, 0x35271a];
-const bowlMat = (tMerged.group.children[0] as THREE.Mesh | undefined)?.material as THREE.Material | undefined;
-function rebuildBowl() {
-  if (!bowlMat) return;
-  const pos: number[] = [], nor: number[] = [], col: number[] = [], uv: number[] = [], idx: number[] = [], c = new THREE.Color();
-  const seg = (d: number, x0: number, y0: number, z0: number, hgt: number, hex: number, seed: number) => {
-    const [dx, dy, dz, cr] = DIRS[d], v0 = pos.length / 3, j = 1 + (hash(x0 * 3.1, y0 * 1.7 + seed, z0 * 2.3) - 0.5) * 0.14, ext = [1, hgt, 1];
-    c.set(hex);
-    for (let k = 0; k < 4; k++) { pos.push(x0 + cr[k][0] * ext[0], y0 + cr[k][1] * ext[1], z0 + cr[k][2] * ext[2]); nor.push(dx, dy, dz); col.push(Math.min(1, c.r * j), Math.min(1, c.g * j), Math.min(1, c.b * j)); uv.push(UVS[k][0], UVS[k][1]); }
-    idx.push(v0, v0 + 1, v0 + 2, v0, v0 + 2, v0 + 3);
-  };
-  const face = (d: number, x0: number, y0: number, z0: number, hgt: number, hex: number, seed: number) => {   // vách cao: cắt từng khối 1 m để hoạ tiết pixel không bị kéo dãn
-    for (let y = 0; y < hgt - 1e-4; y++) seg(d, x0, y0 + y, z0, Math.min(1, hgt - y), hex, seed + y);
-  };
-  for (const [k, h0] of craterCells) {
-    const iz = (k % 4096) - 2048, ix = Math.floor(k / 4096) - 2048, h1 = H(ix, iz), deep = h0 - h1 >= 2 ? 0 : 1, fl = BOWL_FLOOR[deep];
-    face(2, ix, h1 - 1, iz, 1, fl[(hash(ix, iz, 5) * 3) | 0], 1);                                                                   // đáy (mặt trên khối đã hạ)
-    for (const d of [0, 1, 4, 5]) {
-      const nx = ix + DIRS[d][0], nz = iz + DIRS[d][2], hn = H(nx, nz), inC = craterCells.has(ck(nx, nz));
-      if (h1 > hn) face(d, ix, Math.max(hn, h1 - 6), iz, Math.min(6, h1 - hn), BOWL_WALL[(hash(ix + d, iz, 9) * 4) | 0], 2 + d);   // vách của chính ô hố (hàng xóm thấp hơn)
-      else if (h1 < hn && !inC) { const top = Math.min(hn, h0); face(d ^ 1, nx, h1, nz, top - h1, BOWL_WALL[(hash(nx, nz + d, 9) * 4) | 0], 8 + d); }   // vách mép hố (phần đất cũ bị lộ ra)
-    }
-  }
-  if (craterMesh) { scene.remove(craterMesh); craterMesh.geometry.dispose(); craterMesh = null; }
-  if (!idx.length) return;
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
-  g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeBoundingSphere();
-  craterMesh = new THREE.Mesh(g, bowlMat); craterMesh.receiveShadow = true; craterMesh.frustumCulled = false; scene.add(craterMesh);
-}
 /** Khoét hố tại điểm nổ p (bán kính R mét). Trả true nếu đã khoét (nổ sát mặt đất liền, ngoài khu công trình). */
 export function digCrater(p: THREE.Vector3, R = 2.9): boolean {
   if (craterN >= 60 || p.y - groundAt(p.x, p.z) > 3.2) return false;
@@ -400,40 +400,25 @@ export function digCrater(p: THREE.Vector3, R = 2.9): boolean {
     setH(ix, iz, nh);
   }
   if (!fresh.size) return false;
-  const newKeys = new Set<number>();
-  for (const [k, h0] of fresh) if (!craterCells.has(k)) { craterCells.set(k, h0); newKeys.add(k); }
-  if (newKeys.size) {
-    // ẩn mọi mặt của khối đất cũ thuộc các ô vừa bị khoét (thu 4 đỉnh về 1 điểm → tam giác suy biến)
+  let rr = R * 1.05;
+  for (const t of treesNear(p.x, p.z, rr * 1.5 + 1)) rr = Math.min(rr, Math.max(0.8, Math.hypot(t.x - p.x, t.z - p.z) - t.tw * 0.5 - 0.3));
+  addCrater(p.x, p.z, rr, shallow ? 0.6 : 1.3);
+  for (const [k, h0] of fresh) craterCells.set(k, h0);
+  {
     const x0 = cx - W, x1 = cx + W + 1, z0 = cz - W, z1 = cz + W + 1;
-    for (const m of tMerged.group.children as THREE.Mesh[]) {
-      const g = m.geometry, bs = g.boundingSphere; if (!bs || Math.hypot(bs.center.x - cx, bs.center.z - cz) > bs.radius + W + 2) continue;
-      const P = g.attributes.position.array as Int16Array, Nn = g.attributes.normal.array as Int8Array; let dirty = false;
-      for (let o = 0; o < P.length; o += 12) {
-        const ax = (P[o] + P[o + 3] + P[o + 6] + P[o + 9]) / 4, az = (P[o + 2] + P[o + 5] + P[o + 8] + P[o + 11]) / 4;
-        if (ax < x0 - 1 || ax > x1 + 1 || az < z0 - 1 || az > z1 + 1) continue;
-        let ix: number, iz: number;
-        if (Nn[o + 1] > 0) { ix = Math.floor(ax); iz = Math.floor(az); }
-        else if (Nn[o]) { ix = Math.floor(ax - Math.sign(Nn[o]) * 0.5); iz = Math.floor(az); }
-        else if (Nn[o + 2]) { ix = Math.floor(ax); iz = Math.floor(az - Math.sign(Nn[o + 2]) * 0.5); }
-        else continue;
-        if (!newKeys.has(ck(ix, iz))) continue;
-        for (let q = 1; q < 4; q++) { P[o + q * 3] = P[o]; P[o + q * 3 + 1] = P[o + 1]; P[o + q * 3 + 2] = P[o + 2]; }
-        dirty = true;
-      }
-      if (dirty) g.attributes.position.needsUpdate = true;
-    }
+    for (let ci = Math.floor((x0 - 3) / CH); ci <= Math.floor((x1 + 3) / CH); ci++) for (let cj = Math.floor((z0 - 3) / CH); cj <= Math.floor((z1 + 3) / CH); cj++) buildLand(ci, cj);
     // dọn cỏ / hoa / dương xỉ / đá nhỏ trong ô bị khoét
     const seen = new Set<VoxelBatch>();
     for (const [qx, qz] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) {
       const b = D.at(qx, qz); if (!b || seen.has(b) || !b.mesh) continue; seen.add(b);
       for (let i = 0; i < b.count; i++) {
-        const o = i * 9, d = b.d, k = ck(Math.floor(d[o]), Math.floor(d[o + 2])), h0 = craterCells.get(k);
-        if (h0 === undefined || !newKeys.has(k) || d[o + 1] < h0 - 0.3 || d[o + 1] > h0 + 1.8 || Math.max(d[o + 3], d[o + 5]) > 1.2 || d[o + 4] > 1.2) continue;
+        const o = i * 9, d = b.d, gy = surfH(d[o], d[o + 2]);
+        if (burnAt(d[o], d[o + 2]) < 0.5 || d[o + 1] < gy - 0.5 || d[o + 1] > gy + 2.8 || Math.max(d[o + 3], d[o + 5]) > 1.2 || d[o + 4] > 1.2) continue;
         b.mesh.setMatrixAt(i, ZERO_M); b.mesh.instanceMatrix.addUpdateRange(i * 16, 16); b.mesh.instanceMatrix.needsUpdate = true;
       }
     }
   }
-  craterN++; rebuildBowl();
+  craterN++; carpet.reset();
   return true;
 }
 
@@ -484,6 +469,9 @@ export function updateTerrain(t: number, dt: number) {
   wu.uT.value = t; { const hk = Math.min(1, Math.max(0, (camera.position.y - 120) / 160)); foamMat.opacity = (0.45 + 0.2 * Math.sin(t * 1.5)) * (1 - hk); foamMat.visible = hk < 1; }
   { const wk = Math.min(1, Math.max(0, (camera.position.y - 110) / 80)); waterMat.opacity = 0.8 * (1 - wk); water.visible = wk < 1; }   // nhảy dù / nhìn từ rất cao (> 110 m, cao hơn đỉnh núi 76 m): bỏ hẳn tấm nước trong suốt khổng lồ — chỉ còn đáy cát nông → xanh thẫm của đáy biển; xuống dưới 110 m nước hiện lại dần   // bọt sóng viền bờ: nhìn từ trên cao thì thành các vệt trắng trong suốt khó chịu → mờ dần khi camera > 120 m
   EM.update(t);
+  carpet.update(t, camera.position);
+  updateTreeLod(camera.position);
+  weeds.update(t, camera.position);
   for (const b of birds) {
     const a = t * b.sp + b.ph, x = Math.cos(a) * b.r, z = Math.sin(a) * b.r;
     b.g.position.set(x, b.h + Math.sin(t * 0.7 + b.ph) * 1.5, z); b.g.rotation.y = -a;

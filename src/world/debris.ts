@@ -4,6 +4,7 @@ import { voxMat } from "./voxel";
 import { groundAt } from "./island";
 import { impact } from "./fx";
 import { treeBoxGeom, treesNear, type TreeRec, type TreeBox } from "./shootable";
+import { TREE_GEO, treeMat } from "./treeLook";
 
 /**
  * Hậu quả của đạn lên cây + mảnh vụn:
@@ -120,27 +121,31 @@ function breakTree(t: TreeRec, yb: number, dir: THREE.Vector3, hitBox: TreeBox) 
   t.felled = true;
   const items: number[] = [];                                                            // x,y,z,sx,sy,sz,r,g,b
   let px = t.x, pz = t.z, ref: TreeBox | null = null;
+  const litems: number[] = [];   // tán lá tách riêng (khác hình với thân)
   const lcount: TreeBox[] = [];
   for (const tb of t.boxes) {
     if (tb.gone) continue;
     const g = treeBoxGeom(tb, G6), bot = g[1] - g[4], top = g[1] + g[4], c = col(tb);
     if (tb.leaf) {
-      if (g[1] > yb) { items.push(g[0], g[1], g[2], g[3] * 2, g[4] * 2, g[5] * 2, c[0], c[1], c[2]); tb.gone = true; applyBox(tb); lcount.push(tb); }
+      if (g[1] > yb) { litems.push(g[0], g[1], g[2], g[3] * 2, g[4] * 2, g[5] * 2, c[0], c[1], c[2]); tb.gone = true; applyBox(tb); lcount.push(tb); }
     } else if (bot >= yb - 1e-3) { items.push(g[0], g[1], g[2], g[3] * 2, g[4] * 2, g[5] * 2, c[0], c[1], c[2]); tb.gone = true; applyBox(tb); }
     else if (top > yb) {                                                                // thân đi qua điểm gãy: cắt đôi
       items.push(g[0], (yb + top) / 2, g[2], g[3] * 2, top - yb, g[5] * 2, c[0], c[1], c[2]);
       tb.cut = yb; applyBox(tb); if (!ref || tb === hitBox) { ref = tb; px = g[0]; pz = g[2]; }
     }
   }
-  const mat = hitBox.b.mesh ? (hitBox.b.mesh.material as THREE.Material) : voxMat();
-  const n = items.length / 9, im = new THREE.InstancedMesh(geo, mat, Math.max(1, n));
-  for (let i = 0; i < n; i++) {
-    const o = i * 9;
-    im.setMatrixAt(i, M.compose(V.set(items[o] - px, items[o + 1] - yb, items[o + 2] - pz), Q0, S.set(items[o + 3], items[o + 4], items[o + 5])));
-    im.setColorAt(i, C.setRGB(items[o + 6], items[o + 7], items[o + 8]));
+  const grp = new THREE.Group();
+  for (const [list, part] of [[items, "wood"], [litems, "leaf"]] as const) {
+    const n = list.length / 9; if (!n) continue;
+    const im = new THREE.InstancedMesh(TREE_GEO[part][0], treeMat(part), n);
+    for (let i = 0; i < n; i++) {
+      const o = i * 9;
+      im.setMatrixAt(i, M.compose(V.set(list[o] - px, list[o + 1] - yb, list[o + 2] - pz), Q0, S.set(list[o + 3], list[o + 4], list[o + 5])));
+      im.setColorAt(i, C.setRGB(list[o + 6], list[o + 7], list[o + 8]));
+    }
+    im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false; grp.add(im);
   }
-  im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false; im.count = n;
-  const grp = new THREE.Group(); grp.position.set(px, yb, pz); grp.add(im); scene.add(grp);
+  grp.position.set(px, yb, pz); scene.add(grp);
   grp.updateMatrixWorld(true);
   if (t.decals) for (const [dg, dy, ds] of t.decals) if (dy > yb && dg.userData.s === ds) grp.attach(dg);   // vết đạn nằm phía trên điểm gãy đổ xuống cùng thân cây (không bị bỏ lại lơ lửng)
   t.decals = undefined;
@@ -152,7 +157,7 @@ function breakTree(t: TreeRec, yb: number, dir: THREE.Vector3, hitBox: TreeBox) 
   if (t.canopy) { t.canopy[2] = 0; t.canopy[3] = 0; t.canopy[5] = yb; t.canopy[4] = yb; }
   for (const lb of lcount.slice(0, 6)) leafBurst(lb, 6);
   pt.set(px, yb, pz); chips(pt, 18, [0.55, 0.38, 0.22], new THREE.Vector3(-f.x, 0.4, -f.z), 5); woodCrack(true);
-  while (fallen.length + falls.length > 22) { const g = fallen.shift(); if (!g) break; scene.remove(g); (g.children[0] as THREE.InstancedMesh).dispose(); }
+  while (fallen.length + falls.length > 22) { const g = fallen.shift(); if (!g) break; scene.remove(g); for (const c of g.children) if (c instanceof THREE.InstancedMesh) c.dispose(); }
 }
 
 let actx: AudioContext | null = null;

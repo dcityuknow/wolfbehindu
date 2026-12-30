@@ -531,9 +531,19 @@ function dismount(forced: boolean) {
 }
 /** Dọn trạng thái cưỡi khi ván kết thúc / người chơi chết / họp. */
 function forceReset() { if (taming) cancelTame(taming, false); if (ride) dismount(true); MV.riding = false; if (!ride) W.maxHp = COMBAT.playerHp; }
-export function resetHorses() {   // ván mới: ngựa mới ở chỗ mới (ngựa chết sống lại, mất thu phục)
+export function resetHorses() { untiltRiders();   // ván mới: ngựa mới ở chỗ mới (ngựa chết sống lại, mất thu phục)
   forceReset(); hideTameFx(); for (const o of hearts) o.sp.visible = false;
   for (const h of HORSES) scene.remove(h.root); HORSES.length = 0; ready = false; HSKIN.clear();
+}
+/* Người cưỡi gắn CỨNG vào yên: ngựa ngả bao nhiêu (quanh gốc ở chân ngựa) thì người dời và ngả đúng bấy nhiêu. Chỉ đổi hình vẽ, không đổi vị trí logic. */
+const TILTED = new Set<THREE.Object3D>(), qTilt = new THREE.Quaternion(), axTilt = new THREE.Vector3();
+function untiltRiders() { for (const g of TILTED) { g.rotation.x = 0; g.rotation.z = 0; } TILTED.clear(); }
+function seatRider(g: THREE.Object3D, h: Horse, yaw: number, lift: number) {
+  const p = h.root.rotation.x, fwd = Math.sin(p) * lift;
+  g.position.set(h.x + Math.sin(h.rot) * fwd, h.root.position.y + Math.cos(p) * lift, h.z + Math.cos(h.rot) * fwd);
+  g.rotation.order = "YXZ"; g.rotation.set(0, yaw, 0);
+  g.quaternion.premultiply(qTilt.setFromAxisAngle(axTilt.set(Math.cos(h.rot), 0, -Math.sin(h.rot)), p));
+  TILTED.add(g);
 }
 /** Ngựa đi từ (h.x,h.z) tới (nx,nz) được không. Đang bay: leo được bậc cao hơn theo độ cao thật, và bay qua vật cản nhỏ khi đã cách mặt đất > 0,4 m. */
 const can = (h: Horse, nx: number, nz: number) => {
@@ -693,7 +703,7 @@ export function updateHorses(dt: number, t: number) {
   if (!ready) { if (RIG) { spawn(RIG); warmHorseVoices(); } else return; }
   const R = RIG!, pl = G.phase === "play" && !CINE.active && !G.ghost ? me() : null, nT = R.nT, tm = R.times, vv = R.vals, nk = tm.length;
   if ((ride || taming) && (!pl || W.hp <= 0)) forceReset();
-  fxTick(dt); RID.clear();
+  untiltRiders(); fxTick(dt); RID.clear();
   for (const h of HORSES) {
     const hidx = HORSES.indexOf(h), pup = puppet(hidx);
     if (pup) { const tg = HTGT.get(hidx); if (tg) {   // ngựa do máy khác điều khiển: bám theo bản tin
@@ -778,10 +788,14 @@ export function updateHorses(dt: number, t: number) {
         if (h.rider) hooks.shake(0.18);
         h.vy = 0;
       }
-    } else h.y += (gy - h.y) * Math.min(1, dt * 9);
+    } else {   // nâng thân vừa đủ để móng trước / sau không cắm vào sườn dốc (tối đa 0,7 m, tránh bị vách đẩy bổng)
+      const k = Math.tan(h.pitch), front = groundAt(h.x + sn * 0.9, h.z + cs * 0.9) + 0.9 * k, back = groundAt(h.x - sn * 0.9, h.z - cs * 0.9) - 0.9 * k;
+      const ty = Math.min(gy + 0.7, Math.max(gy, front, back));
+      h.y += (ty - h.y) * Math.min(1, dt * (ty > h.y ? 20 : 9));
+    }
     h.airK += ((h.air ? 1 : 0) - h.airK) * Math.min(1, dt * (h.air ? 14 : 9));
     h.airP += ((h.air ? clampN(-h.vy * 0.05, -0.35, 0.3) : 0) - h.airP) * Math.min(1, dt * 10);   // bay lên: ngẩng đầu · rơi xuống: chúi mũi
-    h.pitch += (Math.max(-0.3, Math.min(0.3, -Math.atan2(gf - gbk, 2.4))) - h.pitch) * Math.min(1, dt * 5);
+    h.pitch += (Math.max(-0.55, Math.min(0.55, -Math.atan2(gf - gbk, 2.4))) - h.pitch) * Math.min(1, dt * 8);
     h.graze += ((h.st === 1 && !h.rider ? 1 : 0) - h.graze) * Math.min(1, dt * 1.5);
     // ── hoạt hình morph: a = biên độ quanh tư thế trung bình; clk chạy theo tốc độ thật (đỡ trượt chân) ──
     const aT = h.rider ? (h.sp < 0.3 ? 0 : h.sp < 6 ? 0.4 : h.sp < 11 ? 0.72 : 1) : AMP[h.st] * Math.min(1, h.sp / (h.st === 4 ? HORSE.gallop : h.st === 3 ? HORSE.trot : HORSE.walk) + 0.001);   // cưỡi: đi → kiệu → phi theo tốc độ
@@ -799,7 +813,7 @@ export function updateHorses(dt: number, t: number) {
     h.mesh.position.set(0, -lerpN(yOff(h.a), 0, h.airK) * HORSE.scale + (moving ? Math.abs(Math.sin(h.clk / R.dur * Math.PI * 2 * 2)) * 0.03 * h.a : 0), 25 * HORSE.scale);
     h.gear?.update(dt, t, inf, h.uGraze.value);   // giáp bám theo morph vừa tính + hạt hào quang
     // ── người cưỡi bám theo yên (mesh người đã được main.ts đặt trước đó → cập nhật lại độ cao) ──
-    if (h === ride && h.mt >= 1 && pl) { pl.y = h.y + RIDE_Y - 0.1 * h.a + (moving ? Math.abs(Math.sin(h.clk / R.dur * Math.PI * 2 * 2)) * 0.04 * h.a : 0); if (!pl.g.userData.posed) pl.g.position.set(pl.x, pl.y, pl.z); }
+    if (h === ride && h.mt >= 1 && pl) { pl.y = h.y + RIDE_Y - 0.1 * h.a + (moving ? Math.abs(Math.sin(h.clk / R.dur * Math.PI * 2 * 2)) * 0.04 * h.a : 0); if (!pl.g.userData.posed) seatRider(pl.g, h, pl.g.rotation.y, pl.y - h.y); }
     // ── lính khác (bot máy này / bot + người máy khác) ngồi trên yên: ghi vào RID (characters.ts vẽ tư thế cưỡi) và bám theo ngựa ──
     { const rb = h === ride ? G.slot : pup ? (HTGT.get(hidx)?.[13] ?? -1) : h.bot;
       if (h.rider && rb >= 0 && rb !== G.slot) {
@@ -807,8 +821,9 @@ export function updateHorses(dt: number, t: number) {
         const e = entities[rb];
         if (e && h.mt >= 1 && !isHuman(rb) && !e.dead && !e.out) {   // người thật máy khác: vị trí do bản tin của họ quyết định, chỉ bot mới bị ghim lên yên
           e.x = h.x; e.z = h.z; e.y = h.y + RIDE_Y - 0.1 * h.a + (moving ? Math.abs(Math.sin(h.clk / R.dur * Math.PI * 2 * 2)) * 0.04 * h.a : 0); e.vy = 0; e.px = e.x; e.pz = e.z; e.rot = h.rot; e.legRot = h.rot;
-          e.g.position.set(e.x, e.y, e.z); e.g.rotation.y = e.rot;   // main.ts đã đồng bộ mesh trước khi ngựa di chuyển ở khung này → đặt lại cho khớp
+          seatRider(e.g, h, e.rot, e.y - h.y);   // main.ts đã đồng bộ mesh trước khi ngựa di chuyển ở khung này → đặt lại cho khớp
         }
+        else if (e && h.mt >= 1 && !e.dead && !e.out && !e.g.userData.posed) seatRider(e.g, h, e.g.rotation.y, RIDE_Y - 0.1 * h.a);   // người chơi khác
       } else if (h === ride) RID.set(G.slot, h);
     }
   }

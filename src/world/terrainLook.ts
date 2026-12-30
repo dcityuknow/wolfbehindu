@@ -1,0 +1,222 @@
+/** Diện mạo địa hình: texture tự sinh (không cần file ảnh), hoà cỏ/đá/tuyết/cát theo độ cao + độ dốc, và thảm cỏ đi theo camera. */
+import * as THREE from "three";
+import { hash, fbm } from "./noise";
+import { PONDS } from "./island";
+
+/* Texture nhiễu 256² lặp liền mép: R = mảng lớn, G = hạt mịn, B = vết nứt / sợi */
+function noiseTex() {
+  const N = 256, data = new Uint8Array(N * N * 4);
+  const val = (x: number, y: number, f: number, s: number) => {
+    const gx = (x / N) * f, gy = (y / N) * f, i = Math.floor(gx), j = Math.floor(gy);
+    let u = gx - i, v = gy - j; u *= u * (3 - 2 * u); v *= v * (3 - 2 * v);
+    const h = (a: number, b: number) => hash(a % f, b % f, s);
+    return (h(i, j) * (1 - u) + h(i + 1, j) * u) * (1 - v) + (h(i, j + 1) * (1 - u) + h(i + 1, j + 1) * u) * v;
+  };
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const o = (y * N + x) * 4;
+    data[o] = 255 * (val(x, y, 4, 1) * 0.55 + val(x, y, 9, 2) * 0.3 + val(x, y, 19, 3) * 0.15);
+    data[o + 1] = 255 * (val(x, y, 48, 4) * 0.6 + val(x, y, 128, 5) * 0.4);
+    data[o + 2] = 255 * (1 - Math.abs(val(x, y, 12, 6) + val(x, y, 31, 7) * 0.5 - 0.75) * 1.6);
+    data[o + 3] = 255;
+  }
+  const t = new THREE.DataTexture(data, N, N);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
+  return t;
+}
+export const uN = { value: noiseTex() };
+
+/** Thuộc tính paint = 1: dùng màu đỉnh (sân đá, đất nện, hố nổ, đáy hồ); 0: tự nhiên. */
+export const landMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+landMat.onBeforeCompile = (s) => {
+  s.uniforms.uN = uN; s.uniforms.uT = uT;
+  s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute float paint;\nvarying float vPaint;\nvarying vec3 vP, vNw;")
+    .replace("#include <begin_vertex>", "#include <begin_vertex>\nvPaint = paint; vP = (modelMatrix * vec4(position, 1.)).xyz; vNw = normal;");
+  s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D uN;\nuniform float uT;\nvarying float vPaint;\nvarying vec3 vP, vNw;")
+    .replace("#include <color_fragment>", `
+      vec3 n = normalize(vNw);
+      vec4 big = texture2D(uN, vP.xz / 97.), mid = texture2D(uN, vP.xz / 19.), fine = texture2D(uN, vP.xz / 3.7);
+      // đá: chiếu từ 2 mặt bên nên vách không bị kéo sọc
+      vec4 side = mix(texture2D(uN, vP.zy / 11.), texture2D(uN, vP.xy / 11.), step(abs(n.x), abs(n.z)));
+      vec3 grass = mix(vec3(.075,.17,.028), vec3(.24,.37,.065), smoothstep(.3,.7,big.r));
+      grass = mix(grass, vec3(.34,.31,.09), smoothstep(.58,.76,mid.r) * .55);
+      grass *= .72 + .42 * fine.g + .18 * mid.g;
+      vec3 rock = mix(vec3(.11,.105,.1), vec3(.31,.29,.26), side.r) * (.65 + .55 * side.b);
+      rock *= .9 + .12 * sin(vP.y * 1.9 + big.r * 14.);
+      vec3 dirt = vec3(.19,.12,.06) * (.75 + .5 * fine.g);
+      vec3 sand = vec3(.76,.62,.34) * (.86 + .2 * fine.g + .08 * mid.r);
+      vec3 snow = mix(vec3(.66,.74,.88), vec3(.93,.95,.98), smoothstep(.3,.65,mid.r)) * (.95 + .08 * fine.g);
+      float slope = 1. - n.y + (mid.r - .5) * .16;
+      vec3 c = mix(grass, dirt, smoothstep(.13,.21,slope));
+      c = mix(c, rock, smoothstep(.21,.32,slope));
+      c = mix(sand, c, smoothstep(.7, 2.4, vP.y + (mid.r - .5) * 2.));
+      float line = 46. + (big.r - .5) * 14. + (mid.r - .5) * 5.;
+      float cover = smoothstep(line - 3., line + 2., vP.y) * (1. - smoothstep(.3,.48,slope));
+      c = mix(c, snow, cover);
+      diffuseColor.rgb = mix(c, vColor.rgb * (.65 + .7 * fine.g), smoothstep(.05, .95, vPaint + (fine.g - .5) * .5 * step(vPaint, .99)));
+      float wet = 1. - smoothstep(-1.0, -.65, vP.y);   // dưới mực nước: cát ẩm ngả xanh + vân nắng lung linh
+      float c1 = texture2D(uN, vP.xz / 9. + vec2(uT * .019, uT * .011)).r, c2 = texture2D(uN, vP.xz / 7. - vec2(uT * .014, uT * .023)).r;
+      float caus = pow(1. - clamp(abs(c1 - c2) * 4., 0., 1.), 5.);
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.7, .92, .9) * (1. + caus * .9), wet);`);
+};
+
+/* ── Thảm cỏ: bụi cỏ instanced trong bán kính R quanh camera, lay theo gió, thu nhỏ dần ở rìa ── */
+const uT = { value: 0 }, uC = { value: new THREE.Vector2() };
+function tuft() {
+  const pos: number[] = [], col: number[] = [];
+  for (let b = 0; b < 5; b++) {
+    const a = b * 2.4, r = 0.07 + 0.05 * b, x = Math.cos(a) * r, z = Math.sin(a) * r, w = 0.045, h = 0.28 + 0.06 * (b % 3);
+    pos.push(x - Math.sin(a) * w, 0, z + Math.cos(a) * w, x + Math.sin(a) * w, 0, z - Math.cos(a) * w, x * 1.9, h, z * 1.9);
+    col.push(0.09, 0.2, 0.03, 0.09, 0.2, 0.03, 0.36, 0.52, 0.1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute("normal", new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));   // pháp tuyến hướng lên: sáng đều như mặt đất
+  return g;
+}
+/** Cây thân mảnh instanced: lay theo sóng/gió, thu nhỏ dần ở rìa bán kính R. */
+function swayMat(R: number, amp: number, speed: number) {
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uT = uT; s.uniforms.uC = uC;
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nuniform float uT;\nuniform vec2 uC;")
+      .replace("#include <begin_vertex>", `#include <begin_vertex>
+        vec3 at = instanceMatrix[3].xyz;
+        transformed *= 1. - smoothstep(${(R * 0.65).toFixed(1)}, ${R.toFixed(1)}, distance(at.xz, uC));
+        transformed.x += sin(uT * ${speed.toFixed(2)} + at.x * .4 + at.z * .3 + position.y * 2.) * position.y * ${amp.toFixed(2)};`);
+    s.fragmentShader = s.fragmentShader.replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\nnormal = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz);");
+  };
+  m.customProgramCacheKey = () => "sway" + R + "_" + amp;
+  return m;
+}
+/** Lá rong: dải uốn 2 đoạn, cao ~1 m (co theo độ sâu). */
+function weed() {
+  const pos: number[] = [], col: number[] = [];
+  for (let b = 0; b < 4; b++) {
+    const a = b * 1.9, x = Math.cos(a) * 0.16, z = Math.sin(a) * 0.16, dx = -Math.sin(a) * 0.04, dz = Math.cos(a) * 0.04, h = 0.7 + 0.1 * b, mx = x + 0.08, mz = z - 0.05;
+    pos.push(x - dx, 0, z - dz, x + dx, 0, z + dz, mx + dx, h * 0.55, mz + dz,  x - dx, 0, z - dz, mx + dx, h * 0.55, mz + dz, mx - dx, h * 0.55, mz - dz,  mx - dx, h * 0.55, mz - dz, mx + dx, h * 0.55, mz + dz, x, h, z);
+    for (let v = 0; v < 9; v++) { const top = v === 8, low = v === 0 || v === 1 || v === 3; col.push(top ? 0.12 : low ? 0.015 : 0.05, top ? 0.22 : low ? 0.05 : 0.12, top ? 0.04 : 0.02); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute("normal", new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+  return g;
+}
+type Spot = (x: number, z: number) => number | null;
+function carpet(scene: THREE.Scene, spot: Spot, geo: THREE.BufferGeometry, R: number, STEP_G: number, MAX: number, amp: number, speed: number, patch: number, tall: (y: number) => number) {
+  const mesh = new THREE.InstancedMesh(geo, swayMat(R, amp, speed), MAX);
+  mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.count = 0; scene.add(mesh);
+  const cache = new Map<number, number | null>(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3();
+  let lx = 1e9, lz = 1e9;
+  return {
+    reset() { cache.clear(); lx = 1e9; },
+    update(t: number, cam: THREE.Vector3) {
+      uT.value = t; uC.value.set(cam.x, cam.z);
+      mesh.visible = cam.y < 110;
+      if (!mesh.visible || Math.hypot(cam.x - lx, cam.z - lz) < 4) return;
+      lx = cam.x; lz = cam.z;
+      let n = 0;
+      const cx = Math.round(cam.x / STEP_G), cz = Math.round(cam.z / STEP_G), W = Math.ceil(R / STEP_G);
+      for (let i = cx - W; i <= cx + W && n < MAX; i++) for (let j = cz - W; j <= cz + W && n < MAX; j++) {
+        if ((i - cx) ** 2 + (j - cz) ** 2 > W * W) continue;
+        const x = (i + hash(i, j, 1) - 0.5) * STEP_G, z = (j + hash(i, j, 2) - 0.5) * STEP_G, k = (i + 4096) * 8192 + j + 4096;
+        let y = cache.get(k);
+        if (y === undefined) { y = fbm(x * 0.09, z * 0.09) > patch ? spot(x, z) : null; cache.set(k, y); }
+        if (y === null) continue;
+        const sc = 0.7 + 0.7 * hash(i, j, 3);
+        M.compose(P.set(x, y - 0.03, z), Q.setFromAxisAngle(UP, hash(i, j, 4) * 6.28), S.set(sc, sc * tall(y), sc));
+        mesh.setMatrixAt(n++, M);
+      }
+      mesh.count = n; mesh.instanceMatrix.needsUpdate = true;
+      if (cache.size > 120000) cache.clear();
+    },
+  };
+}
+export const makeGrass = (scene: THREE.Scene, spot: Spot) => carpet(scene, spot, tuft(), 42, 0.75, 10000, 0.28, 1.8, 0.36, () => 1);
+/** Rong biển: cao tối đa gần chạm mặt nước. */
+export const makeWeed = (scene: THREE.Scene, spot: Spot) => carpet(scene, spot, weed(), 36, 1.0, 2500, 0.22, 1.1, 0.5, (y) => Math.max(0.4, Math.min(1.2, (y > 1 ? PONDS[0].y : -0.75) - y)));
+
+/* ── Biển: texture khoảng cách tới bờ (lưới 2 m, phủ ±512 m) để hoà màu nông → sâu và vẽ bọt viền bờ ── */
+function shoreTex(isLand: (x: number, z: number) => boolean) {
+  const N = 512, d = new Float32Array(N * N).fill(1e3);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) if (isLand(i * 2 - 511, j * 2 - 511)) d[j * N + i] = 0;
+  const near = (i: number, j: number, a: number, b: number, c: number) => {
+    const x = i + a, y = j + b; if (x >= 0 && y >= 0 && x < N && y < N) d[j * N + i] = Math.min(d[j * N + i], d[y * N + x] + c);
+  };
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { near(i, j, -1, 0, 2); near(i, j, 0, -1, 2); near(i, j, -1, -1, 2.83); near(i, j, 1, -1, 2.83); }
+  for (let j = N - 1; j >= 0; j--) for (let i = N - 1; i >= 0; i--) { near(i, j, 1, 0, 2); near(i, j, 0, 1, 2); near(i, j, 1, 1, 2.83); near(i, j, -1, 1, 2.83); }
+  const data = new Uint8Array(N * N * 4);
+  for (let k = 0; k < N * N; k++) data[k * 4] = Math.min(255, (d[k] / 48) * 255);
+  const t = new THREE.DataTexture(data, N, N);
+  t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
+  return t;
+}
+/** Gắn vào onBeforeCompile của mặt biển (shader đã có uT, vW, vFoam). */
+export function seaLook(s: { uniforms: Record<string, THREE.IUniform>; fragmentShader: string }, isLand: (x: number, z: number) => boolean) {
+  s.uniforms.uN = uN; s.uniforms.uD = { value: shoreTex(isLand) };
+  s.fragmentShader = s.fragmentShader
+    .replace("#include <common>", "#include <common>\nuniform float uT;\nuniform sampler2D uN, uD;\nvarying vec3 vW;\nvarying float vFoam, vAmp, vH;")
+    .replace("#include <color_fragment>", `#include <color_fragment>
+      float d = texture2D(uD, (vW.xz + 512.) / 1024.).r;   // 0 = bờ, 1 = xa bờ ≥ 48 m
+      float nz = texture2D(uN, vW.xz / 23. + vec2(uT * .012, -uT * .009)).r;
+      float grain = texture2D(uN, vW.xz / 4.5 - vec2(uT * .03, uT * .021)).g;
+      vec3 c = mix(vec3(.05,.62,.55), vec3(.008,.27,.4), smoothstep(.08,.45,d));
+      c = mix(c, vec3(.006,.085,.22), smoothstep(.3,1.,d));
+      c *= .9 + .2 * texture2D(uN, vW.xz / 131.).r;
+      float fres = pow(1. - clamp(normalize(cameraPosition - vW).y, 0., 1.), 4.);
+      float cl = smoothstep(.48,.75, texture2D(uN, vW.xz / 61. + vec2(uT * .004, grain * .02)).r);
+      c = mix(c, mix(vec3(.3,.54,.76), vec3(.78,.84,.9), cl), fres * .68);   // nhìn xiên: phản trời + mây
+      float near = 1. - smoothstep(.0,.13,d);
+      float wave = smoothstep(.55,.95, sin(d * 190. - uT * 2.2 + nz * 7.)) * near;   // lớp sóng vỗ vào bờ
+      float edge = 1. - smoothstep(.01,.045, d + (nz - .5) * .04);
+      float foam = clamp(max(edge, wave * .8) * smoothstep(.3,.65, grain + nz * .3), 0., 1.);
+      foam = max(foam, vFoam * .9);
+      c *= 1. + clamp(vH * 1.6, -.3, .45);   // đỉnh sóng sáng, lòng sóng tối
+      foam = max(foam, smoothstep(.2, .34, vH + (grain - .5) * .12) * smoothstep(1.3, 2.4, vAmp) * .7);   // bọt đầu sóng ngoài khơi
+      diffuseColor.rgb = mix(c, vec3(.9,.95,.97), foam);
+      diffuseColor.a = clamp(diffuseColor.a * (mix(.36, 1.2, smoothstep(.03,.5,d)) + fres * .5) + foam * diffuseColor.a * .4, 0., 1.);`)
+    .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+      {   // gợn sóng nhỏ: 2 lớp nhiễu trôi ngược nhau, phai dần ở xa để khỏi nhấp nháy
+        vec2 p1 = vW.xz / 17. + vec2(uT * .021, uT * .013), p2 = vW.xz / 7. - vec2(uT * .017, uT * .029);
+        float e = 1. / 128.;
+        float h0 = texture2D(uN, p1).r + texture2D(uN, p2).r * .5;
+        float hx = texture2D(uN, p1 + vec2(e, 0.)).r + texture2D(uN, p2 + vec2(e, 0.)).r * .5;
+        float hz = texture2D(uN, p1 + vec2(0., e)).r + texture2D(uN, p2 + vec2(0., e)).r * .5;
+        float k = 11. / (1. + length(vW - cameraPosition) * .02);
+        // độ dốc của 4 sóng lớn (đạo hàm đúng công thức ở vertex shader) → sáng tối rõ theo từng con sóng
+        vec2 k1 = vec2(.45, .16), k2 = vec2(-.22, .55), k3 = vec2(.52, -.45), k4 = vec2(-.3, -.12);
+        float a1 = dot(vW.xz, k1) + uT * 1.25, a2 = dot(vW.xz, k2) + uT * 1.6, a3 = dot(vW.xz, k3) + uT * 2.0, a4 = dot(vW.xz, k4) + uT * .9;
+        vec2 sl = (k1 * exp(sin(a1)) * cos(a1) * .09 + k2 * exp(sin(a2)) * cos(a2) * .06 + k3 * exp(sin(a3)) * cos(a3) * .03 + k4 * cos(a4) * .09) * vAmp * 1.7 / (1. + length(vW - cameraPosition) * .006);
+        normal = normalize((viewMatrix * vec4(normalize(vec3((h0 - hx) * k - sl.x, 1., (h0 - hz) * k - sl.y)), 0.)).xyz);
+      }`);
+}
+
+/* ── Hồ trên cao nguyên: mặt nước liền, trong ở mép, gợn sóng theo gió; thuộc tính deep = độ sâu dưới đỉnh ── */
+export const lakeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, roughness: 0.14, depthWrite: false });
+lakeMat.onBeforeCompile = (s) => {
+  s.uniforms.uN = uN; s.uniforms.uT = uT;
+  s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute float deep;\nuniform float uT;\nvarying float vDeep;\nvarying vec3 vW;")
+    .replace("#include <begin_vertex>", `#include <begin_vertex>
+      vDeep = deep; vW = (modelMatrix * vec4(position, 1.)).xyz;
+      transformed.y += (sin(vW.x * .9 + uT * 1.7) + sin(vW.z * 1.2 - uT * 1.4)) * .035 * smoothstep(0., 1.5, deep);`);
+  s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D uN;\nuniform float uT;\nvarying float vDeep;\nvarying vec3 vW;")
+    .replace("#include <color_fragment>", `#include <color_fragment>
+      float grain = texture2D(uN, vW.xz / 3.5 + vec2(uT * .025, uT * .017)).g;
+      vec3 c = mix(vec3(.08,.52,.46), vec3(.008,.16,.27), smoothstep(.3, 4.5, vDeep));
+      float fres = pow(1. - clamp(normalize(cameraPosition - vW).y, 0., 1.), 4.);
+      float cl = smoothstep(.48,.75, texture2D(uN, vW.xz / 37. + vec2(uT * .006, 0.)).r);
+      c = mix(c, mix(vec3(.3,.54,.76), vec3(.78,.84,.9), cl), fres * .68);
+      float foam = (1. - smoothstep(.05, .45, vDeep + (grain - .5) * .4)) * smoothstep(.35, .65, grain);
+      diffuseColor.rgb = mix(c, vec3(.9,.95,.97), foam);
+      diffuseColor.a = smoothstep(0., .25, vDeep) * clamp(mix(.4, .92, smoothstep(.2, 3., vDeep)) + fres * .3 + foam * .3, 0., 1.);`)
+    .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+      {
+        vec2 p1 = vW.xz / 11. + vec2(uT * .035, uT * .022), p2 = vW.xz / 5. - vec2(uT * .028, uT * .047);
+        float e = 1. / 128.;
+        float h0 = texture2D(uN, p1).r + texture2D(uN, p2).r * .6;
+        float hx = texture2D(uN, p1 + vec2(e, 0.)).r + texture2D(uN, p2 + vec2(e, 0.)).r * .6;
+        float hz = texture2D(uN, p1 + vec2(0., e)).r + texture2D(uN, p2 + vec2(0., e)).r * .6;
+        float a = vW.x * .9 + uT * 1.7, b = vW.z * 1.2 - uT * 1.4, k = 9. / (1. + length(vW - cameraPosition) * .02);
+        normal = normalize((viewMatrix * vec4(normalize(vec3((h0 - hx) * k - cos(a) * .12, 1., (h0 - hz) * k - cos(b) * .14)), 0.)).xyz);
+      }`);
+};
