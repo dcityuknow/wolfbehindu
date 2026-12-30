@@ -1,3 +1,4 @@
+import { passkeyMode } from "../sponsored/wallet";
 import { NET, isMaster } from "../net/state";
 import { ctx } from "./context";
 import { lt } from "../i18n/logs";
@@ -15,18 +16,31 @@ gasLog.fn = (m) => toast(m);
 let queue: Promise<unknown> = Promise.resolve();
 /** Nhãn giao dịch → bước (để màn cuối game giải thích từng giao dịch bằng ngôn ngữ người chơi). */
 const STEP: Record<string, string> = { "Prove your death (FHE)": "req", "Submit death proof": "submit", "Unlock roles (FHE public decrypt)": "reveal", "Record your death on-chain": "exec" };
+/* ── Solo bị giết: bỏ mọi lệnh gameplay CHƯA GỬI của ván này, giao dịch chứng minh cái chết / mở vai được chen hàng. ── */
+let deadRoom: unknown = null;
+export const haltForDeath = () => { deadRoom = ctx.roomId; };
+const halted = () => deadRoom !== null && ctx.roomId === deadRoom;
+class Halted extends Error { constructor() { super("halted: player is dead"); } }
+/** Gọi ngay trước khi gửi một lệnh gameplay. */
+const live = <T,>(send: () => T): T => { if (halted()) throw new Halted(); return send(); };
+/** Lần gửi (chưa tính chờ đóng khối) gần nhất: lệnh chen hàng chỉ đợi nó để khỏi đụng nonce. */
+let sending: Promise<unknown> = Promise.resolve();
 /** Every transaction goes through a sequential queue (avoids nonce clashes) + toast. */
-export function tx(label: string, fn: () => Promise<any>): Promise<any> {
-  const p = queue.then(async () => {
+/** ownWallet: lệnh ký bằng ví KHÁC ví đang xếp hàng (nonce riêng) → gửi ngay, không đợi. */
+export function tx(label: string, fn: () => Promise<any>, ownWallet = false): Promise<any> {
+  const urgent = ownWallet || (halted() && !!(STEP[label.replace(" (retry)", "")] || label === "Submit proof"));
+  const turn = ownWallet ? Promise.resolve() : urgent ? Promise.race([sending, sleep(4000)]) : queue;   // chen hàng: không chờ các giao dịch trước được đóng khối
+  const p = turn.then(async () => {
     const retry = label.endsWith(" (retry)"), base = retry ? label.slice(0, -8) : label;   // nhãn gốc (tiếng Anh) dùng làm khoá; L = nhãn hiển thị theo ngôn ngữ đang chọn
     const L = retry ? lt("{0} (retry)", lt(base)) : lt(label);
     toast(L + "…"); const step = STEP[base]; if (step) emit({ kind: "tx", step, phase: "go" });
     const fx = wantsFx(base) ? showCrypt(L) : null;   // cyberpunk "FHE at work" overlay for the heavy steps
-    try { const r = await Promise.race([(await fn()).wait(), new Promise<never>((_, rej) => setTimeout(() => rej(new Error(lt("Transaction is stuck (not mined after 3 min). Reload the page: the game wallet will clear it automatically."))), 180_000))]); toast("✓ " + L, r?.hash ? { text: shortHash(String(r.hash)), href: txUrl(String(r.hash)) } : undefined); if (step) emit({ kind: "tx", step, phase: "ok", hash: String(r?.hash ?? "") }); return r; }
-    catch (e: any) { const d = errDetail(e) || String(e?.shortMessage || e?.reason || e?.message || e); toast("✗ " + L + ": " + d); emit({ kind: "tx", step: step ?? "", phase: "fail", msg: "✗ " + L + ": " + d }); console.error("[tx] " + label, e); throw e; }
+    try { const sent = Promise.resolve(fn()); if (!ownWallet) sending = sent.catch(() => {}); const r = await Promise.race([(await sent).wait(), new Promise<never>((_, rej) => setTimeout(() => rej(new Error(lt("Transaction is stuck (not mined after 3 min). Reload the page: the game wallet will clear it automatically."))), 180_000))]); toast("✓ " + L, r?.hash ? { text: shortHash(String(r.hash)), href: txUrl(String(r.hash)) } : undefined); if (step) emit({ kind: "tx", step, phase: "ok", hash: String(r?.hash ?? "") }); return r; }
+    catch (e: any) { if (e instanceof Halted) throw e;   // bỏ có chủ ý: không báo lỗi
+      const d = errDetail(e) || String(e?.shortMessage || e?.reason || e?.message || e); toast("✗ " + L + ": " + d); emit({ kind: "tx", step: step ?? "", phase: "fail", msg: "✗ " + L + ": " + d }); console.error("[tx] " + label, e); throw e; }
     finally { fx?.(); }
   });
-  queue = p.catch(() => {});
+  queue = urgent ? Promise.allSettled([queue, p]) : p.catch(() => {});
   return p;
 }
 /** Như tx() nhưng KHÔNG chờ giao dịch được đóng khối: chỉ xếp hàng bước GỬI (tuần tự → nonce không đụng nhau, mất ~1–2 giây),
@@ -97,13 +111,13 @@ async function sendBatches(n: number, label: (left: number) => string, send: () 
   const batches = Math.min(8, Math.ceil(n / per));
   await tx(label(n), async () => {
     const sent: any[] = [];
-    for (let b = 0; b < batches; b++) sent.push(await send());          // broadcast only; the nonce goes up by one each time
+    for (let b = 0; b < batches; b++) sent.push(await live(send));          // broadcast only; the nonce goes up by one each time
     return { wait: async () => { const rs = await Promise.all(sent.map((t) => t.wait())); return rs[rs.length - 1]; } };
   });
 }
 export const botsCatchUp = () => serial(async () => {
   if (!drives()) return;   // PvP: only the bot master drives the on-chain bot turns
-  for (let k = 0; k < 3; k++) {   // normally one round is enough; the loop re-checks in case a batch was skipped
+  for (let k = 0; k < 3 && !halted(); k++) {   // normally one round is enough; the loop re-checks in case a batch was skipped
     const n = Number(await ctx.game.pendingBotTurns(ctx.roomId)); if (!n) return;
     await sendBatches(n, (left) => lt("🪖 AI soldiers take their turn on-chain (tasks / hidden moves) — {0} to move", left), () => op().runBotTurns(ctx.roomId));
   }
@@ -148,6 +162,7 @@ async function botsVoteAsDebated(plan: number[]) {
 }
 export const botsVote = () => serial(async () => {
   if (!drives()) return;
+  await pipedVotes;   // phiếu đã gửi theo chuỗi liền mạch còn đang chờ khối thì đợi, khỏi gửi trùng
   if (botPlan && ctx.opGame && (await canBiasedVotes())) {   // only with the session wallet: otherwise it would be 10 wallet popups
     try { await botsVoteAsDebated(botPlan); } catch (e: any) { toast(lt("↻ Bot ballots: falling back to random ({0})", String(e.shortMessage || e.reason || e.message || "").slice(0, 60))); }
   }
@@ -170,6 +185,7 @@ async function clearPending(maxMs = 30000) {
   await Promise.allSettled([...flights]);   // our own victory check / death proof first
   const t0 = Date.now();
   for (;;) {
+    if (halted()) return;
     const kind = Number((await getRoom()).pendingKind); if (!kind) return;
     if (Date.now() - t0 > 8000) { try { await finishStalePending(kind); } catch { /* someone else submitted it first */ } }   // PvP: another player started it and went silent
     if (Date.now() - t0 > maxMs) return;
@@ -190,14 +206,49 @@ async function txAfterPending(label: string, fn: () => Promise<any>) {
 export async function secretAct(target: number = NO_TARGET) {
   await botsCatchUp();
   const e = await encrypt8(target, actAddr());
-  return txAfterPending("Action (encrypted)", () => actGame().executeSecretKill(ctx.roomId, e.handles[0], e.inputProof));
+  return txAfterPending("Action (encrypted)", () => live(() => actGame().executeSecretKill(ctx.roomId, e.handles[0], e.inputProof)));
 }
-export const completeTask = () => txAfterPending("Complete task (on-chain)", () => actGame().completeTask(ctx.roomId));
-export const callMeeting = async () => { await botsCatchUp(); return txAfterPending("Open meeting (on-chain)", () => op().callMeeting(ctx.roomId)); };
+export const completeTask = () => txAfterPending("Complete task (on-chain)", () => live(() => actGame().completeTask(ctx.roomId)));
+export const callMeeting = async () => { await botsCatchUp(); return txAfterPending("Open meeting (on-chain)", () => live(() => op().callMeeting(ctx.roomId))); };
 export const getRoom = () => ctx.game.getRoom(ctx.roomId);
+let pipedVotes: Promise<unknown> = Promise.resolve();
+/** SOLO: lượt Bot + mở họp + 10 phiếu Bot được ký bằng ví phiên với nonce nối tiếp và GỬI LIỀN, không chờ nhau → thường nằm chung 1–2 khối.
+ *  gasLimit đặt cứng vì giao dịch sau không ước lượng được khi giao dịch trước chưa vào khối (đo trên mạng giả lập: lượt Bot ~3,3tr · mở họp ~0,6tr · phiếu ~1,25tr).
+ *  Trả về khi callMeeting đã vào khối. Lỗi → rơi về cách tuần tự cũ. */
+export async function openMeetingFast(plan: number[] | null) {
+  if (NET.on || passkeyMode() || !ctx.opGame || !plan || !(await canBiasedVotes())) { await callMeeting(); return; }
+  try {
+    await serial(async () => {
+      await clearPending();
+      const w = ctx.opGame!.runner, me = String(w.address);
+      const room = await getRoom(), humans = Number(room.humanCount), slots = Number(room.totalSlots);
+      const turns = Math.ceil(Number(await ctx.game.pendingBotTurns(ctx.roomId)) / 3);
+      const bots: number[] = []; for (let b = humans; b < slots; b++) bots.push(b);
+      const e = await encryptMany(bots.map((b) => plan[b] ?? NO_TARGET), me);
+      let done!: () => void; pipedVotes = new Promise<void>((r) => (done = r));
+      try {
+        await tx("Open meeting (on-chain)", async () => {
+          let nonce = await w.provider!.getTransactionCount(me, "pending");
+          const sent: any[] = [];
+          const send = async (gasLimit: bigint, f: (o: object) => Promise<any>) => { const t = await live(() => f({ nonce, gasLimit })); nonce++; sent.push(t); return t; };
+          for (let k = 0; k < turns; k++) await send(5_500_000n, (o) => op().runBotTurns(ctx.roomId, o));
+          const meet = await send(1_500_000n, (o) => op().callMeeting(ctx.roomId, o));
+          try { for (let k = 0; k < bots.length; k++) await send(2_000_000n, (o) => op().castBotVote(ctx.roomId, bots[k], e.handles[k], e.inputProof, o)); }
+          catch (err) { console.warn("[pipeline] gửi phiếu Bot dở dang, sẽ bù lúc kiểm phiếu:", err); }
+          void Promise.allSettled(sent.map((t) => t.wait())).then(done);
+          return { wait: () => meet.wait() };
+        });
+      } catch (err) { done(); throw err; }
+    });
+  } catch (err) {
+    console.warn("[pipeline] lỗi, quay về gửi tuần tự:", err);
+    if (Number((await getRoom()).phase) === 1) await callMeeting();   // 1 = Playing: họp chưa mở
+  }
+}
 export async function castVote(target: number) {
   const e = await encrypt8(target, actAddr());
-  return tx("Secret vote", () => actGame().castShieldedVote(ctx.roomId, e.handles[0], e.inputProof));
+  const own = !passkeyMode() && !!ctx.opGame && actGame() !== ctx.opGame;   // solo: phiếu của mình ký bằng ví người chơi, không xếp hàng sau phiếu Bot
+  return tx("Secret vote", () => actGame().castShieldedVote(ctx.roomId, e.handles[0], e.inputProof), own);
 }
 /** tallyVotes -> public decrypt -> finalizeTally. Trả về receipt của finalize. */
 export async function tallyAndFinalize() {
@@ -214,7 +265,8 @@ export async function finalizeTallyOnly() {
 export const checkpointOnChain = () => flight(checkpointFlow());
 async function checkpointFlow() {
   await botsCatchUp();
-  await tx("Check victory (FHE)", () => op().requestCheckpoint(ctx.roomId));
+  await tx("Check victory (FHE)", () => live(() => op().requestCheckpoint(ctx.roomId)));
+  if (halted()) return;   // luồng chứng minh cái chết sẽ tự đóng checkpoint này
   const d = await publicDecryptPending();
   await tx("Submit proof", () => op().submitCheckpoint(ctx.roomId, d.abiEncodedClearValues, d.decryptionProof));
 }
@@ -225,14 +277,14 @@ export async function reportFriendlyKill(victim: number) {
   // Anyone who dies is written to the chain AT ONCE, signed by the session wallet (no wallet popup); the radio shows the tx link.
   const who = NAMES[victim] ?? "#" + victim;
   toast(lt("☠ {0} died — writing it on-chain (auto-signed)…", who));
-  return tx(lt("☠ {0}: death recorded on-chain", who), () => op().reportFriendlyKill(ctx.roomId, victim));
+  return tx(lt("☠ {0}: death recorded on-chain", who), () => live(() => op().reportFriendlyKill(ctx.roomId, victim)));
 }
 
 /** Game over -> UNLOCK every role (bots included): contract makes them publicly decryptable, then the KMS decrypts them. Returns role per slot (1 = spy, 0 = commando).
  *  Needs the contract with `revealRoles` (npm start redeploys automatically when the .sol changed). */
 const REVEAL_ABI = ["function revealRoles(uint256) returns (bytes32[])", "function getRoleHandleOf(uint256,uint8) view returns (bytes32)", "function requestDeathProof(uint256)", "function submitDeathProof(uint256,bytes,bytes)"];
 export async function revealAllRoles(n: number): Promise<number[]> {
-  const c = new Contract(ctx.address, REVEAL_ABI, ctx.signer);
+  const c = new Contract(ctx.address, REVEAL_ABI, (halted() && ctx.opGame?.runner) || ctx.signer);
   const handles = Promise.all(Array.from({ length: n }, (_, i) => c.getRoleHandleOf(ctx.roomId, i)));   // đọc handle song song với tx (handle có sẵn từ trước, chỉ chưa giải mã được)
   await tx("Unlock roles (FHE public decrypt)", () => c.revealRoles(ctx.roomId));
   return publicDecryptValues((await handles) as string[]);
@@ -240,9 +292,23 @@ export async function revealAllRoles(n: number): Promise<number[]> {
 
 /** VERIFIABLE assassination: the contract makes YOUR encrypted status public, the KMS decrypts + signs it, the contract checks the signatures
  *  and only then ends the game. Nothing here is taken on the client's word. */
-export const proveDeath = () => flight(proveDeathFlow());
+export const proveDeath = () => flight(proveDeathRetry());
+/** Solo vừa chết: một giao dịch đang bay có thể làm proof bị từ chối một lần → tự thử lại, không bắt người chơi bấm. */
+async function proveDeathRetry() {
+  for (let k = 0; ; k++) {
+    try { return await proveDeathFlow(); }
+    catch (e) { if (!halted() || k >= 2) throw e; await sleep(4000); }
+  }
+}
 async function proveDeathFlow() {
-  await tx("Prove your death (FHE)", () => new Contract(ctx.address, REVEAL_ABI, ctx.opGame?.runner ?? ctx.signer).requestDeathProof(ctx.roomId));   // session wallet when available: no popup
+  if (halted()) {   // còn một lần giải mã dở dang trên chuỗi (kiểm tra thắng thua) thì contract chặn: đóng nó trước
+    const r = await getRoom();
+    if (Number(r.phase) === 4) return;
+    if (Number(r.pendingKind) === 1) await finishStalePending(1).catch(() => {});
+    const now = await getRoom();
+    if (Number(now.phase) === 4) return;
+  }
+  if (!halted() || Number((await getRoom()).pendingKind) !== 3) await tx("Prove your death (FHE)", () => new Contract(ctx.address, REVEAL_ABI, ctx.opGame?.runner ?? ctx.signer).requestDeathProof(ctx.roomId));   // session wallet when available: no popup
   const d = await publicDecryptPending();
   const c = new Contract(ctx.address, REVEAL_ABI, ctx.opGame?.runner ?? ctx.signer);
   return tx("Submit death proof", () => c.submitDeathProof(ctx.roomId, d.abiEncodedClearValues, d.decryptionProof));

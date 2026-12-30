@@ -25,7 +25,7 @@ import { hooks } from "./combat";
 import type { Entity } from "../types";
 
 /**
- * PHIÊN TÒA Ở ĐỐNG LỬA — chạy ngay SAU KHI đồng hồ họp (100 s) về 0, trong lúc giao dịch kiểm phiếu (tallyVotes) còn đang chờ xác nhận on-chain:
+ * PHIÊN TÒA Ở ĐỐNG LỬA — chạy ngay SAU KHI đồng hồ họp (30 s) về 0, trong lúc giao dịch kiểm phiếu (tallyVotes) còn đang chờ xác nhận on-chain:
  *  1) CLIP CHỜ KẾT QUẢ: một người (bot hoặc chính người chơi, random) đứng cầm xấp phiếu, chăm chú đọc → ngạc nhiên → giận dữ…, nói thoại (phụ đề + giọng đọc). Lặp tới khi có kết quả.
  *     Cử chỉ tay (world/handGesture.ts): tay trái cầm xấp, tay phải kẹp–lật–nhét từng tờ, từng ngón có nhịp riêng; khi giận dữ / đọc tên thì CHỈ TAY (không giơ nắm đấm lên trời).
  *  2) CÔNG BỐ: đúng lúc giao dịch trả về ai bị loại, người đó đọc tên — xoay người, duỗi tay, ngón trỏ chỉ thẳng vào kẻ bị bầu (giữ nguyên tới khi cả nhóm xông vào lột đồ).
@@ -330,6 +330,7 @@ export function beginTribunal(): Tribunal {
       let beat = 0;
       const lines = LINES.intro as unknown as { emo: Emo; en: string; vi: string }[], waits = LINES.wait as unknown as { emo: Emo; en: string; vi: string }[];
       for (const ln of lines) {
+        if (verdict && beat > 0) break;   // có kết quả rồi thì thôi đọc nốt, công bố luôn
         S.emo.set(h.i, ln.emo); S.paperMode = ln.emo === "shock" ? "up" : "read";
         reactCrowd(ln.emo);
         const shots = [() => shotFace(h, 2.2, 0.7, 0.05), () => shotPapers(h), () => shotFace(h, 1.9, -0.6, 0.05, 0.05), () => shotWide(Math.random() * 6), () => shotChest(h, 2.2, 0.7)];
@@ -370,7 +371,7 @@ export function beginTribunal(): Tribunal {
       await say(victim, TXT(LINES.plea[pi], "plea" + pi), { shout: true, hold: 0.6 });
       await execution(victim, h, v.spy);
       await outro(); v.done();
-    } catch (e) { if (!(e instanceof Abort)) console.error("[tribunal]", e); fin(); }
+    } catch (e) { if (!(e instanceof Abort)) { console.error("[tribunal]", e); fin(); } }
   }
 
   /** Khán giả phản ứng theo cảm xúc của người đọc: giật mình, nhíu mày… */
@@ -506,6 +507,16 @@ export function beginTribunal(): Tribunal {
   return {
     resolve(slot, spy) {
       if (verdict) return finished;
+      // Nút bỏ qua: hiện ngay khi đã có kết quả, khỏi phải xem hết cảnh
+      const skip = document.createElement("button");
+      skip.textContent = locale.lang === "vi" ? "Bỏ qua cảnh ⏭" : "Skip scene ⏭";
+      skip.style.cssText = "position:fixed;right:24px;bottom:24px;z-index:1000;padding:10px 18px;font-size:16px;cursor:pointer";
+      skip.onclick = (ev) => {
+        ev.stopPropagation(); skip.remove(); S.abort = true; cleanup();
+        if (slot !== null) { splash(UI.ejected(NAME(slot), spy), "", spy ? "#5f9" : "#f55", 34, "rgba(0,0,0,.35)"); void sleep(2000).then(() => { hideSplash(); fin(); }); }
+        else fin();
+      };
+      document.body.appendChild(skip); void finished.then(() => skip.remove());
       verdict = { slot, spy, done: () => { cleanup(); fin(); } };
       return finished;
     },

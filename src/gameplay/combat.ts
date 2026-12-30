@@ -2,6 +2,7 @@ import { playBark } from "../meetVoice";
 import { emit } from "../events";
 import { t } from "../i18n";
 import * as THREE from "three";
+import { locale } from "../i18n";
 import { G } from "../state";
 import { GUNS, GRENADE, COMBAT, SWAP, type GunId } from "../config";
 import { W, M, MV, refillAmmo, resetNade } from "../weaponState";
@@ -124,7 +125,7 @@ export function netHurtBot(i: number, d: number, head: boolean, from = -1, fx = 
   applyHit(e, d, head, hit, false, sh);
 }
 function damageEntity(e: Entity, dmg: number, head: boolean, hit: HitInfo | null = null) {
-  if (e.stun > 0 || e.dead || e.out) return;
+  if ((G.role === null && !NET.on) || e.stun > 0 || e.dead || e.out) return;   // chưa chia vai: đạn không gây sát thương (chưa ghi được lên chuỗi)
   if (NET.on) return pvpDamage(e, dmg, head, hit);
   e.hp -= dmg; e.flash = 0.18; sfx.hit();
   const callCut = hooks.callShot(e, me());   // đang chờ họp mà bắn bot → hủy họp, cả đội quét quanh tìm người bắn (xem meeting.ts)
@@ -136,6 +137,13 @@ function damageEntity(e: Entity, dmg: number, head: boolean, hit: HitInfo | null
 }
 
 /* ───────────── Bắn ───────────── */
+/** Chơi đơn: chưa chia vai xong thì cấm bắn và ném lựu đạn (vẫn đi lại, đổi súng, ngắm bình thường). */
+let lockHintT = 0;
+function disarmed() {
+  if (G.role !== null) return false;
+  if (performance.now() - lockHintT > 2000) { lockHintT = performance.now(); toast(locale.lang === "vi" ? "🔒 Đang chia vai: chưa được bắn / ném lựu đạn" : "🔒 Dealing roles: no shooting or grenades yet"); }
+  return true;
+}
 function fire() {
   const g = GUNS[W.cur];
   W.ammo[W.cur]--; W.cd = 1 / g.rate; W.kick = 1; W.flashT = 0.05; W.aimT = 2.2;
@@ -212,7 +220,7 @@ interface Gren { m: THREE.Object3D; v: THREE.Vector3; t: number; w?: boolean; bo
 const grens: Gren[] = [];
 
 function equipNade(quick: boolean) {
-  if (!playing() || W.grenades <= 0 || W.grenCd > 0) return;
+  if (!playing() || disarmed() || W.grenades <= 0 || W.grenCd > 0) return;
   if (busy()) return void busyHint();
   if (W.nade) { if (quick && !W.gHold && !W.gAuto && W.gThrowT <= 0) W.gQuick = true; return; }
   W.nade = true; W.gQuick = quick; W.gHold = false; W.gAuto = false; W.gHoldT = 0; W.gThrowT = 0; W.gThrown = false; W.gPin = false; W.reload = 0; W.ads = false;
@@ -373,7 +381,7 @@ export function updateCombat(dt: number) {
   const g = GUNS[W.cur];
   if (BOMB.active) M.left = M.pressed = false;   // cảnh bom đang chiếu: không bắn súng / ném lựu đạn
   if (ok && canAim() && busy() && M.pressed) busyHint();
-  if (ok && canAim() && !busy() && !W.nade && W.lock <= 0 && W.reload <= 0 && W.cd <= 0 && (g.auto ? M.left : M.pressed)) {
+  if (ok && canAim() && !busy() && !W.nade && W.lock <= 0 && W.reload <= 0 && W.cd <= 0 && (g.auto ? M.left : M.pressed) && !disarmed()) {
     if (W.ammo[W.cur] > 0) fire(); else { if (M.pressed) sfx.empty(); startReload(); }
   }
   updateNade(dt, ok);

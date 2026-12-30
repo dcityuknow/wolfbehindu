@@ -1,3 +1,4 @@
+import { signInPasskey } from "../sponsored/wallet";
 import { locale } from "../i18n";
 import wcCfg from "../config/walletconnect.json";
 import { RPC } from "./gamewallet";
@@ -138,7 +139,20 @@ function pickDialog(list: WalletOpt[]): Promise<WalletOpt | null> {
       };
       box.append(b);
     }
-    box.append(err);
+    // Chơi không cần ví: passkey (vân tay / Face ID / PIN), phí gas được tài trợ
+    const viLang = locale.lang === "vi";
+    const mk = (text: string) => { const b = document.createElement("button"); b.textContent = text; b.style.cssText = "width:100%;margin:6px 0;padding:10px 12px;border-radius:10px;border:1px solid #2f9e6a;background:#12392c;color:inherit;font-size:14px;cursor:pointer"; return b; };
+    const open = mk("🔑 " + (viLang ? "Chơi không cần ví (passkey)" : "Play without a wallet (passkey)"));
+    const sub = document.createElement("div"); sub.style.display = "none";
+    const go = async (name?: string) => {
+      try { await signInPasskey(name); location.reload(); }   // tải lại để không còn SDK / contract của ví khác
+      catch (e: any) { err.textContent = String(e?.message || e).slice(0, 160); err.style.display = "block"; }
+    };
+    const signIn = mk(viLang ? "Đã có passkey: đăng nhập" : "I have a passkey: sign in"), create = mk(viLang ? "Người mới: tạo passkey" : "New player: create a passkey");
+    signIn.onclick = () => void go();
+    create.onclick = () => { const n = prompt(viLang ? "Đặt tên người chơi cho passkey mới:" : "Player name for the new passkey:")?.trim(); if (n) void go(n); };
+    sub.append(signIn, create); open.onclick = () => { sub.style.display = sub.style.display === "none" ? "block" : "none"; };
+    box.append(open, sub, err);
     const c = document.createElement("button"); c.textContent = T.cancel;
     c.style.cssText = "margin-top:8px;width:100%;padding:8px;border-radius:10px;border:0;background:transparent;color:#9aa6e8;cursor:pointer";
     c.onclick = () => done(null);

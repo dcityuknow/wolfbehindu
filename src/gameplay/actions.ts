@@ -6,7 +6,7 @@ import { stations, VENTS } from "../world/map";
 import { KILL_RANGE, NAMES, CAMP_REACH } from "../config";
 import { openMiniGame } from "./minigames";
 import { trySit } from "./meeting";
-import { checkpoint, afterFriendlyKill, trackAct } from "./round";
+import { checkpoint, afterFriendlyKill, trackAct, dealt, dealingMsg } from "./round";
 import { completeTask, secretAct, reportFriendlyKill } from "../web3/chain";
 import { flashRed, setTasks, updateHud } from "../ui/hud";
 import { toast } from "../ui/dom";
@@ -52,14 +52,14 @@ export function interact() {
   if (G.phase !== "play" || G.mini || me().seat >= 0) return;
   if (horseAction()) return;               // cưỡi ngựa: E = xuống ngựa · gần ngựa hoang = thu phục · gần ngựa đã thu phục = lên ngựa
   { const m = me(), dr = doorNear(m.x, m.z, m.y); if (dr) return void toggleDoor(dr); }   // cửa hông nhà thờ: bấm E khi đứng gần để mở / đóng
-  if (atCamp()) return void trySit();      // ngồi vào ghế quanh lửa trại = gọi họp / tham gia họp
+  if (atCamp()) return void (G.role === null && !NET.on ? toast(dealingMsg()) : trySit());      // ngồi vào ghế quanh lửa trại = gọi họp / tham gia họp
   if (G.call) return;                      // đang có cuộc họp: chỉ còn việc chạy tới lửa trại
   if (visibleBody()) { G.bodyKnown = true; return void toast(UI.bodyHint); }   // phải tự chạy tới lửa trại mới gọi được họp
   const st = stationNear();
   if (st) return openMiniGame(st.type, () => {
     st.done = true; (st.m.material as THREE.MeshStandardMaterial).emissive.setHex(0x00aa44);
     setTasks(++G.tasks);
-    completeTask().then(() => { if (G.tasks === TASKS_PER_PLAYER) checkpoint(); }).catch(() => {}); // Impostor cũng gọi: "fake task"
+    dealt.then(completeTask).then(() => { if (G.tasks === TASKS_PER_PLAYER) checkpoint(); }).catch(() => {}); // Impostor cũng gọi: "fake task"
   });
   const vi = ventNear();
   if (G.role === 1 && !G.ghost && vi >= 0) { const n = VENTS[(vi + 1) % VENTS.length], m = me(); m.x = n[0]; m.z = n[1] + 1.5; m.y = groundAt(m.x, m.z); m.vy = 0; m.px = NaN; toast(UI.ventToast); return; }

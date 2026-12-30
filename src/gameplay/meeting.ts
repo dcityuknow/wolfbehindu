@@ -1,6 +1,6 @@
 import { mountStage, unmountStage, setDead, setSelected } from "../ui/meetStage";
 import { emit } from "../events";
-import { startDebate, stopDebate, playerSays, lockBallots } from "./debate";
+import { startDebate, stopDebate, playerSays, lockBallots, peekBallots } from "./debate";
 import { t } from "../i18n";
 import { $, show, hide, toast, sleep } from "../ui/dom";
 import { G } from "../state";
@@ -8,12 +8,13 @@ import { entities, bodies, markDead, me, setAlerts } from "../world/characters";
 import type { Entity } from "../types";
 import { nearestFreeSeat, sit, standAll } from "./seats";
 import { brandSpy, brandHuman, isBranded, isBrandedSlot, beginSweep, armSweep } from "./hostile";
-import { NAMES, NO_TARGET, CALL_SECONDS, CAMP_REACH, MEET_SECONDS } from "../config";
+import { NAMES, NO_TARGET, CALL_SECONDS, CALL_PORTAL_DIST, CAMP_REACH, MEET_SECONDS } from "../config";
+import { warpFar, portalBusy, cancelPortals } from "./portal";
 import { beginTribunal } from "./tribunal";
 import { locale } from "../i18n";
 import { clearCombat } from "./combat";
 import { ctx } from "../web3/context";
-import { callMeeting, castVote, fetchStatuses, getRoom, parseEvents, tallyAndFinalize, reportFriendlyKill, setBotPlan, botsCatchUp, asBackupMaster, botsVote } from "../web3/chain";
+import { openMeetingFast, castVote, fetchStatuses, getRoom, parseEvents, tallyAndFinalize, reportFriendlyKill, setBotPlan, botsCatchUp, asBackupMaster, botsVote } from "../web3/chain";
 import { ensureActed, finish, nextRound, checkpoint, scheduleDummyAct } from "./round";
 import { endBecauseVotedOut } from "./gameover";
 import { splash, hideSplash } from "../ui/hud";
@@ -64,23 +65,24 @@ const chat = (n: string, t: string) => { const c = $("#chat"); c.innerHTML += `<
 
 /** Ai đó ngồi vào ghế quanh lửa trại -> cuộc họp được gọi, mọi người có CALL_SECONDS giây để chạy tới lửa trại và ngồi. Camera + điều khiển của người chơi giữ nguyên. */
 export function openCall(why: string, caller: number, remote = false) {
-  if (G.phase !== "play" || G.call) return;
+  if (G.phase !== "play" || (G.role === null && !NET.on) || G.call) return;
   if (NET.on && !remote) netSend({ t: "call", w: why, c: caller });
   G.call = { why, caller, t: CALL_SECONDS }; G.reporting = true; G.reporter = -1; beat = -1; sfx.siren();
   clearCombat(); clearTimeout(G.scheduleTimer); hide("#mini"); G.mini = false;
   toast("🚨 " + why); toast(UI.callBy(NAMES[caller]));
-  // Giấu độ trễ on-chain: trong 30 s đếm ngược, gửi sẵn phần không phụ thuộc ai ngồi. Crew: gửi luôn "act" (giống act giả vẫn gửi ngẫu nhiên). Gián điệp: chỉ chạy lượt Bot
+  warpFar(CALL_PORTAL_DIST, (e) => e.dead || e.out || e.seat >= 0 || (e.i === G.slot && (G.ghost || isBranded())) || (e.i !== G.slot && isBrandedSlot(e.i)));
+  // Giấu độ trễ on-chain: trong lúc đếm ngược, gửi sẵn phần không phụ thuộc ai ngồi. Crew: gửi luôn "act" (giống act giả vẫn gửi ngẫu nhiên). Gián điệp: chỉ chạy lượt Bot
   // (act của gián điệp để đến lúc họp, vì còn có thể giết trong lúc đếm ngược). Khi họp bắt đầu, các bước này đã xong -> chỉ còn 1 giao dịch callMeeting.
   void botsCatchUp().catch(() => {});
   if (G.role === 0) void ensureActed();
 }
 /** Dọn trạng thái "đang chờ họp" khi cuộc họp bị hủy: tắt thanh đếm ngược, mọi người đứng dậy khỏi ghế, quay lại tự do. */
 function dropCall(victim: number) {
-  G.call = null; $("#callbar").style.display = "none"; setAlerts(() => false, 0);
+  G.call = null; cancelPortals(); $("#callbar").style.display = "none"; setAlerts(() => false, 0);
   G.reporting = false; G.reporter = -1; standAll(); scheduleDummyAct();
   toast(UI.callShotCancel(NAMES[victim]));
 }
-/** Có người bắn trúng một bot khi đang chờ họp (đếm ngược 30 s): chỉ GIÁN ĐIỆP mới giết người → cuộc họp HỦY ngay. Cả đội đứng dậy, quét mắt nhìn quanh tìm người bắn
+/** Có người bắn trúng một bot khi đang chờ họp (đang đếm ngược): chỉ GIÁN ĐIỆP mới giết người → cuộc họp HỦY ngay. Cả đội đứng dậy, quét mắt nhìn quanh tìm người bắn
  *  (hostile.ts › beginSweep), rồi quy phát súng cho người đó: bị coi là gián điệp, cả đội truy sát. Trả về true nếu đã hủy họp (để combat.ts bỏ qua phản ứng "bị bắn" thường).
  *  PvP: bot chỉ bị trúng đạn trên máy master → master quyết định và báo "ccancel" cho các máy còn lại. */
 export function cancelCallByShot(victim: Entity, by: Entity): boolean {
@@ -113,10 +115,10 @@ export function updateCall(dt: number) {
   c.t = Math.max(0, c.t - dt);
   const absent = alive().filter((e) => e.seat < 0), s = Math.ceil(c.t), seated = me().seat >= 0 || G.ghost;
   setAlerts((i) => c.caller === i, performance.now() / 1e3);
-  bar.style.display = "block"; bar.className = seated ? "sm" : s <= 10 ? "hurry" : "";
-  if (!seated && s <= 10 && s !== beat) { beat = s; cineSfx.heart(); if (s <= 5) cineSfx.breath(); }   // racing heart: run to the fire!
+  bar.style.display = "block"; bar.className = seated ? "sm" : s <= 6 ? "hurry" : "";
+  if (!seated && s <= 6 && s !== beat) { beat = s; cineSfx.heart(); if (s <= 3) cineSfx.breath(); }   // racing heart: run to the fire!
   bar.innerHTML = seated ? UI.callWait(absent.length, s) : UI.callBar(c.why, NAMES[c.caller], s);
-  if (!absent.length || c.t <= 0) void beginMeeting(absent);
+  if ((!absent.length && !portalBusy()) || c.t <= 0) void beginMeeting(absent);
 }
 async function beginMeeting(absent: Entity[]) {
   const c = G.call; if (!c) return; G.call = null;
@@ -170,7 +172,7 @@ function abortMeeting() {
 async function openOnChain(): Promise<boolean> {
   try {
     if (!(NET.on && G.ghost)) await ensureActed();
-    if (NET.on) await pvpOpenMeeting(); else await callMeeting();
+    if (NET.on) await pvpOpenMeeting(); else await openMeetingFast(peekBallots());
     const [st, room] = await Promise.all([fetchStatuses(entities.map((e) => e.i)), getRoom()]);   // sau callMeeting, contract cấp quyền xem status cả phòng
     if (G.phase !== "meet") return false;   // bị giết ngay trước / trong lúc mở họp -> ván đã kết thúc hoặc đổi trạng thái
     meetEnd = Math.min(meetEnd, Number(room.voteDeadline));   // đồng hồ không bao giờ vượt hạn on-chain
@@ -181,6 +183,8 @@ async function openOnChain(): Promise<boolean> {
     else { const ms = $("#mstat"); if (ms.textContent === UI.callChain) ms.textContent = G.ghost ? UI.spectating : ""; }
     // PvP: bot ballots are random (botPlan = null) and do not depend on the debate -> send them NOW, in the background, instead of after the clock hits 0
     // (botsVote only acts for the driver and skips bots that already voted, so tallyAndFinalize later finds nothing left to do).
+    // Solo: phiếu Bot đã gửi liền cùng lúc mở họp (openMeetingFast); gọi lại ở đây chỉ để bù phiếu nào còn thiếu.
+    if (!NET.on && ctx.opGame) { setBotPlan(peekBallots()); void botsVote().catch(() => {}); }
     if (NET.on) void (async () => { await sleep(15000); if (G.phase === "meet") await botsVote(); })().catch(() => {});
     return true;
   } catch { abortMeeting(); return false; }
@@ -190,7 +194,7 @@ export async function startMeeting(why: string) {
   if (G.phase !== "play") return;
   G.phase = "meet"; G.voted = false; G.reporting = true; clearCombat(); clearTimeout(G.scheduleTimer); hide("#mini"); G.mini = false;
   // Cuộc họp mở NGAY (không chờ chuỗi): giao dịch callMeeting chạy nền, chỉ khâu bỏ phiếu / kiểm phiếu đợi nó.
-  meetEnd = Date.now() / 1e3 + MEET_SECONDS;   // đồng hồ họp: 100 s (khi chuỗi báo hạn thì mới kẹp lại)
+  meetEnd = Date.now() / 1e3 + MEET_SECONDS;   // đồng hồ họp: 30 s (khi chuỗi báo hạn thì mới kẹp lại)
   meetReady = openOnChain();
   $("#callbar").style.display = "none"; setAlerts(() => false, 0);
   syncRoster();
@@ -237,7 +241,7 @@ function startCountToasts(): () => void {
   })();
   return () => { on = false; };
 }
-/** Wait (silently) until the CHAIN's own clock has passed the vote deadline. The meeting clock on screen starts before callMeeting is mined, so at "0 s" the chain is usually still inside its 100 s:
+/** Wait (silently) until the CHAIN's own clock has passed the vote deadline. The meeting clock on screen starts before callMeeting is mined, so at "0 s" the chain is usually still inside its vote window:
  *  trying tallyVotes then only produces a failed tx + a red toast every second. */
 async function waitVoteDeadline() {
   try {
@@ -262,14 +266,19 @@ async function vote(t: number | null) {
   let trib: ReturnType<typeof beginTribunal> | null = null, stopCount = () => {};
   try {
     if (!G.ghost) $("#mstat").textContent = UI.callChain;
-    if (!(await meetReady)) return;   // chuỗi chưa mở họp xong: phiếu / kiểm phiếu phải đợi; lỗi -> abortMeeting đã đưa ván về trạng thái chơi
-    if (t !== null) {
-      try { await castVote(t); chat(UI.sysName, UI.sysVote); }
-      catch (e: any) { if (!/Voting closed/i.test(String(e.reason || e.shortMessage || e.message))) throw e; chat(UI.sysName, UI.timesUp); }   // the deadline passed while signing: not an error, just abstain
-    }
+    // Phần trên chuỗi (mở họp + phiếu của mình) chạy NỀN: đồng hồ họp không chờ nó nữa.
+    let endNow = false;
+    const ready = (async () => {
+      if (!(await meetReady)) return false;   // lỗi -> abortMeeting đã đưa ván về trạng thái chơi
+      if (t !== null) {
+        try { await castVote(t); chat(UI.sysName, UI.sysVote); }
+        catch (e: any) { if (!/Voting closed/i.test(String(e.reason || e.shortMessage || e.message))) throw e; chat(UI.sysName, UI.timesUp); }   // the deadline passed while signing: not an error, just abstain
+      }
+      return true;
+    })();
+    ready.catch(() => {});   // lỗi được xử lý ở chỗ await bên dưới
     if (!G.ghost) $("#mstat").textContent = SEALED[locale.lang] ?? SEALED.en;
     // Solo: the player may close the vote early (the contract already allows it). PvP keeps the full clock: every machine has to stay in step.
-    let endNow = false;
     if (!NET.on) {
       const b = document.createElement("button");
       b.textContent = locale.lang === "vi" ? "Chốt phiếu ngay" : "Count the votes now";
@@ -281,7 +290,8 @@ async function vote(t: number | null) {
     setBotPlan(NET.on ? null : lockBallots());   // các bot bỏ phiếu đúng như đã nói ở đống lửa (phiên tòa sau tiếng súng ảnh hưởng phiếu THẬT)
     $("#mstat").textContent = UI.tally;
     stopDebate(); hide("#meet"); unmountStage();
-    trib = beginTribunal();   // clip chờ kết quả: chạy song song với giao dịch kiểm phiếu
+    trib = beginTribunal();   // HẾT GIỜ LÀ CHUYỂN CẢNH NGAY; giao dịch còn dở chạy tiếp trong lúc clip chiếu
+    if (!(await ready)) { trib.abort(); return; }
     stopCount = startCountToasts();
     const drv = NET.on ? meetingDriver() : null;
     const ev = NET.on ? await pvpMeetingResult(drv === "master" ? () => tallyRetry() : drv === "standin" ? () => asBackupMaster(() => tallyRetry()) : null) : parseEvents(await tallyRetry());

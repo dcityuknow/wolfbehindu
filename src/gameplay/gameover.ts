@@ -1,3 +1,4 @@
+import { NET } from "../net/state";
 import { t } from "../i18n";
 import { emit } from "../events";
 import { G } from "../state";
@@ -8,7 +9,7 @@ import { NAMES } from "../config";
 import { ENDING, ROLE } from "../story";
 import { clearCombat } from "./combat";
 import { hideSplash } from "../ui/hud";
-import { proveDeath, revealAllRoles, getRoom } from "../web3/chain";
+import { proveDeath, revealAllRoles, getRoom, haltForDeath } from "../web3/chain";
 import { errDetail } from "../web3/fhe";
 import { playRevealCards, openRevealStage } from "../ui/revealCards";
 import { beginDeath, endDeathView } from "../ui/deathSeq";
@@ -20,6 +21,7 @@ const errMsg = (e: any) => errDetail(e) || String(e?.shortMessage || e?.reason |
  *  ngã gần 90° → màn hình tối dần đều → (2 s sau lúc chết: chụp ảnh cả đội) → các thẻ ảnh hiện ra chờ đóng dấu → text chạy như radio ở dưới →
  *  ghi cái chết on-chain + mở khoá vai trò (làm song song ngay từ lúc chết) → đóng dấu GIÁN ĐIỆP → Tiếp tục → bảng kết quả. */
 export async function deathFlow(o: { title: string; desc: string; fall?: boolean; record: () => Promise<string>; recording: string; done: (r: string) => string; doneRadio?: boolean; fail: string; retry: string }) {
+  if (!NET.on) haltForDeath();   // solo: HỄ CHẾT là dừng mọi lệnh ngầm, ưu tiên lộ gián điệp
   const dark = beginDeath(o.fall !== false);
   let rec = o.record(); rec.catch(() => {});          // chạy ngay, song song với cảnh ngã
   await dark;
@@ -66,11 +68,19 @@ export function endBecauseKilled() {
 export function endBecauseVotedOut(spy: boolean, winner: number | null) {
   if (G.phase === "end") return;
   G.phase = "end"; G.ghost = true; G.dead.add(G.slot); G.call = null; G.voted = true; clearTimeout(G.scheduleTimer); document.exitPointerLock?.();
+  if (!NET.on) haltForDeath();
   clearCombat(); hide("#meet"); hide("#mini"); G.mini = false; hideSplash();
   const w = document.getElementById("wanted"); if (w) w.style.display = "none";
   const me = entities[G.slot]; if (me) { me.out = true; me.g.visible = false; }
   emit({ type: "round:end", winner: winner ?? 3, role: G.role, alive: false, hunted: false, rounds: G.round });
   const E = ENDING.voted;
+  if (!NET.on && winner !== null) {   // solo: cũng là chết → cùng một màn chết + mở vai ưu tiên
+    void deathFlow({
+      title: E.title, desc: (G.role === 1 || spy ? E.spy : E.crew) + `<br><br><b>${E.over}</b>`, fall: false,
+      record: async () => "", recording: t("end.unlocking"), done: () => "", doneRadio: false, fail: "", retry: t("end.retry"),
+    });
+    return;
+  }
   $("#et").textContent = E.title;
   $("#ed").innerHTML = (G.role === 1 || spy ? E.spy : E.crew) + `<br><br><b>${E.over}</b><div id="reveal"></div>`;
   show("#end");

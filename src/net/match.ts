@@ -11,7 +11,9 @@ import { clearBlood } from "../world/fx";
 import { LAND } from "../world/cinePath";
 import { groundAt } from "../world/island";
 import { scheduleDummyAct, checkpoint, finish } from "../gameplay/round";
+import { warp } from "../gameplay/portal";
 import { playCutscene } from "../ui/cutscene";
+import { setRoleDealing, retryButton } from "../gameplay/session";
 import { resetHorses } from "../world/horses";
 import { seedSquad, NAMES } from "../config";
 import { startNet, NETH, netSend } from "./net";
@@ -51,7 +53,7 @@ NETH.onMaster = () => resumeSweep();
 NETH.onGrenade = (m) => netExplode(Number(m.x), Number(m.y), Number(m.z), !!m.w, !!m.b);
 NETH.onBotNade = (m) => netBotGrenade(m);
 NETH.onPeer = (slot, up) => { if (!up && slot < NET.humanCount && slot !== G.slot && G.phase !== "end") toast("⚠ Player " + (slot + 1) + " left — the AI takes over their soldier"); };
-NETH.onExtra = (m) => { if (m.t === "mver" || m.t === "mend") onMeetMsg(m); else if (m.t === "acted" && typeof m.s === "number") acted.add(m.s); else if (m.t === "brand" && m.s === NET.master && Number(m.v) === G.slot) brandHuman(G.slot); else if (m.t === "cshot" && isMaster() && typeof m.s === "number" && entities[Number(m.v)] && entities[m.s]) cancelCallByShot(entities[Number(m.v)], entities[m.s]); else if (m.t === "ccancel" && m.s === NET.master && m.s !== G.slot) remoteCallCancel(Number(m.v), Number(m.by)); else if (m.t === "cend" && m.s === NET.master) clearSweep(); else if ((m.t === "ds" || m.t === "dsc") && m.s === NET.master) debateRemote(m); };   // the master directs the meeting argument; everybody else performs it
+NETH.onExtra = (m) => { if (m.t === "wp") { const e = entities[Number(m.s)]; if (e && e.i !== G.slot && G.phase === "play") warp(e); } else if (m.t === "mver" || m.t === "mend") onMeetMsg(m); else if (m.t === "acted" && typeof m.s === "number") acted.add(m.s); else if (m.t === "brand" && m.s === NET.master && Number(m.v) === G.slot) brandHuman(G.slot); else if (m.t === "cshot" && isMaster() && typeof m.s === "number" && entities[Number(m.v)] && entities[m.s]) cancelCallByShot(entities[Number(m.v)], entities[m.s]); else if (m.t === "ccancel" && m.s === NET.master && m.s !== G.slot) remoteCallCancel(Number(m.v), Number(m.by)); else if (m.t === "cend" && m.s === NET.master) clearSweep(); else if ((m.t === "ds" || m.t === "dsc") && m.s === NET.master) debateRemote(m); };   // the master directs the meeting argument; everybody else performs it
 
 export interface MatchOpts { roomId: bigint; slot: number; humanCount: number; offline?: boolean; role?: 0 | 1; names?: string[] }
 export async function startPvpMatch(o: MatchOpts) {
@@ -62,19 +64,34 @@ export async function startPvpMatch(o: MatchOpts) {
   let cine: ReturnType<typeof playCutscene> | undefined;
   try {
     G.slot = 0; applyLooks();   // the intro film always stars soldier 0: during it I AM soldier 0 (my outfit), then I take my real slot
-    if (!o.offline) { cine = playCutscene(); G.role = await fetchMyRole(); await cine.done; } else G.role = o.role ?? (o.slot === 0 ? 1 : 0);
+    // hết phim (hoặc bỏ qua) là vào đảo ngay; vai giải mã chạy ngầm, chưa xong thì chưa bắn / ném được
+    let first: Promise<0 | 1> | undefined, early: unknown, entered = false;
+    if (!o.offline) {
+      G.role = null; cine = playCutscene(); first = fetchMyRole();
+      first.catch((e) => { if (!entered) { early = e; cine?.stop(); } });
+      await cine.done; if (early) throw early;
+    } else G.role = o.role ?? (o.slot === 0 ? 1 : 0);
+    entered = true;
     G.slot = o.slot; applyLooks();
-    showHud(); setRoleLabel(G.role); if (!o.offline) await roleSplash(G.role);
+    showHud(); if (o.offline) setRoleLabel(G.role!); else setRoleDealing();
     window.bootLoad?.(true);
     await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
     NET.named.clear(); (o.names ?? []).forEach((n, i) => { if (n && i < o.humanCount) { NAMES[i] = n; NET.named.add(i); } });   // the names chosen in the lobby: name tags, meeting, votes, chat
     rebuildForMatch(); clearBlood(); resetHorses(); spawnAll();
     entities.forEach((e, i) => { const l = LAND[i]; if (l) { e.x = l.x; e.z = l.z; e.y = groundAt(l.x, l.z); e.px = NaN; e.tx = e.x; e.tz = e.z; } });
-    G.phase = "play"; scheduleDummyAct();
+    G.phase = "play"; if (o.offline) scheduleDummyAct();
     resetBrands(); startNet(String(o.roomId), o.humanCount, !!o.offline);
     requestAnimationFrame(() => window.bootLoad?.(false));
     if (!o.offline) pollTimer = window.setInterval(poll, 6000);
     $("#bChk").onclick = () => checkpoint(true);
+    const settle = async (p: Promise<0 | 1>) => {
+      try {
+        const role = await p;
+        G.role = role; setRoleLabel(role); scheduleDummyAct();
+        if (G.phase === "play") await roleSplash(role);
+      } catch (e: any) { toast("✗ " + (e.message || e)); retryButton(() => void settle(fetchMyRole())); }
+    };
+    if (first) void settle(first);
   } catch (e: any) { window.bootLoad?.(false); cine?.stop(); toast("✗ " + (e.message || e)); started = false; G.slot = 0; G.phase = "menu"; if (menu) menu.style.display = "flex"; }
 }
 

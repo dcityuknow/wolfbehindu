@@ -321,7 +321,7 @@ function clear(e: Entity, p: Entity) {
 const gunOf = (e: Entity): GunDef => { const r = e.g.userData.gunRig as GunRig; return GUNS.find((g) => g.id === r.cur) ?? GUNS[1]; };
 
 export function hurtPlayer(d: number, from: { x: number; z: number } | null = null, blast = false) {
-  if (G.phase !== "play" || W.hp <= 0) return;
+  if (G.phase !== "play" || (G.role === null && !NET.on) || W.hp <= 0) return;
   W.hp = Math.max(0, W.hp - d); flashRed(d); musicCombat();
   hitPlayer(me(), from, d, blast);   // giật camera / súng / avatar theo vùng trúng + nhớ hướng đạn cho cảnh chết
   if (W.hp <= 0) { if (NET.on) { if (COMBAT.pvpLethal) { NET.gunDeath = true; markDead(G.slot, toast); } else { const m = me(); if (m.stun <= 0) { m.stun = COMBAT.stunTime; m.hp = 0; } } } else executed(branded ? ENDING.absent : ENDING.shot); }   // PvP: bị hạ = ngất tạm, không phải chết

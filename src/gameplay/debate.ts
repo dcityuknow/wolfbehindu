@@ -45,7 +45,7 @@ const panOf = (i: number) => { const e = tileEl(i); if (!e) return 0; const r = 
 /** ── CẢNH "SHUT UP" ── 10 giây đầu cứ cãi loạn như cũ; sau đó MỖI GIÂY có ROLL_P cơ hội một bot random hét "SHUT THE FUCK UP", bắn súng lên trời,
  *  cả phòng im bặt nhìn hắn; hắn nêu quan điểm, chỉ mặt đặt tên 2–3 người (nghi / không nghi), vài bot khác hùa theo hoặc phản đối.
  *  Mọi thứ nói ở đây là THẬT: nó đổi `susp`, `bias`, `shield` → lockBallots() → phiếu mã hoá của các bot (contract.castBotVotes). */
-const CHAOS_SECONDS = 10, ROLL_P = 0.2, MAX_SHOTS = 1, MIN_LEFT = 45, TRIAL_SUSP = 3;
+const CHAOS_SECONDS = 4, ROLL_P = 0.2, MAX_SHOTS = 1, MIN_LEFT = 45, TRIAL_SUSP = 3;
 let hold = false, shots = 0, nextRoll = 0, seq = 0, locked: number[] | null = null;
 const bias = new Map<number, Set<number>>(), shield = new Map<number, Set<number>>();   // bot -> những ai hắn sẽ bỏ phiếu cho / từ chối bỏ phiếu cho
 
@@ -113,12 +113,12 @@ function tick() {
   if (!ctx) return; const c = ctx, alive = c.alive(), bots = alive.filter((i) => i !== c.me && !c.human?.(i)); if (bots.length < 1) return;
   const tm = now(), el = tm - t0, left = c.left();
   if (hold || locked) return;   // phiên tòa đang diễn (hoặc phiếu đã chốt): đạo diễn ở shotScene
-  if (c.net && !c.net.master()) { heat.v = Math.min(1, Math.max(heat.v * 0.998, el / 45 + acc * 0.04 + (left < 12 ? 0.3 : 0))); return; }   // PvP: only the master decides what happens; the others perform what it sends
+  if (c.net && !c.net.master()) { heat.v = Math.min(1, Math.max(heat.v * 0.998, el / 14 + acc * 0.04 + (left < 12 ? 0.3 : 0))); return; }   // PvP: only the master decides what happens; the others perform what it sends
   if (shots < MAX_SHOTS && tm >= nextRoll && bots.length >= 3 && left > MIN_LEFT) {   // hết 10 giây hỗn loạn: mỗi giây 20% có người hét
     nextRoll = tm + 1;
     if (Math.random() < ROLL_P) return void startScene(rnd(bots), alive, bots, left);
   }
-  heat.v = Math.min(1, Math.max(heat.v * 0.998, el / 45 + acc * 0.04 + (left < 12 ? 0.3 : 0)));
+  heat.v = Math.min(1, Math.max(heat.v * 0.998, el / 14 + acc * 0.04 + (left < 12 ? 0.3 : 0)));
   const maxC = heat.v > 0.6 ? 4 : 3, conc = speakingCount();
   const la = lastAcc;
   if (la && !la.answered && tm - la.t > la.delay && tm - la.t < 7) {   // bị tố -> cãi lại, thường là NGẮT lời người tố
@@ -237,6 +237,14 @@ function decideVote(j: number, alive: number[]): number {
   if (want.length && Math.random() < 0.88) return weighted(want.map((k) => [k, 1 + susp[k]] as [number, number]));
   if (Math.max(...cand.map((k) => susp[k])) < 0.8 && Math.random() < 0.2) return NO_TARGET;   // chẳng ai nổi bật: vài bot bỏ trắng
   return weighted(cand.map((k) => [k, Math.pow(0.35 + Math.max(0, susp[k]), 2)] as [number, number]));
+}
+/** Ý định bỏ phiếu HIỆN TẠI của các Bot, không chốt và không cắt cuộc cãi. */
+export function peekBallots(): number[] | null {
+  if (locked) return locked;
+  if (!ctx) return null;
+  const plan: number[] = Array(NAMES.length).fill(NO_TARGET), alive = ctx.alive();
+  for (const j of alive) if (j !== ctx.me) plan[j] = decideVote(j, alive);
+  return plan;
 }
 export function lockBallots(): number[] | null {
   if (locked) return locked;

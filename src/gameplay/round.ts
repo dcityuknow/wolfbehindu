@@ -10,7 +10,13 @@ import { captureCrew } from "../ui/snapshot";
 import { UI } from "../story";
 import { resetRound } from "./combat";
 import { standAll } from "./seats";
+import { locale } from "../i18n";
 import { playBombCollapse, playSealHold } from "../world/knightbomb";
+
+/** Chơi đơn: vào đảo trước, chia vai FHE chạy ngầm (G.role === null là chưa xong). `dealt` xong thì mới được gửi giao dịch của ván. */
+export let dealt: Promise<void> = Promise.resolve();
+export function awaitDeal() { let done!: () => void; dealt = new Promise<void>((r) => (done = r)); return done; }
+export const dealingMsg = () => (locale.lang === "vi" ? "🔐 Đang chia vai trên chuỗi… chờ chút rồi họp được" : "🔐 Roles are still being dealt on-chain… meetings open in a moment");
 
 /** Crew gửi "act" giả vào thời điểm ngẫu nhiên để giao dịch của Impostor không nổi bật. */
 export function scheduleDummyAct() {
@@ -63,7 +69,7 @@ export function afterFriendlyKill(report: Promise<unknown>) {
   }, alone() ? 900 : 4000);
 }
 export async function checkpoint(manual = false) {
-  if (G.phase !== "play" || G.cpRound === G.round) return;
+  if (G.phase !== "play" || (G.role === null && !NET.on) || G.cpRound === G.round) return;
   G.cpRound = G.round;
   try {
     await checkpointOnChain();
