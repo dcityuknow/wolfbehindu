@@ -95,7 +95,7 @@ function faucetHint() {
 
 await install();
 await deployFresh();
-faucetHint();
+
 startKeeper();
 console.log("\n▶ Open the game at http://localhost:3000 (MetaMask on Sepolia required). Stop: Ctrl+C\n");
 await exec(npm, ["run", "dev", "--", "--open"]);

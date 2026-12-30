@@ -160,7 +160,7 @@ abstract contract RoomModule is GameStorage {
         Player storage p = ps[ps.length - 1];
         p.wallet = who;
         uint8 slot = uint8(ps.length - 1);
-        require(_principalOf[roomId][who] == address(0), "Session key cannot join");
+        require(_principalOf[roomId][who] == address(0), "Bad key");
         _slotPlusOne[roomId][who] = slot + 1;
         r.humanCount++;
         // Staked room: the vault pulls the stake with an ENCRYPTED ERC-7984 transfer and records what was REALLY paid.

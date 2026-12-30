@@ -15,9 +15,9 @@
 
 | | |
 | :--- | :--- |
-| 🎮 **Live Demo** | [https://zdelta.vercel.app/](https://zdelta.vercel.app/) |
-| 🎬 **Video Pitch** | [https://www.youtube.com/watch?v=oT6VV36Lino/](https://www.youtube.com/watch?v=oT6VV36Lino/) |
-| 🐦 **X (Twitter) Post** | [https://x.com/dcityuknow/status/2132172848194347199/](https://x.com/dcityuknow/status/2132172848194347199/) |(https://x.com/dcityuknow/status/2132172848194347199/) |
+| 🎮 **Live Demo** | `[https://your-demo-link]` |
+| 🎬 **Video Pitch** | `[https://youtu.be/your-video-id]` |
+| 🐦 **X (Twitter) Post** | `[https://x.com/your-handle/status/...]` |
 | 📖 **Architecture Docs** | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
 
 **Contracts on Ethereum Sepolia (chainId `11155111`)** — also stored in [`src/config/deployment.json`](src/config/deployment.json):
@@ -31,7 +31,7 @@
 | `RoomChat` | Members-only table talk | [`0xc60AbDa382026F7c75C032c0f9c1743c60d6F094`](https://sepolia.etherscan.io/address/0xc60AbDa382026F7c75C032c0f9c1743c60d6F094) |
 | `BountyBoard` | Secret personal tasks paid out of the pot | [`0x2DB68E15E28c1D8fb5BFB20C96Cc38fdbD067316`](https://sepolia.etherscan.io/address/0x2DB68E15E28c1D8fb5BFB20C96Cc38fdbD067316) |
 | `BribeEscrow` | Conditional encrypted bribes verified inside FHE | [`0xc28482A8323b6efd14b2bdB24aAD2d3844066ef9`](https://sepolia.etherscan.io/address/0xc28482A8323b6efd14b2bdB24aAD2d3844066ef9) |
-| `PlayerNames` | Unique on-chain player names (one per game wallet) | [`0x1549F2a8EF46ae82E6a6f264530c754F816ab78d`](https://sepolia.etherscan.io/address/0x1549F2a8EF46ae82E6a6f264530c754F816ab78d) |
+| `PlayerNames` | Unique on-chain player names (one per game wallet) | [`0x42553AD0b88AB11A1C5192F737500811b8a01c3B`](https://sepolia.etherscan.io/address/0x42553AD0b88AB11A1C5192F737500811b8a01c3B) |
 | `GameItems` | Cosmetic item tokens (ERC-1155): skins, horse armor sets | [`0xe8eFF027A67398f6C1119bF7206439caee2Da42E`](https://sepolia.etherscan.io/address/0xe8eFF027A67398f6C1119bF7206439caee2Da42E) |
 | `ItemAuction` | Sealed-bid item market + system shop | [`0xd0311c1d400058D4fe65c26a5B4355a5dEFeca56`](https://sepolia.etherscan.io/address/0xd0311c1d400058D4fe65c26a5B4355a5dEFeca56) |
 | cUSDT (ERC-7984) | Confidential stake token (Zama protocol registry) | [`0x4E7B06D78965594eB5EF5414c357ca21E1554491`](https://sepolia.etherscan.io/address/0x4E7B06D78965594eB5EF5414c357ca21E1554491) |
@@ -63,7 +63,7 @@ Three modes, one engine:
 | Mode | Who | What happens |
 | :--- | :--- | :--- |
 | **Solo** | 1 human + 10 AI soldiers (11 soldiers, 11 nations) | One signature creates the room, deals encrypted roles and starts the game. A throw-away **session wallet** kept in your browser drives the bots, so there are no wallet pop-ups during play. |
-| **PvP table** | 3–11 players on-chain | Create a private room (share `?room=ID`) or a **public lobby in Quick Match** that any member can start after 120 s. |
+| **PvP table** | 2–11 players on-chain | Create a private room (share `?room=ID`) or a **public lobby in Quick Match** that any member can start after 120 s. |
 | **Staked PvP** | Same as PvP + entry fee | Every player stakes cUSDT through a confidential transfer. The winning side shares the encrypted pot. |
 
 ### One round, step by step
@@ -224,10 +224,10 @@ A member can register a throw-away session key (kept in the browser) that may pl
 **Prerequisites:** Node.js v18+, MetaMask (or any EIP-1193 wallet) on **Ethereum Sepolia** with a little test ETH. Optional: Sepolia cUSDT for staked tables.
 
 ```bash
-git clone https://github.com/dcityuknow/SpaceImpostorFHE.git
-cd SpaceImpostorFHE
+git clone https://github.com/dcityuknow/wolfbehindu.git
+cd wolfbehindu
 npm install
-cp .env.example .env      # then set PRIVATE_KEY (throw-away testnet key only!)
+cp env.example .env       # then set PRIVATE_KEY (throw-away testnet key only!)
 npm run deploy            # compile + deploy to Sepolia, writes src/config/deployment.json
 npm run dev               # Vite at http://localhost:3000
 ```
@@ -242,7 +242,7 @@ Or run `npm start` (Windows: double-click `CHAY.bat`) for install + deploy-if-ne
 | `RPC_URL` | no | Sepolia RPC (default: `https://ethereum-sepolia-rpc.publicnode.com`). |
 | `STAKE_TOKEN` | no | ERC-7984 token for stakes (default: Sepolia cUSDT above; `0x000…000` disables staking and the vault-based modules). |
 
-**Try it in 3 minutes (no deployment needed if you use the live demo):** open the demo → connect a wallet on Sepolia → click **Play** → sign once to start the FHE session → read your role (decrypted only for you) → complete tasks, call a meeting, vote.
+**Try it in 3 minutes (no deployment needed if you use the live demo):** open the demo → choose **Play without a wallet** (passkey sign-in, gas paid by a paymaster), or connect a wallet on Sepolia → click **Play** → sign once to start the FHE session → read your role (decrypted only for you) → complete tasks, call a meeting, vote.
 
 ### Tests
 
@@ -301,7 +301,7 @@ npm test
 
 ## 🏆 Credits
 
-Created by **Keng** (`@dcityuknow` / [`dcityuknow`](https://github.com/dcityuknow)) for the **Zama Developer Program — Season 5 (Confidential Gaming)**.
+Created by **Keng** (`@Apollo_sync` / [`dcityuknow`](https://github.com/dcityuknow)) for the **Zama Developer Program — Season 5 (Confidential Gaming)**.
 
 Built with **Zama FHEVM**, **ERC-7984 Confidential Tokens**, **Solidity 0.8.27**, **Hardhat**, **Three.js** and **Vite**. Released under the [MIT License](LICENSE).
 
