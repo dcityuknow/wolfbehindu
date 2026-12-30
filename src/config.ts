@@ -102,7 +102,7 @@ export const COMBAT = { pvpLethal: true, botHp: 100, stunTime: 6, reviveHp: 60, 
  *  Gió: bắt đầu nghe thấy từ windFrom, to dần tới tối đa ở windMax (sát đỉnh).
  *  Băng: từ frostFrom trở lên, ĐỨNG LÂU thì quần áo phủ băng trắng và màn hình mất màu dần vì lạnh. Tốc độ (phần/giây): rateLow ở frostFrom → rateHigh ở đỉnh;
  *  đi lại thì chậm lại (moveMul); xuống thấp hoặc ra gần lửa trại thì tan dần (warm / campWarm). */
-export const ALTITUDE = { windFrom: 26, windMax: 74, frostFrom: 40, peak: 76, rateLow: 0.008, rateHigh: 0.035, moveMul: 0.35, warm: 0.05, campWarm: 0.14, campR: 9 };
+export const ALTITUDE = { windFrom: 26, windMax: 96, frostFrom: 40, peak: 102, rateLow: 0.008, rateHigh: 0.035, moveMul: 0.35, warm: 0.05, campWarm: 0.14, campR: 9 };
 
 /* ───────────── Bơi lặn (hồ + biển) ───────────── */
 /** air: giây nín thở tối đa khi ĐẦU chìm dưới nước · drownDmg/drownTick: máu mất mỗi nhịp khi hết hơi (không bao giờ xuống dưới 1 máu) ·
@@ -111,4 +111,4 @@ export const WATER = { air: 20, drownDmg: 6, drownTick: 0.6, diveSpeed: 2.4, ris
 
 /* ───────────── Gió + tuyết thổi trên đỉnh núi ───────────── */
 /** Độ cao mặt đất (m). Từ from: bắt đầu có hạt tuyết bay · tới full: gió mạnh nhất, tuyết dày nhất. count: số hạt tối đa · box: bán kính vùng hạt quanh người (m). */
-export const BLIZZARD = { from: 34, full: 66, count: 1400, box: 36, windMin: 5, windMax: 22 };
+export const BLIZZARD = { from: 34, full: 84, count: 1400, box: 36, windMin: 5, windMax: 22 };
