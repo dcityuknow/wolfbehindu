@@ -20,7 +20,7 @@ const ls = {
 };
 
 /** Lần trước người chơi đã chọn chế độ khách (để các màn khác tự vào lại ví khách, không bật MetaMask)? */
-export const guestMode = () => ls.get(K_MODE) === "1";
+export const guestMode = () => false;   // faucet guest wallet retired: "Play without a wallet" now means passkey
 export const setGuestMode = (on: boolean) => (on ? ls.set(K_MODE, "1") : ls.del(K_MODE));
 export const hasGuestKey = () => /^0x[0-9a-fA-F]{64}$/.test(ls.get(K_KEY) || "");
 

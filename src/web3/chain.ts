@@ -5,6 +5,7 @@ import { Contract } from "ethers";
 import { emit, txUrl, shortHash } from "./events";
 import { encrypt8, encryptMany, userDecrypt, publicDecryptPending, publicDecryptValues, errDetail } from "./fhe";
 import { toast, sleep } from "../ui/dom";
+import { ownLogs } from "../sponsored/wallet";
 import { fillNonce, gasLog, provider as rpc } from "./gamewallet";
 import { NAMES } from "../config";
 import { showCrypt, wantsFx } from "../ui/cryptFx";
@@ -46,7 +47,7 @@ export function txSend(label: string, fn: () => Promise<any>, detail = ""): Prom
     } catch (e: any) { const d = errDetail(e) || String(e?.shortMessage || e?.reason || e?.message || e); toast("✗ " + L + ": " + d); throw e; }
   }, (e: any) => { const d = errDetail(e) || String(e?.shortMessage || e?.reason || e?.message || e); toast("✗ " + L + ": " + d); throw e; });
 }
-export const parseEvents = (r: any) => r.logs.map((l: any) => { try { return ctx.game.interface.parseLog(l); } catch { return null; } }).filter(Boolean);
+export const parseEvents = (r: any) => (ownLogs.get(r.hash) ?? r.logs).map((l: any) => { try { return ctx.game.interface.parseLog(l); } catch { return null; } }).filter(Boolean);
 
 /** Contract used for the technical, role-free calls: the session wallet if set up (no popups), otherwise the player wallet. */
 const op = () => ctx.opGame ?? ctx.game;
@@ -126,7 +127,7 @@ async function canBiasedVotes() {
 async function botsVoteAsDebated(plan: number[]) {
   const total = Number(await ctx.game.pendingBotVotes(ctx.roomId)); if (!total) return;
   const room = await getRoom(), humans = Number(room.humanCount), slots = Number(room.totalSlots);
-  if (total !== slots - humans) return;   // some bots already voted (an earlier attempt was cut short): the random fill below finishes the job
+  if (!room.isSolo || total !== slots - humans) return;   // PvP: the contract rejects castBotVote, bots are filled by runBotVotes   // some bots already voted (an earlier attempt was cut short): the random fill below finishes the job
   const bots: number[] = []; for (let b = humans; b < slots; b++) bots.push(b);
   const me = ctx.opGame ? String(ctx.opGame.runner.address) : ctx.account;   // the input proof is bound to the address that SENDS the tx
   const e = await encryptMany(bots.map((b) => plan[b] ?? NO_TARGET), me);

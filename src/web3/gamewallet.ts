@@ -1,6 +1,7 @@
 import { ethers } from "ethers";
 import { lt } from "../i18n/logs";
 import { ctx } from "./context";
+import { passkeyMode, passkeyWallet } from "../sponsored/wallet";
 
 /**
  * VÍ GAME (thay cho "ví phiên" ngẫu nhiên lưu trong localStorage).
@@ -160,6 +161,10 @@ function adopt(account: string, key: string) {
 
 /** Mở khoá ví game của ví chính đang đăng nhập (ctx.account). Lần đầu trong tab: 1 chữ ký MetaMask; sau đó dùng lại. */
 export async function unlockGameWallet(): Promise<ethers.Wallet> {
+  if (passkeyMode()) {   // the passkey wallet IS the game wallet; gas is paid by the paymaster
+    if (!wallet || owner !== "passkey") { wallet = await passkeyWallet(provider); owner = "passkey"; }
+    return wallet;
+  }
   const account = ctx.mainAccount; if (!account) throw new Error(lt("Connect your wallet first"));
   if (wallet && owner === account.toLowerCase()) return wallet;
   const cached = ss.get(kKey(account)); if (cached) return adopt(account, cached);
@@ -235,6 +240,7 @@ export async function fillNonce(w: ethers.Wallet, nonce: number): Promise<ethers
 
 /** Đảm bảo ví game đủ gas để tự ký: nếu thiếu thì ví chính chuyển FUND test-ETH (1 popup, chỉ khi ví game gần cạn), rồi chờ số dư về. */
 export async function ensureGas(onNote: (m: string) => void = () => {}) {
+  if (passkeyMode()) return;
   const w = await unlockGameWallet();
   const min = minGas();
   if ((await provider.getBalance(w.address)) >= min) { await unstickGameWallet(onNote).catch((e) => console.warn("[unstick]", e)); return; }
@@ -254,6 +260,7 @@ export async function ensureGas(onNote: (m: string) => void = () => {}) {
 /** Cổng vào PvP: ví game phải đủ gas VÀ không còn giao dịch kẹt (nonce pending == nonce đã mined). Nếu chưa sạch thì CHẶN (ném lỗi) — vào phòng với ví kẹt
  *  thì không vote / không chứng minh cái chết được và có thể làm cả phòng chờ. */
 export async function ensureReady(onNote: (m: string) => void = () => {}): Promise<void> {
+  if (passkeyMode()) return;
   await ensureGas(onNote);
   const w = await unlockGameWallet();
   const [latest, pending] = await Promise.all([provider.getTransactionCount(w.address, "latest"), provider.getTransactionCount(w.address, "pending")]);

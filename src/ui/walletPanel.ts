@@ -1,7 +1,8 @@
 import { $ } from "./dom";
 import { t, locale } from "../i18n";
-import { loginWallet, loginGuest } from "../web3/wallet";
-import { guestMode, setGuestMode, hasGuestKey, exportGuestKey, importGuestKey } from "../web3/guestwallet";
+import { loginWallet } from "../web3/wallet";
+import { passkeyMode, hasPasskeyKey, signInPasskey, leavePasskey } from "../sponsored/wallet";
+import { guestMode, setGuestMode, exportGuestKey, importGuestKey } from "../web3/guestwallet";
 import { getEthProvider } from "../web3/provider";
 import { ctx } from "../web3/context";
 import { unlockGameWallet, hasCachedKey, ethBalance, fmtEth, short, topUp, withdrawAll, gwState, FUND, GUEST_FUND, ensureGas } from "../web3/gamewallet";
@@ -21,7 +22,7 @@ export const walletPanelHtml = () => `
 <div class="card" id="gw">
  <h3>${t("gw.h")}</h3>
  <div class="gwchk"><span class="chip" id="chk1">…</span><span class="chip" id="chk2">…</span></div>
- <div id="gwOff"><p class="dim">${t("gw.intro")}</p><button id="gwConn" class="big">${t("gw.connect")}</button> <button id="gwGuest" class="big g">${t("gw.guest")}</button><p class="dim">${t("gw.guestnote")}</p></div>
+ <div id="gwOff"><p class="dim">${t("gw.intro")}</p><button id="gwConn" class="big">${t("gw.connect")}</button> <button id="gwGuest" class="big g" aria-expanded="false" aria-controls="gwPkBox">${t("gw.guest")} <span id="gwCaret">▾</span></button><div id="gwPkBox" style="display:none;margin-top:6px;padding:10px;border-radius:12px;background:#ffffff0a;border:1px solid #ffffff1f"><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button id="gwPkNew" style="display:flex;flex-direction:column;align-items:center;gap:4px;margin:0;padding:14px 8px;border-radius:10px;cursor:pointer;color:#fff;border:1px solid #7f8cff;background:#3a49d6"><span style="font-size:24px;line-height:1">✨</span><b style="font-size:14px">${locale.lang === "vi" ? "Người mới" : "New player"}</b><small style="font-size:11px;opacity:.75;font-weight:400">${locale.lang === "vi" ? "Tạo passkey" : "Create a passkey"}</small></button><button id="gwPkIn" style="display:flex;flex-direction:column;align-items:center;gap:4px;margin:0;padding:14px 8px;border-radius:10px;cursor:pointer;color:#fff;border:1px solid #ffffff26;background:#ffffff0f"><span style="font-size:24px;line-height:1">🔑</span><b style="font-size:14px">${locale.lang === "vi" ? "Đã có passkey" : "I have one"}</b><small style="font-size:11px;opacity:.75;font-weight:400">${locale.lang === "vi" ? "Đăng nhập" : "Sign in"}</small></button></div><p class="dim" style="margin:8px 0 0;text-align:center">${locale.lang === "vi" ? "Không cần ví, không cần ETH. Xác nhận bằng vân tay, khuôn mặt hoặc mã PIN." : "No wallet, no ETH. Confirm with fingerprint, face or PIN."}</p></div></div>
  <div id="gwOn" style="display:none">
   <div class="gwad"><span class="l" id="gwMainL">${t("gw.main")}</span><code id="gwMain"></code></div>
   <div id="gwKeys" style="display:none"><p class="dim">${t("gw.guestwarn")}</p><button id="gwExp" class="g sm">${t("gw.exportkey")}</button> <button id="gwImp" class="g sm">${t("gw.importkey")}</button> <button id="gwLeave" class="g sm">${t("gw.leave")}</button></div>
@@ -49,13 +50,34 @@ export function mountWalletPanel() {
     $("#gwMain").textContent = ctx.mainAccount.slice(0, 6) + "…" + ctx.mainAccount.slice(-4); $("#gwAddr").textContent = addr;
     $("#gwTop").textContent = "＋ " + (ctx.guest ? GUEST_FUND : FUND); $("#gwKeys").style.display = ctx.guest ? "" : "none"; $("#gwMainL").textContent = ctx.guest ? t("gw.guestwallet") : t("gw.main");
     note(gwState.drift ? t("gw.drift") : ""); await refresh();
+    if (passkeyMode()) {   // no main wallet, no ETH to top up or withdraw
+      $("#gwTop").style.display = "none"; $("#gwEOut").style.display = "none"; $("#gwMainL").textContent = "Passkey";
+      if (!document.getElementById("gwPkOut")) {
+        const b = document.createElement("button"); b.id = "gwPkOut"; b.className = "g sm";
+        b.textContent = locale.lang === "vi" ? "Đăng xuất passkey" : "Sign out of passkey";
+        b.onclick = () => { leavePasskey(); location.reload(); };
+        $("#gwOn").append(b);
+      }
+    }
   }
   const busy = async (label: string, fn: () => Promise<void>) => {
     note(label);
     try { await fn(); } catch (e: any) { note("✗ " + String(e.shortMessage || e.reason || e.message || e).slice(0, 120)); }
   };
   $("#gwConn").onclick = () => busy(t("gw.working"), async () => { setGuestMode(false); ctx.guest = false; await loginWallet(); await show(); });
-  $("#gwGuest").onclick = () => busy(t("gw.working"), async () => { await loginGuest(); await show(); });
+  // passkey: reload afterwards so that no SDK / contract of the previous wallet stays in memory
+  $("#gwPkIn").onclick = () => busy(t("gw.working"), async () => { await signInPasskey(); setGuestMode(false); location.reload(); });
+  $("#gwPkNew").onclick = () => busy(t("gw.working"), async () => {
+    const name = prompt(locale.lang === "vi" ? "Đặt tên người chơi cho passkey mới:" : "Player name for the new passkey:")?.trim();
+    if (!name) return;
+    await signInPasskey(name); setGuestMode(false); location.reload();
+  });
+  $("#gwGuest").onclick = () => {
+    const open = $("#gwPkBox").style.display === "none";
+    $("#gwPkBox").style.display = open ? "" : "none";
+    $("#gwCaret").textContent = open ? "▴" : "▾";
+    $("#gwGuest").setAttribute("aria-expanded", String(open));
+  };
   $("#gwExp").onclick = async () => { const k = exportGuestKey(); try { await navigator.clipboard.writeText(k); note(t("gw.keycopied")); } catch { prompt(t("gw.exportkey"), k); } };
   $("#gwImp").onclick = () => {
     const k = prompt(t("gw.importprompt")); if (!k) return;
@@ -112,7 +134,7 @@ export function mountWalletPanel() {
   // quay lại trang trong cùng tab: ví đã cấp quyền + khoá đã mở khoá → hiện ngay, không popup
   (async () => {
     try {
-      if (guestMode() && hasGuestKey()) { await loginGuest(); await show(); return; }   // đã chơi không cần ví ở lần trước → vào lại ví khách
+      if (passkeyMode()) { if (hasPasskeyKey()) { await loginWallet(); await show(); } return; }
       const eth = await getEthProvider(); if (!eth) return;
       const acc: string[] = await eth.request({ method: "eth_accounts" }); const id = await eth.request({ method: "eth_chainId" });
       if (acc.length && id === "0xaa36a7" && hasCachedKey(acc[0])) { await loginWallet(); await show(); }

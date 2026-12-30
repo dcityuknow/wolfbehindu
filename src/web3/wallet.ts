@@ -6,6 +6,7 @@ import deployment from "../config/deployment.json";
 import { ctx } from "./context";
 import { toast } from "../ui/dom";
 import { unlockGameWallet } from "./gamewallet";
+import { passkeyMode } from "../sponsored/wallet";
 import { chooseEthProvider } from "./provider";
 import { guestMode, setGuestMode, makeGuestSigner } from "./guestwallet";
 
@@ -13,6 +14,7 @@ let hooked = false;
 let ethProv: any = null;   // provider của ví đang dùng (MetaMask / OKX / …)
 /** Đăng nhập ví (nhẹ, không khởi tạo FHE): lấy signer + contract. Dùng ở menu để hiện ví game; gọi lại nhiều lần được. */
 export async function loginWallet() {
+  if (passkeyMode()) return loginPasskey();
   if (guestMode()) return loginGuest();   // đã chọn "Chơi không cần ví" ở lần trước → vào lại ví khách, không hỏi ví thật
   ctx.guest = false;
   if (!deployment.address) throw new Error(lt("Contract not deployed: run npm run deploy"));
@@ -43,6 +45,18 @@ export async function loginGuest() {
   ctx.guest = true; ctx.mainSigner = g; ctx.mainAccount = g.address;
   setActiveAddress(ctx.mainAccount);
   const gw = await unlockGameWallet();
+  ctx.signer = gw; ctx.account = gw.address;
+  ctx.address = deployment.address;
+  ctx.game = new ethers.Contract(deployment.address, deployment.abi, gw);
+  ctx.opGame = ctx.game; ctx.pvpKey = true;
+  void import("./market").then((m) => (m.hasMarket() ? m.myItems() : null)).catch(() => {});
+}
+/** Passkey: one wallet for everything, no main wallet, no ETH. */
+export async function loginPasskey() {
+  if (!deployment.address) throw new Error(lt("Contract not deployed: run npm run deploy"));
+  const gw = await unlockGameWallet();
+  ctx.guest = false; ctx.mainSigner = gw; ctx.mainAccount = gw.address;
+  setActiveAddress(gw.address);
   ctx.signer = gw; ctx.account = gw.address;
   ctx.address = deployment.address;
   ctx.game = new ethers.Contract(deployment.address, deployment.abi, gw);
