@@ -105,7 +105,7 @@ export const ENDING = {
   },
   absent: {
     title: "🕵 BRANDED THE SPY — HUNTED DOWN",
-    crew: "A meeting was called and you did not reach the campfire within 30 seconds. The squad decided only a spy would stay away — and hunted you down.",
+    crew: "A meeting was called and you did not reach the campfire within 15 seconds. The squad decided only a spy would stay away — and hunted you down.",
     spy: "A meeting was called and you stayed away from the campfire. The squad took your absence as a confession and hunted you down.",
     over: "GAME OVER — you missed the emergency meeting and the squad got you.",
   },

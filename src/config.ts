@@ -8,8 +8,9 @@ export const BOT_SPEED = 3.8;
 export const BOTS = 10;                // = SOLO_BOTS trong contract
 export const PLAYERS = BOTS + 1;       // bạn + bot
 /** Họp: ghế quanh đống lửa (mỗi người một ghế) · thời gian chạy tới lửa trại sau khi có người gọi họp · tầm với để ngồi vào ghế. */
-export const CALL_SECONDS = 30;
-export const MEET_SECONDS = 100;   // cuộc họp ở đống lửa: đếm ngược 100 s; về 0 -> phiên tòa (tribunal.ts) chiếu trong lúc chờ giao dịch kiểm phiếu
+export const CALL_SECONDS = 15;
+export const CALL_PORTAL_DIST = 40;   // Bot xa lửa trại hơn mức này (m) khi có người gọi họp → bị cổng không gian hút về; người chơi thì tự chui cổng (gameplay/portal.ts)
+export const MEET_SECONDS = 30;   // cuộc họp ở đống lửa: đếm ngược 30 s; về 0 -> phiên tòa (tribunal.ts) chiếu trong lúc chờ giao dịch kiểm phiếu
 export const CAMP_REACH = 7.5;   // ghế nay rải rộng tới ~5,6 m quanh lửa → tầm với để ngồi cũng phải rộng theo
 
 /* ───── GHẾ QUANH LỬA TRẠI: rải ngẫu nhiên (không xếp vòng tròn), thưa hơn, mỗi ghế một kiểu / độ cao / hướng hơi lệch ─────

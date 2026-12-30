@@ -27,6 +27,7 @@ import { bindInput, keys } from "./input";
 import { updateBots } from "./gameplay/bots";
 import { interact, doKill, refreshPrompt, shake } from "./gameplay/actions";
 import { ejecting, updateCall, cancelCallByShot } from "./gameplay/meeting";
+import { updatePortals, inPortal } from "./gameplay/portal";
 import { startSolo } from "./gameplay/session";
 import { initPvp, open as openPvp } from "./gameplay/pvp";
 import { PLAYER_SPEED, LIGHT, NAMES, WATER } from "./config";
@@ -85,7 +86,7 @@ function update(dt: number) {
       const dive = keys.ShiftLeft || keys.ShiftRight, maxD = Math.max(0, swimYAt(m.x, m.z) - waterBed(m.x, m.z));
       MV.depth = Math.max(0, Math.min(maxD, MV.depth + (dive ? WATER.diveSpeed : keys.Space ? -WATER.upSpeed : -WATER.riseSpeed) * dt));
     } else MV.depth = 0;
-    if (!G.mini && m.seat < 0 && m.stun <= 0) {
+    if (!G.mini && m.seat < 0 && m.stun <= 0 && !inPortal(G.slot)) {
       const f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0), r = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
       // di chuyển theo hướng camera: W = tiến về phía đang nhìn
       const vx = Math.sin(rig.yaw) * f - Math.cos(rig.yaw) * r, vz = Math.cos(rig.yaw) * f + Math.sin(rig.yaw) * r, l = Math.hypot(vx, vz);
@@ -118,7 +119,7 @@ function update(dt: number) {
         }
       }
     } else { MV.roll = 0; m.legRot = m.rot; m.legBack = false; }
-    if (m.seat < 0 && !MV.riding) collide(m);
+    if (m.seat < 0 && !MV.riding && !inPortal(G.slot)) collide(m);
     {   // tốc độ ngang (đã làm mượt) → trạng thái BƠI: đang xuống nước VÀ đang di chuyển; đứng yên thì chỉ đạp nước (vẫn bắn được)
       const spd = dt > 0 ? Math.hypot(m.x - MV.lx, m.z - MV.lz) / dt : 0; MV.lx = m.x; MV.lz = m.z;
       MV.speed += ((spd > 40 ? 0 : spd) - MV.speed) * Math.min(1, dt * 12);
@@ -132,7 +133,7 @@ function update(dt: number) {
     netTick(dt); updateBots(dt); updateCombat(dt); updateHostile(dt); navPump(2.5); separate(); updateFootsteps(dt);
     // Độ cao: người chơi có trọng lực + nhảy, tự bước lên bậc 1 khối; Bot bám theo mặt đất (trượt mượt qua từng bậc)
     for (const e of entities) {
-      if (e.seat >= 0 || e.dead || e.out || netDriven(e.i) || (MV.riding && e.i === G.slot) || isRiding(e.i)) continue;   // người cưỡi ngựa: độ cao do horses.ts đặt
+      if (e.seat >= 0 || e.dead || e.out || netDriven(e.i) || (MV.riding && e.i === G.slot) || isRiding(e.i) || inPortal(e.i)) continue;   // người cưỡi ngựa: độ cao do horses.ts đặt
       const gy = groundAt(e.x, e.z);
       if (e.i === G.slot) {
         const wet = !G.ghost && swimmable(e.x, e.z) && m.y <= gy + 0.6;   // đang ở trong nước (hồ hoặc biển)
@@ -163,6 +164,7 @@ function update(dt: number) {
     if ((e.dead && e.i !== G.slot) || G.phase === "meet" || ejecting.cur?.e === e || e.stun > 0) continue;
     e.g.position.set(e.x, e.y, e.z); e.g.rotation.y = e.rot;
   }
+  updatePortals(dt);
   const ej = ejecting.cur;
   if (ej) {
     ej.t += dt; const e = ej.e;

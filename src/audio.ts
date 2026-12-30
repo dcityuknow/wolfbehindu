@@ -218,6 +218,11 @@ export const sfx = {
   crackle: safe((v: number = 1) => { hiss(1500 + Math.random() * 2600, 0.02 + Math.random() * 0.05, 0.1 * v, "bandpass"); }),            // lửa tí tách
   /** Footstep: v = loudness 0..1 (bots far away are quieter). Soft thud + a little crunch. */
   step: safe((v: number = 1) => { hiss(520 + Math.random() * 220, 0.06, 0.2 * v, "lowpass"); thump(125 + Math.random() * 30, 62, 0.055, 0.2 * v); }),
+  /** Lỗ đen mở: tiếng hút trầm dần + rít lên. */
+  warp: safe((v: number = 1) => {
+    tone2("sine", 420, 45, 0.9, 0.3 * v, 0); tone2("sawtooth", 90, 700, 0.7, 0.07 * v, 0.1);
+    noiseBurst("bandpass", 300, 3200, 0.9, 0.3 * v, 2, 0);
+  }),
   /** Emergency siren (body found / meeting called): 4 rising-falling wails. */
   siren: safe(() => {
     const a = A(), o = a.createOscillator(), f = a.createBiquadFilter(), g = a.createGain(), t = a.currentTime;
