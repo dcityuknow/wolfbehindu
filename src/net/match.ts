@@ -4,7 +4,7 @@ import { G } from "../state";
 import { ctx } from "../web3/context";
 import { applyLooks } from "../profile/apply";
 import { rebuildForMatch } from "../profile/start";
-import { fetchMyRole, fetchStatuses, getRoom, callMeeting, proveDeath, blockNow, roomEventsSince, asBackupMaster, tallyAndFinalize, finalizeTallyOnly } from "../web3/chain";
+import { fetchMyRole, fetchStatuses, getRoom, callMeeting, proveDeath, blockNow, roomEventsSince, asBackupMaster, tallyAndFinalize, finalizeTallyOnly, reportExecution, checkpointOnChain } from "../web3/chain";
 import { showHud, setRoleLabel, roleSplash } from "../ui/hud";
 import { spawnAll, markDead, entities } from "../world/characters";
 import { clearBlood } from "../world/fx";
@@ -80,12 +80,23 @@ export async function startPvpMatch(o: MatchOpts) {
 
 /** every 6 s: did somebody kill me in secret? did the game end on-chain? */
 async function poll() {
-  if (G.phase === "end") { clearInterval(pollTimer); addTableButton(); return; }
+  if (G.phase === "end") addTableButton();
   try {
+    await endIfNoHumans();
+    if (G.phase === "end") { if (Number((await getRoom()).phase) === 4) clearInterval(pollTimer); return; }
     if (!G.ghost && G.phase !== "meet") { const [s] = await fetchStatuses([G.slot]); if (s === 0) markDead(G.slot, toast); }
     const r = await getRoom();
     if (Number(r.phase) === 4 && G.phase === "play") finish(Number(r.winner));
   } catch { /* ignore */ }
+}
+/** Every real player is dead on-chain but the room is still running: close it (any member may; a failed attempt is retried at the next poll). */
+let ending = false;
+async function endIfNoHumans() {
+  if (ending || Number((await getRoom()).phase) !== 1) return;
+  const ps = await ctx.game.getPlayers(ctx.roomId);
+  for (let i = 0; i < NET.humanCount; i++) if (!ps.ejected[i]) return;
+  ending = true;
+  try { await asBackupMaster(() => checkpointOnChain()); } finally { ending = false; }
 }
 function addTableButton() {
   const ed = document.getElementById("ed"); if (!ed || document.getElementById("pvTable")) return;
@@ -100,8 +111,9 @@ export function pvpSelfKilled() {
   const shot = NET.gunDeath; NET.gunDeath = false;
   toast(shot ? "☠ You were shot dead — you are a ghost now. You can still watch and vote." : "☠ You were assassinated — you are a ghost now. You can still watch and vote.");
   document.exitPointerLock?.();
-  if (NET.offline || shot) return;   // a gunshot death only exists on the clients (nothing to prove on-chain)
-  void (async () => { for (let k = 0; k < 3; k++) { try { await proveDeath(); return; } catch { await sleep(4000); } } })();
+  if (NET.offline) return;
+  // Both kinds of death go on-chain, otherwise the contract never learns that no real player is left.
+  void (async () => { for (let k = 0; k < 3; k++) { try { await (shot ? reportExecution() : proveDeath()); return; } catch { await sleep(4000); } } })();
 }
 
 /** PvP: open the meeting on-chain. Only the master sends callMeeting, after every living human has made their act; the others wait for the Voting phase. */
