@@ -209,7 +209,28 @@ export async function secretAct(target: number = NO_TARGET) {
   return txAfterPending("Action (encrypted)", () => live(() => actGame().executeSecretKill(ctx.roomId, e.handles[0], e.inputProof)));
 }
 export const completeTask = () => txAfterPending("Complete task (on-chain)", () => live(() => actGame().completeTask(ctx.roomId)));
-export const callMeeting = async () => { await botsCatchUp(); return txAfterPending("Open meeting (on-chain)", () => live(() => op().callMeeting(ctx.roomId))); };
+/** One meeting per player per match: claim mine (the contract refuses a second one). */
+export const declareMeeting = () => tx("Call a meeting (once per match)", () => live(() => actGame().declareMeeting(ctx.roomId)));
+/** callMeeting needs the caller's declaration to be mined first. */
+async function meetingDeclared() {
+  for (let k = 0; k < 40; k++) {
+    if ((await ctx.game.getMatch(ctx.roomId)).callPending) return;
+    if (Number((await getRoom()).phase) !== 1) return;
+    await sleep(1000);
+  }
+  throw new Error("The meeting call was not recorded");
+}
+export const getMatch = () => ctx.game.getMatch(ctx.roomId);
+export async function revealSpy() {
+  const d = await publicDecryptPending();
+  return tx("Identify the spy (FHE)", () => live(() => op().revealSpy(ctx.roomId, d.abiEncodedClearValues, d.decryptionProof)));
+}
+export const awaken = () => tx("Awaken", () => live(() => actGame().awaken(ctx.roomId)));
+export const expireAwakening = () => tx("The spy did not awaken", () => live(() => op().expireAwakening(ctx.roomId)));
+export const reportBoss = (spyWon: boolean) => tx("Report the final fight", () => live(() => actGame().reportBoss(ctx.roomId, spyWon)));
+export const expireMatch = () => tx("Time is up", () => live(() => op().expireMatch(ctx.roomId)));
+export const reportBotDeath = (bot: number) => tx("Record a fallen soldier", () => live(() => actGame().reportBotDeath(ctx.roomId, bot)));
+export const callMeeting = async () => { await botsCatchUp(); await meetingDeclared(); return txAfterPending("Open meeting (on-chain)", () => live(() => op().callMeeting(ctx.roomId))); };
 export const getRoom = () => ctx.game.getRoom(ctx.roomId);
 let pipedVotes: Promise<unknown> = Promise.resolve();
 /** SOLO: lượt Bot + mở họp + 10 phiếu Bot được ký bằng ví phiên với nonce nối tiếp và GỬI LIỀN, không chờ nhau → thường nằm chung 1–2 khối.
@@ -217,6 +238,7 @@ let pipedVotes: Promise<unknown> = Promise.resolve();
  *  Trả về khi callMeeting đã vào khối. Lỗi → rơi về cách tuần tự cũ. */
 export async function openMeetingFast(plan: number[] | null) {
   if (NET.on || passkeyMode() || !ctx.opGame || !plan || !(await canBiasedVotes())) { await callMeeting(); return; }
+  await meetingDeclared();
   try {
     await serial(async () => {
       await clearPending();
@@ -271,7 +293,12 @@ async function checkpointFlow() {
   await tx("Submit proof", () => op().submitCheckpoint(ctx.roomId, d.abiEncodedClearValues, d.decryptionProof));
 }
 /** Friendly-fire ending: the squad executed you. Writes your death to the contract and finishes the game on-chain. Returns the receipt. */
-export const reportExecution = () => tx("Record your death on-chain", () => op().reportExecution(ctx.roomId));   // session wallet: no popup
+export const reportExecution = async () => {
+  const r = await tx("Record your death on-chain", () => actGame().reportExecution(ctx.roomId));   // session wallet: no popup
+  // Solo: the contract asks at once whether that was the spy -> answer it.
+  if (!NET.on && Number((await getRoom()).pendingKind) === 1) await finishStalePending(1);
+  return r;
+};
 /** Friendly fire: you shot a squadmate dead. Records it on-chain so the victim stays dead until the game ends. */
 export async function reportFriendlyKill(victim: number) {
   // Anyone who dies is written to the chain AT ONCE, signed by the session wallet (no wallet popup); the radio shows the tx link.

@@ -19,6 +19,11 @@ export const W = {
 /** Chuột (cập nhật bởi combat.ts). pressed = vừa bấm trong frame này (cho súng bán tự động). */
 export const M = { left: false, right: false, pressed: false, x: 0, y: 0 };
 
+/** Chỉ số áo quần của VÁN ĐANG CHƠI (chốt lúc bắt đầu lượt — đổi đồ giữa chừng chưa có tác dụng). */
+export const GEAR = { def: 0, hp: 0 };
+/** Máu tối đa khi đi bộ = máu gốc + máu từ áo quần. */
+export const baseMaxHp = () => COMBAT.playerHp + GEAR.hp;
+
 export function refillAmmo() {
   GUNS.forEach((g, i) => { W.ammo[i] = g.mag; W.reserve[i] = g.reserve; });
   W.grenades = GRENADE.count; W.reload = 0; W.hp = W.maxHp;

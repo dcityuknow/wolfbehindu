@@ -36,11 +36,16 @@ import { sfx } from "./audio";
 import { initMusic } from "./music";
 import { updateFootsteps } from "./world/footsteps";
 import { UI } from "./story";
+import { locale } from "./i18n";
+import { updateAwakening, botDown } from "./gameplay/awakening";
+import { AW, awakening } from "./gameplay/awakeState";
 import { $, toast } from "./ui/dom";
 import { rig, cycleView, bindMouse, updateCamera, MENU_CAM } from "./world/camera";
 import { updateMap } from "./world/map";
 import { updateTerrain } from "./world/terrain";
 import { followSun } from "./world/scene";
+import { ccStunned } from "./world/meleeCc";
+import { updateMelee } from "./gameplay/meleeView";
 import { animateCrew } from "./world/characters";
 import { initIntro, initHowTo } from "./ui/intro";
 import { hooks, initCombat, updateCombat, selectWeapon, cycleWeapon, startReload, throwGrenade } from "./gameplay/combat";
@@ -67,10 +72,10 @@ import { updateHorses, rideStep, horseJump } from "./world/horses";
 import { isRiding } from "./world/riders";
 import "./mobile";
 
-bindInput({ onWeapon: selectWeapon, onReload: startReload, onGrenade: throwGrenade, onInteract: interact, onKill: doKill, onView: cycleView, onJump: () => { const m = me(); if (G.phase === "play" && MV.riding) { horseJump(); return; } if (G.phase === "play" && !MV.riding && m.y <= groundAt(m.x, m.z) + 0.05 && m.seat < 0 && !swimmable(m.x, m.z)) m.vy = 5.6; } });
+bindInput({ onWeapon: selectWeapon, onReload: startReload, onGrenade: throwGrenade, onInteract: interact, onKill: doKill, onView: cycleView, onJump: () => { const m = me(); if (G.phase === "play" && MV.riding) { horseJump(); return; } if (G.phase === "play" && !MV.riding && m.y <= groundAt(m.x, m.z) + 0.05 && m.seat < 0 && !ccStunned(G.slot) && !swimmable(m.x, m.z)) m.vy = 5.6; } });
 initAchievements(); initIntro(startSolo, openPvp); initPvp(); initHowTo();
 $("#bKill").onclick = doKill; $("#bView").onclick = cycleView; bindMouse(); initCombat(); warmFx();
-deathHooks.selfKilled = () => (NET.on ? pvpSelfKilled() : endBecauseKilled()); hooks.lethal = lethal; hooks.friendlyKill = friendlyKill; hooks.callShot = cancelCallByShot; hooks.shake = (v) => { shake.v = Math.max(shake.v, v); };
+deathHooks.selfKilled = () => (AW.mode !== "none" ? undefined : NET.on ? pvpSelfKilled() : endBecauseKilled()); hooks.botDown = botDown; hooks.lethal = lethal; hooks.friendlyKill = friendlyKill; hooks.callShot = cancelCallByShot; hooks.shake = (v) => { shake.v = Math.max(shake.v, v); };
 canvasEl.addEventListener("wheel", (e) => { if (G.phase === "play" && rig.mode === "first") cycleWeapon(Math.sign(e.deltaY)); }, { passive: true });   // lăn chuột đổi súng (góc 1 / từ trên)
 
 const TWIST_MAX = 1.35, TWIST_WALK = 1.0;   // rad: thân vặn tối đa so với chân khi đứng yên (~77°) · khi đi ngang/lùi (~57°)
@@ -86,7 +91,7 @@ function update(dt: number) {
       const dive = keys.ShiftLeft || keys.ShiftRight, maxD = Math.max(0, swimYAt(m.x, m.z) - waterBed(m.x, m.z));
       MV.depth = Math.max(0, Math.min(maxD, MV.depth + (dive ? WATER.diveSpeed : keys.Space ? -WATER.upSpeed : -WATER.riseSpeed) * dt));
     } else MV.depth = 0;
-    if (!G.mini && m.seat < 0 && m.stun <= 0 && !inPortal(G.slot)) {
+    if (!G.mini && m.seat < 0 && m.stun <= 0 && !ccStunned(G.slot) && !inPortal(G.slot)) {
       const f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0), r = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
       // di chuyển theo hướng camera: W = tiến về phía đang nhìn
       const vx = Math.sin(rig.yaw) * f - Math.cos(rig.yaw) * r, vz = Math.cos(rig.yaw) * f + Math.sin(rig.yaw) * r, l = Math.hypot(vx, vz);
@@ -130,7 +135,7 @@ function update(dt: number) {
     swimTick(dt, MV.swimming && !G.ghost);
     swimFx(dt, m.x, m.z, m.rot, MV.inWater && !G.ghost, MV.swimming, MV.speed, MV.under);
     // PvP: updateHostile itself runs only on the master (it drives the bots)
-    netTick(dt); updateBots(dt); updateCombat(dt); updateHostile(dt); navPump(2.5); separate(); updateFootsteps(dt);
+    netTick(dt); if (!awakening()) updateBots(dt); updateCombat(dt); if (!awakening()) updateHostile(dt); navPump(2.5); separate(); updateFootsteps(dt);
     // Độ cao: người chơi có trọng lực + nhảy, tự bước lên bậc 1 khối; Bot bám theo mặt đất (trượt mượt qua từng bậc)
     for (const e of entities) {
       if (e.seat >= 0 || e.dead || e.out || netDriven(e.i) || (MV.riding && e.i === G.slot) || isRiding(e.i) || inPortal(e.i)) continue;   // người cưỡi ngựa: độ cao do horses.ts đặt
@@ -156,7 +161,7 @@ function update(dt: number) {
     if (!G.reporting && !G.call && !sweeping() && (NET.on ? isMaster() : !isBranded())) for (const b of bodies) {
       if (b.own || !b.g.visible) continue;
       const bot = entities.find((e) => e.i !== G.slot && !e.dead && !e.out && Math.hypot(e.x - b.x, e.z - b.z) < 3);
-      if (bot) { G.reporting = true; G.reporter = bot.i; G.bodyKnown = true; sfx.siren(); toast(UI.botReport(NAMES[bot.i])); break; }   // the bot runs to the campfire and sits down to call the meeting
+      if (bot) { G.reporting = true; G.bodyKnown = true; sfx.siren(); toast(locale.lang === "vi" ? `💀 ${NAMES[bot.i]} phát hiện xác! Chỉ người chơi mới gọi được họp (mỗi người 1 lần).` : `💀 ${NAMES[bot.i]} found a body! Only a player can call a meeting (once each).`); break; }   // the bot runs to the campfire and sits down to call the meeting
     }
     updateCall(dt); refreshPrompt();
   }
@@ -164,6 +169,7 @@ function update(dt: number) {
     if ((e.dead && e.i !== G.slot) || G.phase === "meet" || ejecting.cur?.e === e || e.stun > 0) continue;
     e.g.position.set(e.x, e.y, e.z); e.g.rotation.y = e.rot;
   }
+  updateAwakening(dt);
   updatePortals(dt);
   const ej = ejecting.cur;
   if (ej) {
@@ -175,7 +181,7 @@ function update(dt: number) {
   tNow += dt; updateFx(dt); updateDebris(dt); updateNdBreak(dt); updateFire(dt); updateWeaponHud(); updateMinimap(dt); animateCrew(dt, tNow); tribunalUpdate(dt); updateMap(tNow, dt); updateSanctuary(tNow); { let n = 0; for (const e of entities) { if (e.dead || e.out) continue; const t = DW[n++]; t[0] = e.x; t[1] = e.z; t[2] = e.y; t[3] = e.i !== G.slot; } updateDoors(dt, DW, n); } updateTerrain(tNow, dt);
   cineUpdate(dt); tickDeath(dt);
   updateHorses(dt, tNow);   // 11 con ngựa hoang rải khắp đảo (world/horses.ts)
-  updateCamera(dt, tNow, shake.v); updateBomb(dt);   // updateBomb: cảnh vỡ vỏ tượng → lộ bom → nổ (tự đặt camera khi chạy)
+  updateCamera(dt, tNow, shake.v); updateMelee(dt, G.phase === "play" && !G.ghost); updateBomb(dt);   // updateBomb: cảnh vỡ vỏ tượng → lộ bom → nổ (tự đặt camera khi chạy)
   updateDayCycle(dt);   // giờ thật của người chơi (IP → múi giờ + vị trí): nắng/trăng/sao/màu trời/sương; nhường cho cảnh phim khi CINE.active
   if (!CINE.hero) followSun(m.x, m.y, m.z);   // cú máy bung dù tự đặt đèn mặt trời (backlight)
   torch.position.set(m.x, m.y + 3, m.z);
@@ -234,4 +240,5 @@ if (/[?&]pvptest/.test(location.search)) {
   const q = new URLSearchParams(location.search);
   (window as any).__pvp = () => startPvpMatch({ roomId: 1n, slot: +(q.get("slot") ?? 0), humanCount: +(q.get("humans") ?? 2), offline: true, role: (q.get("role") === "1" ? 1 : 0) });
   (window as any).__G = G; (window as any).__ents = entities; (window as any).__NET = NET;
+  void import("./gameplay/awakening").then((a) => { (window as any).__alarm = a.showAlarm; (window as any).__boss = a.startBoss; (window as any).__aw = AW; });
 }

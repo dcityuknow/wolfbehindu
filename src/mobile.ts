@@ -102,6 +102,8 @@ html.touch .rpg{display:flex}
   const toggleAim = () => mouse(2, (aim = !aim));
   releases.push(() => { if (aim) mouse(2, (aim = false)); });
   btn("FIRE", 25, 35, (d) => mouse(0, d), 96, true);
+  btn("SKILL", 216, 100, (d) => mouse(2, d), 58);          // skill cận chiến
+  btn("⚔", 216, 170, hold("Digit5"), 46);                  // rút / đổi vũ khí cận chiến
   btn("JUMP", 142, 36, hold("Space"), 66);
   btn("R", 132, 116, hold("KeyR"), 53);
   btn("E", 97, 179, hold("KeyE"), 53);

@@ -12,7 +12,7 @@ export interface Body { x: number; z: number; g: THREE.Group; own?: boolean; pos
 export interface Station { x: number; z: number; type: TaskType; m: THREE.Mesh; active: boolean; done: boolean }
 export interface GameState {
   phase: Phase; slot: number; role: 0 | 1 | null; round: number; acted: boolean; killUsed: boolean;
-  tasks: number; dead: Set<number>; mini: boolean; voted: boolean; ghost: boolean; cpRound: number;
+  tasks: number; dead: Set<number>; mini: boolean; voted: boolean; callUsed?: boolean; ghost: boolean; cpRound: number;
   reporting: boolean; scheduleTimer?: number;
   /** Cuộc họp đang được gọi: ai gọi, lý do, giây còn lại để mọi người chạy tới lửa trại · bot đang đi báo xác · đã thấy xác chưa */
   call: null | { why: string; caller: number; t: number }; reporter: number; bodyKnown: boolean;
