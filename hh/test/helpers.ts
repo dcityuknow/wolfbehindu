@@ -3,7 +3,17 @@ import { FhevmType } from "@fhevm/hardhat-plugin";
 import type { HardhatEthersSigner } from "@nomicfoundation/hardhat-ethers/signers";
 
 export const GAS = { gasLimit: 15_000_000 };
-export enum Phase { Lobby, Playing, Voting, Tallying, Finished, Cancelled }
+export enum Phase { Lobby, Playing, Voting, Tallying, Finished, Cancelled, Alarm, Boss }
+/** `by` uses their ONE meeting call, then the meeting is opened. */
+export async function meet(game: any, roomId: bigint | number, by: HardhatEthersSigner) {
+  await game.connect(by).declareMeeting(roomId);
+  return game.connect(by).callMeeting(roomId, GAS);
+}
+/** Alarm -> the KMS says which slot the spy is. */
+export async function revealSpy(game: any, roomId: bigint, by: HardhatEthersSigner) {
+  const d = await publicDecryptPending(game, roomId);
+  await game.connect(by).revealSpy(roomId, d.abiEncodedClearValues, d.decryptionProof);
+}
 export enum Winner { None, Crewmates, Impostors, FriendlyFire }
 export const NO_TARGET = 255;
 
@@ -14,8 +24,12 @@ export async function deployAll(withToken = true) {
   const token: any = withToken ? await F("MockCUSDT") : null;
   const stats = await F("LostIslandStats");
   const vault: any = withToken ? await F("StakeVault", await token.getAddress()) : null;
-  const game = await F("SpaceImpostorFHE");
-  const ga = await game.getAddress();
+  const ext = await F("LostIslandExt");
+  const main = await F("SpaceImpostorFHE", await ext.getAddress());
+  const ga = await main.getAddress();
+  const abi = new Map<string, any>();
+  for (const c of [main, ext]) for (const fr of c.interface.fragments) if (fr.type !== "constructor" && fr.type !== "fallback") abi.set(fr.type + fr.format("sighash"), fr);
+  const game: any = new ethers.Contract(ga, [...abi.values()], signers[0]);
   const will = await F("LastWill", ga), chat = await F("RoomChat", ga);
   const bounty: any = withToken ? await F("BountyBoard", ga, await vault.getAddress()) : null;
   const bribe: any = withToken ? await F("BribeEscrow", ga, await token.getAddress()) : null;
@@ -126,8 +140,12 @@ export async function balanceOf(token: any, user: HardhatEthersSigner): Promise<
 
 /** Ends a started room with a CREW win: everybody votes the human spy out (bots abstain), so the tally ejects the spy. */
 export async function crewWinsByVote(game: any, roomId: bigint, ps: HardhatEthersSigner[], spy: HardhatEthersSigner) {
-  await game.connect(ps[0]).callMeeting(roomId, GAS);
+  await meet(game, roomId, ps[0]);
   const spyIdx = ps.indexOf(spy), other = ps.findIndex((_, i) => i !== spyIdx);
   for (const p of ps) { const [h, proof] = await enc8(game, p, p === spy ? other : spyIdx); await game.connect(p).castShieldedVote(roomId, h, proof, GAS); }
   await tally(game, roomId, ps[0]);
+  // the spy awakens and loses the fight
+  await revealSpy(game, roomId, ps[0]);
+  await game.connect(spy).awaken(roomId);
+  await game.connect(spy).reportBoss(roomId, false);
 }

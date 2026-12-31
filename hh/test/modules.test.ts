@@ -1,7 +1,7 @@
 import { ethers, fhevm } from "hardhat";
 import { expect } from "chai";
 import { FhevmType } from "@fhevm/hardhat-plugin";
-import { deployAll, enc8, encFor, splitRoles, checkpoint, tally, newPvpRoom, crewWinsByVote, publicDecryptPending, revealAndDecrypt, balanceOf, GAS, Phase, Winner, NO_TARGET } from "./helpers";
+import { meet, deployAll, enc8, encFor, splitRoles, checkpoint, tally, newPvpRoom, crewWinsByVote, publicDecryptPending, revealAndDecrypt, balanceOf, GAS, Phase, Winner, NO_TARGET } from "./helpers";
 
 const STAKE = 100n;
 const FUTURE = 2n ** 47n;
@@ -215,7 +215,7 @@ describe("Lost Island - modules (vault, quick match, stats, will, bounty, bribe,
       const { game, token, bribe, ps, roomId, spy, crew } = await stakedStart({ withBribeApproval: true });
       const [briber, target] = crew, spySlot = ps.indexOf(spy);
       await expect(offer(bribe, briber, roomId, target.address, spySlot, 30n)).to.be.revertedWith("No meeting open");
-      await game.connect(ps[0]).callMeeting(roomId, GAS);
+      await meet(game, roomId, ps[0]);
       await expect(offer(bribe, briber, roomId, briber.address, spySlot, 30n)).to.be.revertedWith("Cannot bribe yourself");
       await offer(bribe, briber, roomId, target.address, spySlot, 30n);
       expect(await balanceOf(token, briber)).to.eq(870n);                    // 900 - 30 locked
@@ -235,7 +235,7 @@ describe("Lost Island - modules (vault, quick match, stats, will, bounty, bribe,
     it("a target who voted differently gets nothing; the briber takes everything back", async () => {
       const { game, token, bribe, ps, roomId, spy, crew } = await stakedStart({ withBribeApproval: true });
       const [briber, target] = crew, spySlot = ps.indexOf(spy);
-      await game.connect(ps[0]).callMeeting(roomId, GAS);
+      await meet(game, roomId, ps[0]);
       await offer(bribe, briber, roomId, target.address, spySlot, 30n);
       await vote(game, target, roomId, NO_TARGET);                           // ignores the bribe
       await vote(game, briber, roomId, NO_TARGET); await vote(game, spy, roomId, NO_TARGET);
@@ -252,7 +252,7 @@ describe("Lost Island - modules (vault, quick match, stats, will, bounty, bribe,
     it("an unclaimed bribe can be reclaimed only after the timeout", async () => {
       const { game, token, bribe, ps, roomId, spy, crew, signers } = await stakedStart({ withBribeApproval: true });
       const [briber, target] = crew;
-      await game.connect(ps[0]).callMeeting(roomId, GAS);
+      await meet(game, roomId, ps[0]);
       await offer(bribe, briber, roomId, target.address, ps.indexOf(spy), 30n);
       await expect(bribe.connect(briber).reclaim(roomId, 0)).to.be.revertedWith("Not yet");
       await ethers.provider.send("evm_increaseTime", [86401]); await ethers.provider.send("evm_mine", []);

@@ -14,11 +14,27 @@ abstract contract MeetingModule is GameStorage {
     //                         MEETING & SHIELDED VOTING
     // ═════════════════════════════════════════════════════════════════════
 
+    /// @notice Call a meeting. Every player may do this ONCE per match; `callMeeting` then opens it.
+    function declareMeeting(uint256 roomId) external inPhase(roomId, Phase.Playing) {
+        Room storage r = _rooms[roomId];
+        _live(r);
+        uint8 slot = _actorSlot(roomId);
+        require(!_players[roomId][slot].ejected, "Already dead");
+        uint16 bit = uint16(1) << slot;
+        require(r.callUsed & bit == 0, "Meeting already used");
+        r.callUsed |= bit;
+        r.callPending = true;
+        emit MeetingDeclared(roomId, slot);
+    }
+
     /// @notice Open a meeting: reset the votes and let the room read every slot's `status` (body report).
     function callMeeting(uint256 roomId) external inPhase(roomId, Phase.Playing) {
         Room storage r = _rooms[roomId];
         _requireMemberOrOperator(roomId);
         require(r.pendingKind == PendingKind.None, "Decryption pending");
+        require(r.callPending, "Nobody called");
+        _live(r);
+        r.callPending = false;
 
         Player[] storage ps = _players[roomId];
         uint8 n = r.totalSlots;
@@ -110,16 +126,15 @@ abstract contract MeetingModule is GameStorage {
         }
         euint8 ejectIdx = FHE.select(tied, FHE.asEuint8(NO_TARGET), idx);
 
-        // ── apply the ejection to the encrypted status + fetch the ejected role ──
+        // ── fetch the ejected role (an ejected spy is not killed: he awakens) ──
         euint8 ejectedRole = FHE.asEuint8(0);
         for (uint8 i = 0; i < n; i++) {
             Player storage p = ps[i];
             ebool isEj = FHE.eq(ejectIdx, i);
             ejectedRole = FHE.add(ejectedRole, FHE.select(isEj, p.role, FHE.asEuint8(0)));
-            _setStatus(p, FHE.select(isEj, FHE.asEuint8(0), p.status));
         }
 
-        (ebool impWin, ebool tasksDone) = _computeWinFlags(roomId);
+        (ebool impWin, ebool tasksDone, ebool spyDown) = _computeWinFlags(roomId);
 
         bytes32[] storage h = _pending[roomId];
         delete _pending[roomId];
@@ -127,13 +142,14 @@ abstract contract MeetingModule is GameStorage {
         h.push(_publish(ejectedRole));
         h.push(_publish(impWin));
         h.push(_publish(tasksDone));
+        h.push(_publish(spyDown));
 
         r.pendingKind = PendingKind.Tally;
         r.phase = Phase.Tallying;
         emit DecryptionRequested(roomId, PendingKind.Tally, h);
     }
 
-    /// @notice Step 2/2. `cleartexts` = abi.encode(uint8 ejectedSlot, uint8 ejectedRole, bool impostorWins, bool tasksDone).
+    /// @notice Step 2/2. `cleartexts` = abi.encode(uint8 ejectedSlot, uint8 ejectedRole, bool impostorWins, bool tasksDone, bool spyDown).
     function finalizeTally(
         uint256 roomId,
         bytes calldata cleartexts,
@@ -146,9 +162,10 @@ abstract contract MeetingModule is GameStorage {
         delete _pending[roomId];
         r.pendingKind = PendingKind.None;
 
-        (uint8 ejectedSlot, uint8 ejectedRole, bool impWin, bool tasksDone) = abi.decode(
+        _live(r);
+        (uint8 ejectedSlot, uint8 ejectedRole, bool impWin, bool tasksDone, bool spyDown) = abi.decode(
             cleartexts,
-            (uint8, uint8, bool, bool)
+            (uint8, uint8, bool, bool, bool)
         );
 
         bool someoneEjected = ejectedSlot < r.totalSlots;
@@ -159,13 +176,15 @@ abstract contract MeetingModule is GameStorage {
             emit NoEjection(roomId, r.round);
         }
 
-        // Priority: voted out the Impostor > Impostor has enough force > Crew finished the tasks
-        if (someoneEjected && ejectedRole == ROLE_IMPOSTOR) {
-            _finish(roomId, Winner.Crewmates);
-        } else if (impWin) {
+        // Spy found (voted out, or already dead) -> alarm. A Commando voted out -> the squad LOSES at once.
+        if (spyDown || (someoneEjected && ejectedRole == ROLE_IMPOSTOR)) {
+            _foundSpy(roomId);
+        } else if (someoneEjected) {
             _finish(roomId, Winner.Impostors);
         } else if (tasksDone) {
             _finish(roomId, Winner.Crewmates);
+        } else if (impWin) {
+            _finish(roomId, Winner.Impostors);
         } else {
             r.round++;
             r.phase = Phase.Playing;

@@ -291,7 +291,7 @@ npm test
 ## 🧩 More Features
 
 * **Player names:** unique on-chain names (3–16 characters, one per game wallet). Deploy with `npm run deploy:names`.
-* **Appearance & wardrobe:** 86 cosmetic items and 16 achievements. Items change looks only, never stats. → [`docs/COSMETICS.md`](docs/COSMETICS.md)
+* **Appearance & wardrobe:** 86 cosmetic items and 16 achievements. Outfits add defense and HP by rarity (`src/profile/stats.ts`); all other items change looks only. → [`docs/COSMETICS.md`](docs/COSMETICS.md)
 * **Sealed-bid item market:** ERC-1155 items auctioned with FHE-encrypted bids, paid in cUSDT, with a background keeper that closes and settles auctions. → [`docs/MARKET.md`](docs/MARKET.md)
 * **PvP with friends:** 2–11 real players share one first-person 3D island over a non-secret WebSocket relay; roles, secret kills, and votes stay on-chain and encrypted. → [`docs/PVP.md`](docs/PVP.md)
 
@@ -349,3 +349,13 @@ Built with **Zama FHEVM**, **ERC-7984 Confidential Tokens**, **Solidity 0.8.27**
 * "Battle RPG Theme" by Cleyton Kauffman (CC0)
 
 Music files keep their own licenses and are not covered by the MIT License. If you post gameplay or trailers on YouTube, put the Scott Buckley line in the video description.
+
+
+## Luật mới: 10 phút và Spy thức tỉnh (thay thế các mô tả cũ ở trên nếu khác)
+- Trận dài 10 phút tính từ lúc đáp đảo. Hết giờ thì Spy thắng.
+- Mỗi người được gọi họp đúng 1 lần. Bot không gọi họp.
+- Vote loại nhầm Commando: Commando thua ngay. Hòa hoặc bỏ phiếu trắng: chơi tiếp.
+- Spy bị vote trúng hoặc bị bắn: báo động đỏ, 10 giây để bấm E thức tỉnh. Không bấm thì Spy thua. Bot Spy tự thức tỉnh.
+- Spy thức tỉnh: máu trâu, Q đấm, F chấn động, C cầu bóng tối, X lao tới. Hạ được hắn thì Commando thắng.
+- Kết quả trận đánh trùm do người chơi tự khai lên chuỗi (hợp đồng không biết vị trí). Bên thua nhận thua thì xong ngay; tranh chấp khi hết giờ thì huỷ và hoàn cược.
+- Code hợp đồng tách làm hai (`SpaceImpostorFHE` + `LostIslandExt`, delegatecall) do giới hạn kích thước. Cần deploy lại bằng `npm start`.

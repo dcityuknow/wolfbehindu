@@ -12,7 +12,9 @@ enum Phase {
     Voting,
     Tallying, // waiting for the KMS-signed public decryption of the vote result
     Finished,
-    Cancelled // staked room that never finished: every player can claim a refund
+    Cancelled, // staked room that never finished: every player can claim a refund
+    Alarm, // the spy has been found (shot dead or voted out): he must awaken in time
+    Boss // the awakened spy fights the squad; only the winner of this fight wins the match
 }
 
 enum Winner {
@@ -26,7 +28,8 @@ enum PendingKind {
     None,
     Checkpoint,
     Tally,
-    Death // proof that the caller's own (encrypted) status is Dead
+    Death, // proof that the caller's own (encrypted) status is Dead
+    SpyReveal // the spy was found: which slot is it?
 }
 
 struct Player {
@@ -63,4 +66,12 @@ struct Room {
     bool settled; // roles verified on-chain, winners fixed (payouts can then be claimed from the StakeVault)
     euint8 taskProgress; // tasks completed (ENCRYPTED; the spy never adds)
     euint8[MAX_SLOTS] voteCounts; // votes accumulated per slot (ENCRYPTED)
+    euint8 spy; // slot of the spy (ENCRYPTED until he is found)
+    uint8 spySlot; // public once the spy was found
+    uint64 deadline; // the match ends here, whatever happens
+    uint64 awakenBy; // Alarm: last moment the spy may awaken
+    uint16 callUsed; // bit per slot: this player already called their ONE meeting
+    bool callPending; // a meeting was called and not opened yet
+    uint16 bossLost; // bit per commando: "we lost the fight"
+    uint16 bossWon; // bit per commando: "we killed the awakened spy"
 }

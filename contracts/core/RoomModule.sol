@@ -125,6 +125,7 @@ abstract contract RoomModule is GameStorage {
         r.taskTarget = (n - 1) * TASKS_PER_PLAYER; // (n-1) crewmates; the Impostor does not contribute
         r.round = 1;
         r.startedAt = uint64(block.timestamp);
+        r.deadline = uint64(block.timestamp) + DROP_TIME + MATCH_TIME;
 
         // ── Deal roles ──
         euint8 impIdx = FHE.rem(FHE.randEuint8(128), n);
@@ -140,6 +141,9 @@ abstract contract RoomModule is GameStorage {
 
             _setStatus(p, FHE.asEuint8(1)); // Alive
         }
+
+        r.spy = impIdx;
+        FHE.allowThis(impIdx);
 
         // ── Initialise the encrypted counters ──
         r.taskProgress = FHE.asEuint8(0);

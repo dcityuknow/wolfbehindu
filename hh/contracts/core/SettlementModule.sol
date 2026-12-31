@@ -28,7 +28,7 @@ abstract contract SettlementModule is GameStorage {
     function abortStalled(uint256 roomId) external {
         Room storage r = _rooms[roomId];
         require(r.stake > 0, "Not a staked room");
-        require(r.phase == Phase.Playing || r.phase == Phase.Voting || r.phase == Phase.Tallying, "Not running");
+        require(r.phase == Phase.Playing || r.phase == Phase.Voting || r.phase == Phase.Tallying || r.phase == Phase.Alarm || r.phase == Phase.Boss, "Not running");
         require(block.timestamp >= r.startedAt + GAME_TIMEOUT, "Too early");
         r.phase = Phase.Cancelled;
         r.pendingKind = PendingKind.None;

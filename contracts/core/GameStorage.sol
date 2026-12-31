@@ -43,6 +43,7 @@ abstract contract GameStorage {
     mapping(uint256 => uint8) internal _deathSlot; // slot whose death proof is pending
     mapping(uint256 => bytes32[]) internal _roleHandles; // handles made public by revealRoles (verified by settleRoom)
     mapping(uint256 => mapping(uint8 => bool)) internal _isWinner; // set by settleRoom
+    mapping(uint256 => mapping(uint8 => uint16)) internal _botDown; // PvP: humans who saw this bot fall
     /// @dev Every voter's encrypted ballot of every meeting round (kept so the BribeEscrow can check compliance without revealing the vote).
     mapping(uint256 => mapping(uint32 => mapping(uint8 => euint8))) internal _ballots;
 
@@ -92,6 +93,33 @@ abstract contract GameStorage {
     event PayoutClaimed(uint256 indexed roomId, uint8 slotId);
 
     event GameConfigured(address vault, address stats);
+
+    /// @dev The spy was shot dead or voted out. Nothing is decided yet: he may awaken.
+    event SpyFound(uint256 indexed roomId);
+    event SpyIdentified(uint256 indexed roomId, uint8 slotId);
+    event Awakened(uint256 indexed roomId, uint8 slotId);
+    event MeetingDeclared(uint256 indexed roomId, uint8 slotId);
+
+    /// @notice 10 minutes of play, counted from the landing (the drop cutscene gets DROP_TIME on top).
+    uint64 public constant MATCH_TIME = 10 minutes;
+    uint64 public constant DROP_TIME = 45;
+    /// @dev 10 s on screen for the spy to press E, plus time for that transaction to be mined.
+    uint64 public constant AWAKEN_TIME = 40;
+
+    function _live(Room storage r) internal view {
+        require(block.timestamp <= r.deadline, "Time is up");
+    }
+
+    /// @dev Raise the alarm and ask the KMS which slot the spy is.
+    function _foundSpy(uint256 roomId) internal {
+        Room storage r = _rooms[roomId];
+        r.phase = Phase.Alarm;
+        delete _pending[roomId];
+        _pending[roomId].push(_publish(r.spy));
+        r.pendingKind = PendingKind.SpyReveal;
+        emit SpyFound(roomId);
+        emit DecryptionRequested(roomId, PendingKind.SpyReveal, _pending[roomId]);
+    }
 
     // ───────────────────────────── MODIFIERS ─────────────────────────────
     modifier inPhase(uint256 roomId, Phase p) {
@@ -184,11 +212,11 @@ abstract contract GameStorage {
     }
 
     /**
-     * @dev impWin    = (crewAlive <= impostorAlive)
-     *      tasksDone = (taskProgress >= taskTarget)
-     *      crewAlive = aliveTotal - impostorAlive,  impostorAlive = sum(role_i * status_i)
+     * @dev impWin    = spy alive AND crewAlive <= 1
+     *      tasksDone = taskProgress >= taskTarget
+     *      spyDown   = no spy alive
      */
-    function _computeWinFlags(uint256 roomId) internal returns (ebool impWin, ebool tasksDone) {
+    function _computeWinFlags(uint256 roomId) internal returns (ebool impWin, ebool tasksDone, ebool spyDown) {
         Room storage r = _rooms[roomId];
         Player[] storage ps = _players[roomId];
 
@@ -201,14 +229,14 @@ abstract contract GameStorage {
         euint8 crewAlive = FHE.sub(alive, impAlive);
 
         impWin = FHE.le(crewAlive, impAlive);
-        // PvP with every real player dead: the game must end now. Spy still alive => spy wins, otherwise the crew does.
+        // PvP with every real player dead: the game must end now.
         if (!r.isSolo) {
             uint8 h = 0;
             while (h < r.humanCount && ps[h].ejected) h++;
-            if (h == r.humanCount) impWin = FHE.gt(impAlive, 0);
+            if (h == r.humanCount) impWin = FHE.asEbool(true);
         }
-        // Commandos also win when no impostor is left alive (e.g. the spy was shot dead).
-        tasksDone = FHE.or(FHE.ge(r.taskProgress, r.taskTarget), FHE.eq(impAlive, 0));
+        tasksDone = FHE.ge(r.taskProgress, r.taskTarget);
+        spyDown = FHE.eq(impAlive, 0);
     }
 
     function _publish(ebool v) internal returns (bytes32) {

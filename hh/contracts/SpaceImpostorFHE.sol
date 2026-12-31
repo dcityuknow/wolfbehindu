@@ -4,7 +4,6 @@ pragma solidity ^0.8.27;
 import { ZamaEthereumConfig } from "@fhevm/solidity/config/ZamaConfig.sol";
 import { RoomModule } from "./core/RoomModule.sol";
 import { PlayModule } from "./core/PlayModule.sol";
-import { MeetingModule } from "./core/MeetingModule.sol";
 import { SettlementModule } from "./core/SettlementModule.sol";
 import { ModuleApi } from "./core/ModuleApi.sol";
 
@@ -34,4 +33,24 @@ import { ModuleApi } from "./core/ModuleApi.sol";
  * RANDOMNESS: the spy is drawn with `FHE.randEuint8` inside the FHE coprocessor - nobody (not the host, not a
  * validator, not the contract) can predict or bias it - and the draw is publicly verifiable at game end.
  */
-contract SpaceImpostorFHE is ZamaEthereumConfig, RoomModule, PlayModule, MeetingModule, SettlementModule, ModuleApi {}
+contract SpaceImpostorFHE is ZamaEthereumConfig, RoomModule, PlayModule, SettlementModule, ModuleApi {
+    /// @notice Meetings, voting, win detection, awakening and the match clock (LostIslandExt).
+    address public immutable ext;
+
+    constructor(address ext_) {
+        ext = ext_;
+    }
+
+    fallback() external {
+        address target = ext;
+        assembly {
+            calldatacopy(0, 0, calldatasize())
+            let ok := delegatecall(gas(), target, 0, calldatasize(), 0, 0)
+            returndatacopy(0, 0, returndatasize())
+            if iszero(ok) {
+                revert(0, returndatasize())
+            }
+            return(0, returndatasize())
+        }
+    }
+}

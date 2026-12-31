@@ -1,0 +1,14 @@
+CẬP NHẬT: thay chợ đấu giá (bid FHE) bằng máy quay số
+
+1. Sao lưu thư mục game.
+2. Giải nén, chép đè toàn bộ vào thư mục gốc của game (8 tệp: 7 tệp thay thế, 1 tệp mới src/profile/spin.ts).
+3. Xoá (không bắt buộc, không còn được dùng):
+     src/web3/market.ts
+     scripts/keeper.mjs
+     scripts/shop.mjs
+     KEEPER.bat
+     docs/MARKET.md
+     hh/test/market.test.ts   (test này cần shop.mjs; xoá shop.mjs thì xoá luôn)
+4. KHÔNG xoá contracts/market: game tính mã băm toàn bộ thư mục contracts,
+   xoá đi thì lần chạy CHAY.bat kế tiếp sẽ deploy lại tất cả contract.
+5. KHÔNG thay src/config/deployment.json bằng bản trong gói cập nhật (bản đó để trống địa chỉ).

@@ -10,8 +10,7 @@ import "./GameStorage.sol";
  *         and the batched solo bots.
  */
 abstract contract PlayModule is GameStorage {
-    error BadBotBallots();
-
+    
     /**
      * @notice Hidden "kill" action. EVERY player calls it once per round (Crewmate = no-op) to hide the role.
      * @param encTarget  victim slotId, encrypted client-side (externalEuint8)
@@ -31,6 +30,7 @@ abstract contract PlayModule is GameStorage {
     ) external inPhase(roomId, Phase.Playing) {
         Room storage r = _rooms[roomId];
         require(r.pendingKind == PendingKind.None, "Decryption pending");
+        _live(r);
 
         uint8 slot = _actorSlot(roomId);
         Player[] storage ps = _players[roomId];
@@ -49,6 +49,7 @@ abstract contract PlayModule is GameStorage {
     function completeTask(uint256 roomId) external inPhase(roomId, Phase.Playing) {
         Room storage r = _rooms[roomId];
         require(r.pendingKind == PendingKind.None, "Decryption pending");
+        _live(r);
 
         uint8 slot = _actorSlot(roomId);
         Player storage me = _players[roomId][slot];
@@ -57,47 +58,6 @@ abstract contract PlayModule is GameStorage {
 
         _addTask(r, me.role);
         emit TaskCompleted(roomId, slot);
-    }
-
-    /**
-     * @notice Check the win conditions (Impostor wins when crew alive <= impostor alive; Crew wins on enough tasks).
-     *         Only 2 result bits become public - never an identity or a count.
-     *  Step 1/2: this function. Step 2/2: `submitCheckpoint` with the relayer proof.
-     */
-    function requestCheckpoint(uint256 roomId) external inPhase(roomId, Phase.Playing) {
-        Room storage r = _rooms[roomId];
-        _requireMemberOrOperator(roomId);
-        require(r.pendingKind == PendingKind.None, "Decryption pending");
-        require(r.lastCheckpointRound < r.round, "Checkpoint already done");
-        r.lastCheckpointRound = r.round;
-
-        (ebool impWin, ebool tasksDone) = _computeWinFlags(roomId);
-        bytes32[] storage h = _pending[roomId];
-        delete _pending[roomId];
-        h.push(_publish(impWin));
-        h.push(_publish(tasksDone));
-        r.pendingKind = PendingKind.Checkpoint;
-
-        emit DecryptionRequested(roomId, PendingKind.Checkpoint, h);
-    }
-
-    /// @notice Step 2/2 of the checkpoint. `cleartexts` = abi.encode(bool impostorWins, bool tasksDone).
-    function submitCheckpoint(
-        uint256 roomId,
-        bytes calldata cleartexts,
-        bytes calldata decryptionProof
-    ) external inPhase(roomId, Phase.Playing) {
-        Room storage r = _rooms[roomId];
-        require(r.pendingKind == PendingKind.Checkpoint, "Wrong phase");
-
-        // Verify the KMS signatures for EXACTLY the stored handles (the caller cannot choose handles).
-        FHE.checkSignatures(_pending[roomId], cleartexts, decryptionProof);
-        delete _pending[roomId];
-        r.pendingKind = PendingKind.None;
-
-        (bool impWin, bool tasksDone) = abi.decode(cleartexts, (bool, bool));
-        if (tasksDone) _finish(roomId, Winner.Crewmates);
-        else if (impWin) _finish(roomId, Winner.Impostors);
     }
 
     /**
@@ -115,34 +75,10 @@ abstract contract PlayModule is GameStorage {
         require(victim < r.totalSlots, "Bad victim");
         require(victim != killer, "Bad victim");
         require(!_players[roomId][killer].ejected, "Already dead");
+        _live(r);
         _setStatus(_players[roomId][victim], FHE.asEuint8(0));
+        r.lastCheckpointRound = 0; // every death is re-checked: the victim may have been the spy
         emit FriendlyKill(roomId, killer, victim, r.round);
-    }
-
-    /**
-     * @notice Friendly-fire ending. The caller shot a teammate, was marked as the spy by the squad and was
-     *         gunned down. This records the death on-chain (status -> Dead, `ejected` = true) and ends the game
-     *         immediately with `Winner.FriendlyFire`, even though the real impostor was never found.
-     * @dev    Combat is simulated client-side (the contract has no positions), so - exactly like the kill range -
-     *         this is client-attested. Only a player of the room can report their OWN death, and only while the
-     *         game is running. The role is never revealed: the outcome is the same for Crew and Impostor.
-     */
-    function reportExecution(uint256 roomId) external {
-        Room storage r = _rooms[roomId];
-        // PvP: a player may only declare THEMSELF dead; the game goes on for the others.
-        require(r.phase == Phase.Playing || r.phase == Phase.Voting, "Game not running");
-        uint8 slot = _deathActorSlot(roomId);
-        Player storage me = _players[roomId][slot];
-        require(!me.ejected, "Already dead");
-
-        me.ejected = true;
-        _setStatus(me, FHE.asEuint8(0));
-        emit PlayerExecuted(roomId, slot, r.round);
-        if (!r.isSolo) { r.lastCheckpointRound = 0; return; }   // let the room be re-checked in this round
-        // Drop any half-finished decryption request so nothing can resolve the game a second time.
-        delete _pending[roomId];
-        r.pendingKind = PendingKind.None;
-        _finish(roomId, Winner.FriendlyFire);
     }
 
     /**
@@ -207,43 +143,6 @@ abstract contract PlayModule is GameStorage {
             _botTurn(r, ps, b);
         }
         require(done > 0, "Bots already acted");
-    }
-
-    /// @notice Solo and PvP: bots vote at random (encrypted), at most BOTS_PER_TX bots per transaction. All must finish before `tallyVotes`.
-    function runBotVotes(uint256 roomId) external inPhase(roomId, Phase.Voting) {
-        Room storage r = _rooms[roomId];
-        _requireMemberOrOperator(roomId);
-
-        Player[] storage ps = _players[roomId];
-        uint8 done = 0;
-        for (uint8 b = r.humanCount; b < r.totalSlots && done < BOTS_PER_TX; b++) {
-            if (ps[b].hasVoted) continue;
-            ps[b].hasVoted = true;
-            done++;
-            // PvP: bots abstain so only real players decide. Solo: encrypted random ballot.
-            euint8 vote = r.isSolo ? FHE.rem(FHE.randEuint8(128), r.totalSlots) : FHE.asEuint8(NO_TARGET);
-            _accumulateVote(r, ps, ps[b].status, vote);
-        }
-        require(done > 0, "Bots already voted");
-    }
-
-    /// @notice Solo: ONE bot votes the way it ARGUED at the campfire. The client (player wallet or its session wallet) encrypts the bot's
-    ///         ballot exactly like `castShieldedVote` does for a human, so it is still ciphertext on-chain: nobody can read who voted for whom.
-    ///         A dead bot / a bot that abstains submits NO_TARGET, which matches no slot. The client encrypts all the ballots in ONE input proof
-    ///         and sends one tx per bot; bots it does not cover are still filled with encrypted randomness by `runBotVotes`.
-    ///         Only slots that are bots (>= humanCount) can be voted for this way. (Custom error, not a string: the contract is near the 24,576-byte limit.)
-    function castBotVote(
-        uint256 roomId,
-        uint8 bot,
-        externalEuint8 encVote,
-        bytes calldata inputProof
-    ) external inPhase(roomId, Phase.Voting) {
-        Room storage r = _rooms[roomId];
-        _requireMemberOrOperator(roomId);
-        Player[] storage ps = _players[roomId];
-        if (!r.isSolo || bot < r.humanCount || bot >= r.totalSlots || ps[bot].hasVoted) revert BadBotBallots();
-        ps[bot].hasVoted = true;
-        _accumulateVote(r, ps, ps[bot].status, FHE.fromExternal(encVote, inputProof));
     }
 
     /// @notice Bots that have not acted yet this round (0 if the room has no bots / not in the Playing phase).
