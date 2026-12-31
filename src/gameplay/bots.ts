@@ -1,10 +1,10 @@
+import { ccStunned } from "../world/meleeCc";
 import { aiHere } from "../net/state";
 import { entities } from "../world/characters";
 import { BOT_SPEED, seatPos } from "../config";
 import { waypoints } from "../world/nav";
 import { walkTo } from "./walk";
 import { nearestFreeSeat, sit } from "./seats";
-import { openCall } from "./meeting";
 import { warp, inPortal } from "./portal";
 import { UI } from "../story";
 import type { Entity } from "../types";
@@ -19,14 +19,14 @@ function goSeat(e: Entity, dt: number, left: number) {
   const k = nearestFreeSeat(e.x, e.z); if (k < 0) return;
   const p = seatPos(k), dx = p.x - e.x, dz = p.z - e.z, l = Math.hypot(dx, dz);
   if (l >= 0.35 && left < 5) { warp(e); return; }   // kẹt đường: lỗ đen hút về
-  if (l < 0.35) { sit(e, k); if (G.reporter === e.i && !G.call) { G.reporter = -1; openCall(UI.bodyFound, e.i); } return; }
+  if (l < 0.35) { sit(e, k); return; }
   walkTo(e, p.x, p.z, dt, BOT_SPEED * 1.8, 2.5);
 }
 export function updateBots(dt: number) {
   if (G.reporter >= 0 && (entities[G.reporter].dead || entities[G.reporter].out)) { G.reporter = -1; if (!G.call) G.reporting = false; }
   for (const e of entities) {
     if (aiHere(e.i) && (e.dead || e.out || e.stun > 0 || e.seat >= 0)) botHorseLost(e);   // đang cưỡi ngựa mà chết / bị choáng / ngồi ghế → nhả ngựa
-    if (!aiHere(e.i) || e.dead || e.out || e.stun > 0 || e.seat >= 0 || inPortal(e.i)) continue;
+    if (!aiHere(e.i) || e.dead || e.out || e.stun > 0 || ccStunned(e.i) || e.seat >= 0 || inPortal(e.i)) continue;
     if (botHorseUpdate(e, dt)) continue;   // thấy ngựa → chạy lại thu phục → cưỡi → phi → nhảy → xuống (botHorse.ts); họp thì phi về lửa trại
     if (G.call || G.reporter === e.i) { botBombCancel(e.i); goSeat(e, dt, G.call ? G.call.t : 99); continue; }   // có cuộc họp: ai cũng chạy tới lửa trại
     if (busy(e.i)) { botBombCancel(e.i); continue; }   // Bot đang cảnh giác / thù địch do hostile.ts điều khiển

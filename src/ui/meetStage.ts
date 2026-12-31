@@ -107,8 +107,9 @@ function makeTile(i: number): Tile {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
   const def = defOf(SQUAD[i]), s = buildSoldier(def, mat, COLORS[i]);
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0x07090f);
-  scene.add(new THREE.HemisphereLight(0x8fa4d8, 0x2a1a10, 0.85));
-  const fire = new THREE.DirectionalLight(0xff9a4a, 2.4); fire.position.set(0.2, -0.5, 1); scene.add(fire, fire.target);
+  scene.add(new THREE.HemisphereLight(0xcfdcff, 0x3a2a20, 1.15));
+  const key = new THREE.DirectionalLight(0xfff1de, 1.7); key.position.set(0.8, 1.1, 1.4); scene.add(key);   // đèn chính từ trên-trước: thấy rõ khối và chi tiết quân phục
+  const fire = new THREE.DirectionalLight(0xff9a4a, 0.9); fire.position.set(0.2, -0.5, 1); scene.add(fire, fire.target);
   const rim = new THREE.DirectionalLight(0x6f8cff, 1.1); rim.position.set(-1, 0.6, -1); scene.add(rim);
   const back = new THREE.Mesh(new THREE.PlaneGeometry(4, 3), new THREE.MeshBasicMaterial({ map: glow(COLORS[i]), toneMapped: false })); back.position.set(0, 1.35, -0.9); scene.add(back);
   const N = 22, pos = new Float32Array(N * 3); for (let k = 0; k < N; k++) pos.set([(Math.random() - 0.5) * 1.6, Math.random() * 1.4 + 0.6, -0.3 + Math.random() * 0.4], k * 3);
@@ -237,7 +238,7 @@ function pose(t: Tile, now: number) {
   t.g.position.set(sh * 0.5, (emo === "mock" ? Math.abs(Math.sin(tt * 15)) * 0.012 : 0), t.cur.lean * PX * 3.2 * (1 + agit * 0.4));
   t.g.rotation.set(t.cur.lean * 0.05, Math.sin(tt * 0.7 + t.i) * 0.03 + t.cur.yaw * 0.25, 0);
   // đèn lửa chập chờn (nóng giận hơn thì lửa bốc mạnh)
-  t.fire.intensity = 2.3 + Math.sin(tt * 11 + t.i * 2) * 0.35 + Math.sin(tt * 23 + t.i) * 0.2 + agit * 0.5;
+  t.fire.intensity = 0.9 + Math.sin(tt * 11 + t.i * 2) * 0.18 + Math.sin(tt * 23 + t.i) * 0.1 + agit * 0.35;
   arms(t, emo, tt, sp);
   // súng: chỉ hiện trong tay phải khi đang bắn; camera lùi ra để thấy cánh tay giơ cao + tia lửa nòng súng
   if (emo === "gun" && !t.gun) { const g = buildGun("pistol"); g.rotation.x = Math.PI / 2; g.scale.setScalar(1.3); g.position.set(0, -0.1, 0.085); (t.armR.userData.hand as THREE.Object3D).add(g); t.gun = g; setFlash(g, false); }

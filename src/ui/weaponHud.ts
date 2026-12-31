@@ -1,7 +1,7 @@
 import { t } from "../i18n";
 import { $ } from "./dom";
 import { GUNS } from "../config";
-import { W, MV } from "../weaponState";
+import { W, MV, GEAR } from "../weaponState";
 import { G } from "../state";
 import { me } from "../world/characters";
 
@@ -10,10 +10,10 @@ const hud = $("#hud");
 const wp = document.createElement("div"); wp.id = "wp";
 wp.innerHTML = `<div id="wpSlots">${GUNS.map((g, i) => `<u data-i="${i}" title="${t("gun." + g.id)}">${i + 1}</u>`).join("")}<u data-i="${GUNS.length}" title="${t("gun.grenade")}">${GUNS.length + 1}</u></div>
 <div id="wpLine"><span id="wpName"></span><span id="wpAmmo"><b id="wpMag"></b><span id="wpRes"></span></span><span id="wpGren"></span></div>
-<div id="wpHp"><i></i></div><div id="wpRel"><i></i></div>`;
+<div id="wpStat" style="font-size:12px;text-align:right"></div><div id="wpHp"><i></i></div><div id="wpRel"><i></i></div>`;
 hud.appendChild(wp);
 const hit = document.createElement("div"); hit.id = "hit"; hit.innerHTML = "<i></i><i></i><i></i><i></i>"; hud.appendChild(hit);
-const el = { name: $("#wpName"), mag: $("#wpMag"), res: $("#wpRes"), gren: $("#wpGren"), rel: $("#wpRel"), hp: $("#wpHp i"), bar: $("#wpRel i"), slots: [...wp.querySelectorAll<HTMLElement>("#wpSlots u")] };
+const el = { name: $("#wpName"), mag: $("#wpMag"), res: $("#wpRes"), gren: $("#wpGren"), rel: $("#wpRel"), hp: $("#wpHp i"), stat: $("#wpStat"), bar: $("#wpRel i"), slots: [...wp.querySelectorAll<HTMLElement>("#wpSlots u")] };
 let last = "";
 
 export function updateWeaponHud() {
@@ -28,6 +28,7 @@ export function updateWeaponHud() {
     el.gren.textContent = "💣" + W.grenades;
     el.slots.forEach((s, i) => s.classList.toggle("a", i === (W.nade ? GUNS.length : W.cur)));
   }
+  { const s = `❤ ${Math.ceil(W.hp)}/${Math.round(W.maxHp)} · 🛡 ${Math.round(GEAR.def * 100)}%`; if (el.stat.textContent !== s) el.stat.textContent = s; }
   { const f = W.hp / W.maxHp; el.hp.style.width = (f * 100) + "%"; el.hp.style.background = f < 1 / 3 ? "#ff4d4d" : MV.riding ? "#ffd24d" : "#5fe08a"; }   // cưỡi ngựa: máu ×3 (thanh vàng)
   el.rel.style.display = W.reload > 0 && !W.nade ? "block" : "none";
   if (W.reload > 0) el.bar.style.width = (1 - W.reload / W.reloadDur) * 100 + "%";

@@ -6,6 +6,7 @@ import { stations, VENTS } from "../world/map";
 import { KILL_RANGE, NAMES, CAMP_REACH } from "../config";
 import { openMiniGame } from "./minigames";
 import { trySit } from "./meeting";
+import { awakening } from "./awakeState";
 import { checkpoint, afterFriendlyKill, trackAct, dealt, dealingMsg } from "./round";
 import { completeTask, secretAct, reportFriendlyKill } from "../web3/chain";
 import { flashRed, setTasks, updateHud } from "../ui/hud";
@@ -29,7 +30,7 @@ const ventNear = () => VENTS.findIndex((v) => near({ x: v[0], z: v[1] }, 1.8));
 const atCamp = () => !G.ghost && me().seat < 0 && near({ x: 0, z: 0 }, CAMP_REACH);
 
 export function doKill() {
-  if (G.role !== 1 || G.ghost || G.killUsed || G.phase !== "play" || G.mini) return;
+  if (G.role !== 1 || G.ghost || G.killUsed || G.phase !== "play" || G.mini || awakening()) return;
   const t = killTarget(); if (!t) return;
   lethal(t);
 }
@@ -49,7 +50,7 @@ export function friendlyKill(t: { i: number }) {
   afterFriendlyKill(reportFriendlyKill(t.i));   // gom cả loạt bắn rồi kiểm tra thắng thua 1 lần (xem round.ts)
 }
 export function interact() {
-  if (G.phase !== "play" || G.mini || me().seat >= 0) return;
+  if (G.phase !== "play" || G.mini || me().seat >= 0 || awakening()) return;
   if (horseAction()) return;               // cưỡi ngựa: E = xuống ngựa · gần ngựa hoang = thu phục · gần ngựa đã thu phục = lên ngựa
   { const m = me(), dr = doorNear(m.x, m.z, m.y); if (dr) return void toggleDoor(dr); }   // cửa hông nhà thờ: bấm E khi đứng gần để mở / đóng
   if (atCamp()) return void (G.role === null && !NET.on ? toast(dealingMsg()) : trySit());      // ngồi vào ghế quanh lửa trại = gọi họp / tham gia họp
@@ -70,7 +71,7 @@ function doorPrompt() {
 }
 export function refreshPrompt() {
   let p = "";
-  if (G.phase === "play" && !G.mini) {
+  if (G.phase === "play" && !G.mini && !awakening()) {
     if (me().seat >= 0) p = UI.seated;
     else if (horsePrompt()) p = horsePrompt();
     else if (atCamp()) p = G.call ? UI.sitJoin : UI.sitCall;
@@ -80,5 +81,5 @@ export function refreshPrompt() {
     else if (stationNear()) p = TASKS[stationNear()!.type].prompt;
     else if (G.role === 1 && !G.ghost && ventNear() >= 0) p = UI.vent;
   }
-  updateHud(p, G.role === 1 && !G.ghost && !G.killUsed && !!killTarget());
+  updateHud(p, G.role === 1 && !G.ghost && !G.killUsed && !awakening() && !!killTarget());
 }

@@ -40,7 +40,7 @@ function shoot(renderer: THREE.WebGLRenderer, kind: "solo" | "pvp"): string | nu
     } else {
       // hai phe đối mặt quanh đống lửa trong đêm
       nightLook(w, scene);
-      const fire = makeFire(); fire.g.position.set(0, 0, -0.6); fire.g.children.forEach((c) => { if ((c as THREE.Mesh).isMesh && (c as THREE.Mesh).geometry.type === "BoxGeometry" && (c.position.y > 2 || Math.abs(c.position.x) > 2)) c.visible = false; }); scene.add(fire.g);
+      const fire = makeFire(); fire.g.position.set(0, 0, -0.6); fire.g.children.forEach((c) => { if (c.userData.bench) c.visible = false; }); scene.add(fire.g);
       const L = [[-4.4, 0.4, 1], [-3.2, -0.9, 2], [-5.6, -1.0, 3]], R = [[4.4, 0.4, 4], [3.2, -0.9, 5], [5.6, -1.0, 6]];
       const lead = A(0); place(lead, -2.2, 0, 1.4, Math.PI / 2 - 0.25); stand(lead); carry(lead, 0);
       L.forEach(([x, z, i]) => { const a = A(i); place(a, x, 0, z, Math.PI / 2 - 0.2); stand(a); carry(a, 0); });
@@ -55,7 +55,7 @@ function shoot(renderer: THREE.WebGLRenderer, kind: "solo" | "pvp"): string | nu
 }
 
 /* ───── cache: lần mở sau hiện ảnh TỨC THÌ (không dựng lại). Khoá theo quốc gia (lính đại diện đổi theo ngôn ngữ) + phiên bản cảnh. ───── */
-const CK = () => `si_thumbs_v2_${locale.nation}`;
+const CK = () => `si_thumbs_v4_${locale.nation}`;
 /** Đọc đồng bộ từ cache (hoặc null). Dùng để vẽ ảnh ngay trong lần dựng giao diện đầu tiên. */
 export function peekThumbs(): Thumbs | null {
   try { const j = JSON.parse(localStorage.getItem(CK()) || "null"); return j && j.solo && j.pvp ? { solo: j.solo, pvp: j.pvp, live: false } : null; } catch { return null; }

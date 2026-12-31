@@ -7,6 +7,8 @@ import { G } from "../state";
 import { entities, bodies, markDead, me, setAlerts } from "../world/characters";
 import type { Entity } from "../types";
 import { nearestFreeSeat, sit, standAll } from "./seats";
+import { awakening } from "./awakeState";
+import { sync } from "./awakening";
 import { brandSpy, brandHuman, isBranded, isBrandedSlot, beginSweep, armSweep } from "./hostile";
 import { NAMES, NO_TARGET, CALL_SECONDS, CALL_PORTAL_DIST, CAMP_REACH, MEET_SECONDS } from "../config";
 import { warpFar, portalBusy, cancelPortals } from "./portal";
@@ -14,7 +16,7 @@ import { beginTribunal } from "./tribunal";
 import { locale } from "../i18n";
 import { clearCombat } from "./combat";
 import { ctx } from "../web3/context";
-import { openMeetingFast, castVote, fetchStatuses, getRoom, parseEvents, tallyAndFinalize, reportFriendlyKill, setBotPlan, botsCatchUp, asBackupMaster, botsVote } from "../web3/chain";
+import { declareMeeting, openMeetingFast, castVote, fetchStatuses, getRoom, parseEvents, tallyAndFinalize, reportFriendlyKill, setBotPlan, botsCatchUp, asBackupMaster, botsVote } from "../web3/chain";
 import { ensureActed, finish, nextRound, checkpoint, scheduleDummyAct } from "./round";
 import { endBecauseVotedOut } from "./gameover";
 import { splash, hideSplash } from "../ui/hud";
@@ -48,6 +50,7 @@ export function onMeetMsg(m: any) {
   const rd = Number(m.rd);
   if (!NET.on || G.phase !== "play" || keptOutRound !== rd || lastMend === rd || G.round !== rd) return;   // only the machine that stayed outside needs the result
   lastMend = rd; NET.meetUntil = 0;
+  if (m.imp) return void sync();   // the spy was found: the red alert takes over
   const slot = m.ej === null || m.ej === undefined ? null : Number(m.ej), end = m.end === null || m.end === undefined ? null : Number(m.end);
   if (slot === G.slot) { endBecauseVotedOut(!!m.imp, end); return; }
   if (slot !== null && entities[slot]) { const e = entities[slot]; G.dead.add(slot); e.out = true; e.g.visible = false; }
@@ -65,7 +68,11 @@ const chat = (n: string, t: string) => { const c = $("#chat"); c.innerHTML += `<
 
 /** Ai đó ngồi vào ghế quanh lửa trại -> cuộc họp được gọi, mọi người có CALL_SECONDS giây để chạy tới lửa trại và ngồi. Camera + điều khiển của người chơi giữ nguyên. */
 export function openCall(why: string, caller: number, remote = false) {
-  if (G.phase !== "play" || (G.role === null && !NET.on) || G.call) return;
+  if (G.phase !== "play" || (G.role === null && !NET.on) || G.call || awakening()) return;
+  if (caller === G.slot && !remote) {   // my ONE meeting of the match
+    G.callUsed = true;
+    if (!NET.offline) void declareMeeting().catch((e: any) => toast("✗ " + (e.shortMessage || e.message || e)));
+  }
   if (NET.on && !remote) netSend({ t: "call", w: why, c: caller });
   G.call = { why, caller, t: CALL_SECONDS }; G.reporting = true; G.reporter = -1; beat = -1; sfx.siren();
   clearCombat(); clearTimeout(G.scheduleTimer); hide("#mini"); G.mini = false;
@@ -97,9 +104,10 @@ export function cancelCallByShot(victim: Entity, by: Entity): boolean {
 export function remoteCallCancel(victim: number, by: number) { armSweep(by); if (G.call && G.phase === "play") dropCall(victim); }
 /** Người chơi (E) gần lửa trại: ngồi vào ghế trống gần nhất; nếu chưa có cuộc họp thì chính việc ngồi này gọi họp. */
 export function trySit() {
-  const m = me(); if (G.ghost || m.seat >= 0 || G.phase !== "play") return false;
+  const m = me(); if (G.ghost || m.seat >= 0 || G.phase !== "play" || awakening()) return false;
   if (Math.hypot(m.x, m.z) > CAMP_REACH) return false;
   if (isBranded()) { toast(UI.brandedNoSit); return true; }   // đã bị coi là gián điệp: đồng đội không cho ngồi, chỉ có bắn
+  if (!G.call && G.callUsed) { toast(locale.lang === "vi" ? "Bạn đã dùng lượt gọi họp của ván này." : "You already used your one meeting this match."); return true; }
   const k = nearestFreeSeat(m.x, m.z); if (k < 0) return false;
   sit(m, k);
   if (!G.call) openCall(G.bodyKnown ? UI.bodyFound : UI.callMeeting, G.slot);
@@ -298,9 +306,11 @@ async function vote(t: number | null) {
     stopCount();
     const ej = ev.find((x: any) => x.name === "PlayerEjected"), end = ev.find((x: any) => x.name === "GameEnded");
     const slot = ej ? Number(ej.args.slotId) : null;
+    const spyFound = !end && (!!(ej && ej.args.wasImpostor) || Number((await getRoom()).phase) >= 6);
     if (ej && ej.args.wasImpostor) emit({ type: "vote:spyEjected" });
     await trib.resolve(slot, !!(ej && ej.args.wasImpostor)); trib = null;
     if (NET.on) netSend({ t: "mend", rd: G.round, ej: slot, end: end ? Number(end.args.winner) : null, imp: !!(ej && ej.args.wasImpostor) });   // whoever was kept outside learns the result here   // công bố + xử bắn (hoặc "hòa")
+    if (spyFound) { interruptMeeting(); void sync(); return; }   // the spy is not ejected: red alert, then the final fight
     if (slot === G.slot) { endBecauseVotedOut(!!(ej && ej.args.wasImpostor), end ? Number(end.args.winner) : null); return; }   // chính bạn bị xử bắn → GAME OVER, về màn chờ (không chơi tiếp dạng hồn ma)
     if (slot !== null) { const e = entities[slot]; G.dead.add(slot); e.out = true; e.g.visible = false; }
     if (end) finish(Number(end.args.winner)); else nextRound();
@@ -312,6 +322,13 @@ async function vote(t: number | null) {
     $("#mstat").innerHTML = `${UI.voteFail} <button id="rt">${UI.retryVote}</button>`;
     $("#rt").onclick = () => { $("#mstat").textContent = ""; void vote(lastChoice); };
   }
+}
+
+/** The alarm / the end of the match cuts a meeting (or a pending call) short: back to the island. */
+export function interruptMeeting() {
+  if (G.call) { G.call = null; cancelPortals(); $("#callbar").style.display = "none"; setAlerts(() => false, 0); G.reporting = false; G.reporter = -1; standAll(); }
+  if (G.phase !== "meet") return;
+  stopDebate(); unmountStage(); hide("#meet"); hideSplash(); G.phase = "play"; NET.meetUntil = 0; G.reporting = false; G.voted = false; standAll();
 }
 
 function ejectAnimation(slot: number | null, imp: boolean) {

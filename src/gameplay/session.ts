@@ -12,6 +12,8 @@ import { LAND } from "../world/cinePath";
 import { groundAt } from "../world/island";
 import { scheduleDummyAct, checkpoint, awaitDeal } from "./round";
 import { locale } from "../i18n";
+import { beginMatch } from "./awakening";
+import { awakening } from "./awakeState";
 import { playCutscene } from "../ui/cutscene";
 import { resetHorses } from "../world/horses";
 
@@ -47,7 +49,7 @@ export async function startSolo() {
     rebuildForMatch();                                                    // dựng lại 11 lính + tay/súng góc 1 theo ngoại hình
     clearBlood(); resetHorses(); spawnAll();
     entities.forEach((e, i) => { const l = LAND[i]; if (l) { e.x = l.x; e.z = l.z; e.y = groundAt(l.x, l.z); e.px = NaN; e.tx = e.x; e.tz = e.z; } });   // vào game đúng chỗ đã đáp xuống
-    G.phase = "play";
+    G.phase = "play"; G.callUsed = false; beginMatch();
     requestAnimationFrame(() => window.bootLoad?.(false));
     $("#bChk").onclick = () => checkpoint(true);
     const settle = async (p: Promise<0 | 1>) => {
@@ -73,6 +75,6 @@ export function retryButton(again: () => void) {
 }
 /** Trạng thái của chính mình luôn được ACL cho phép -> phát hiện mình bị giết ngay trong lúc chơi. */
 async function pollSelfDeath() {
-  if (G.phase !== "play" || G.ghost) return;
+  if (G.phase !== "play" || G.ghost || awakening()) return;
   try { const [s] = await fetchStatuses([G.slot]); if (s === 0) markDead(G.slot, toast); } catch { /* bỏ qua */ }
 }

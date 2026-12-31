@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { campfireBase, campSeat } from "../world/campfireProps";
+import { buildFlames, flameTime, makeFireDecor, type Tongue } from "../world/flameFx";
 import { buildSoldier, defOf, PX } from "../world/soldier";
 import { attachGun, type GunRig } from "../world/guns";
 import { curlArm, poseFull } from "../world/gunpose";
@@ -132,13 +134,17 @@ export function makeStation() {
   return { g, scr, lbl };
 }
 export function makeFire() {
-  const g = new THREE.Group(), brown = new THREE.MeshStandardMaterial({ color: 0x5a3a1a, roughness: 1 });
-  for (let k = 0; k < 5; k++) { const lg = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.16, 0.16), brown); lg.position.y = 0.1 + (k % 2) * 0.12; lg.rotation.y = (k / 5) * Math.PI; lg.castShadow = true; g.add(lg); }
-  const flames: THREE.Mesh[] = [];
-  for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2, r = k === 5 ? 0 : 0.2; const f = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.7, 0.22), new THREE.MeshBasicMaterial({ color: k & 1 ? 0xffd23f : 0xff7a1a })); f.position.set(Math.cos(a) * r, 0.45, Math.sin(a) * r); g.add(f); flames.push(f); }
+  const base = campfireBase(), g = base.g;
+  const tongues: Tongue[] = [{ x: 0, y: 0.2, z: 0, L: 1.6, W: 0.46, ph: 0.3, sw: 0.16 }];
+  for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2 + 0.4; tongues.push({ x: Math.cos(a) * 0.28, y: 0.18, z: Math.sin(a) * 0.28, L: 0.85 + 0.4 * ((i * 0.37) % 1), W: 0.34, ph: i * 1.37 + 0.9, sw: 0.24, dx: Math.cos(a) * 0.16, dz: Math.sin(a) * 0.16 }); }
+  const fl = buildFlames(tongues); g.add(fl);
+  const decor = makeFireDecor(g as unknown as THREE.Scene, 0, 0, 0, { size: 0.8, sparks: 26, groundR: 3, haloY: 0.95, haloR: 1.5, seed: 5 });
+  let last = 0;
+  fl.onBeforeRender = () => { const t = performance.now() / 1000; flameTime.value = t; base.update(t); decor(t, Math.min(0.05, t - last)); last = t; };
   const light = new THREE.PointLight(0xff9a3a, 6, 14, 2); light.position.y = 1.0; g.add(light);
-  // ghế gỗ quanh lửa
-  for (let k = 0; k < 11; k++) { const a = (k / 11) * Math.PI * 2 + 0.3, lg = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.26, 0.45), brown); lg.position.set(Math.cos(a) * 2.75, 0.13, Math.sin(a) * 2.75); lg.rotation.y = -a + Math.PI / 2; lg.receiveShadow = true; g.add(lg); }
+  // ghế gỗ tròn quanh lửa
+  for (let k = 0; k < 11; k++) { const a = (k / 11) * Math.PI * 2 + 0.3, seat = campSeat(3, 0.3); seat.scale.x = 1.15; seat.position.set(Math.cos(a) * 2.75, 0, Math.sin(a) * 2.75); seat.rotation.y = -a - Math.PI / 2; seat.userData.bench = true; g.add(seat); }
+  const flames: THREE.Mesh[] = [];   // lửa tự động đậy trong shader; giữ trường này cho các cảnh cũ
   return { g, flames, light };
 }
 function makePedestals() {

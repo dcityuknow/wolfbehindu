@@ -2,6 +2,8 @@ import { pauseWorld } from "./bgPause";
 import { t, locale } from "../i18n";
 import { BY_ID, HAIR_COLORS, itemName, itemsOf, SLOT_ICON } from "../profile/catalog";
 import { equip, onProfile, owns, profile } from "../profile/store";
+import { statsOf, statsText } from "../profile/stats";
+import { meleeImage } from "./meleeThumb";
 import { SLOTS, type Item, type Slot } from "../profile/types";
 import { createAvatarView } from "./avatarView";
 import { disposeThumbs, hasThumb, thumb } from "./itemThumb";
@@ -16,15 +18,11 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
 
 let root: HTMLElement | null = null, stop: (() => void) | null = null;
 
-/** Đọc số dư ERC-1155 trên chuỗi (vật phẩm thắng đấu giá / mua ở chợ) → ghi vào hồ sơ; hồ sơ đổi thì kho tự vẽ lại (onProfile). Trước đây chỉ làm khi mở CHỢ nên thắng xong mở kho vẫn không thấy. */
-async function syncChainItems() {
-  try { const m = await import("../web3/market"), { ctx } = await import("../web3/context"); if (ctx.account && m.hasMarket()) await m.myItems(); } catch (e) { console.warn("[wardrobe] chain sync", e); }
-}
 
 export function openWardrobe() {
   if (root) return;
   const resumeWorld = pauseWorld();
-  void syncChainItems();
+  
   let slot: Slot = "outfit", sel: Item | null = null;
   const colorOf = (id?: string) => id?.split(".")[2] ?? "";   // "hair.<kiểu>.<màu>"; rỗng = màu tự nhiên
   let hairColor = colorOf(profile().equipped.hair);
@@ -66,13 +64,18 @@ export function openWardrobe() {
       const sw = el("i", "sw"); sw.style.background = it.preview;
       const pic = el("div", "pic"); pic.append(sw);   // ô màu tạm → thay bằng ảnh 3D thật của item khi chụp xong (cùng ảnh với chợ)
       if (hasThumb(it.slot)) thumb(it, (u) => { const im = el("img"); im.src = u; im.alt = ""; pic.replaceChildren(im); }); else { sw.classList.add("big"); sw.textContent = SLOT_ICON[it.slot]; }
+      const art = it.look.t === "melee" ? meleeImage(it.look.type, it.look.k) : "";
+      if (art) { const im = el("img"); im.src = art; im.alt = ""; pic.replaceChildren(im); }
       b.append(pic, el("span", "", itemName(it, lang())), el("small", "", cur === it.id ? t("wd.equipped") : ""));
+      if (slot === "outfit") { const s = statsOf(it.id); b.append(el("small", "", `🛡${Math.round(s.def * 100)}% ❤+${s.hp}`)); }
       b.onclick = () => { sel = it; draw(); rebuild(); }; return b;
     }));
     info.replaceChildren();
     if (sel && sel.slot === slot && owns(sel.id)) {
       const it = sel;
       info.append(el("b", "", itemName(it, lang())), el("span", `wd-rar r-${it.rarity}`, t("wd.r." + it.rarity)));
+      if (it.look.t === "melee") { const im = el("img"); im.src = meleeImage(it.look.type, it.look.k); im.alt = ""; im.style.height = "180px"; info.append(im); }
+      if (slot === "outfit") info.append(el("div", "wd-note", statsText(statsOf(it.id), lang() === "vi")));
       { const b = el("button", "", cur === it.id ? t("wd.unequip") : t("wd.equip")); b.onclick = () => { equip(slot, cur === it.id ? null : it.id); sel = null; draw(); rebuild(); }; info.append(b); }
     }
     if (slot === "hair" && p.equipped.head) info.append(el("div", "wd-note", t("wd.hairNote")));

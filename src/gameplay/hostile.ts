@@ -1,5 +1,8 @@
+import { ccStunned } from "../world/meleeCc";
 import { NET, aiHere, isMaster, isHuman } from "../net/state";
 import { netSend } from "../net/net";
+import { AW } from "./awakeState";
+import { silentDeath } from "./awakening";
 import { hitPlayer } from "../world/hitreact";
 import { emit } from "../events";
 import { playBark } from "../meetVoice";
@@ -15,7 +18,8 @@ import { tracer } from "../world/fx";
 import { sfx } from "../audio";
 import { musicCombat } from "../music";
 import { GUNS, COMBAT, BOT_SPEED, type GunDef, type GunId } from "../config";
-import { W } from "../weaponState";
+import { W, GEAR } from "../weaponState";
+import { reduced } from "../profile/stats";
 import { G } from "../state";
 import { flashRed } from "../ui/hud";
 
@@ -141,7 +145,7 @@ let lastFire = -99, shotYaw = NaN, shotPitch = 0, shotT = -99;
 const angDiff = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 /** Bot `e` chuyển sang tìm kiếm. hurt = chính nó bị bắn trúng / đạn sượt qua (→ thấy người bắn là bắn trả ngay). */
 function alertBot(e: Entity, hurt: boolean) {
-  const m = ms[e.i]; if (e.dead || e.out || e.stun > 0 || !aiHere(e.i) || G.call) return;
+  const m = ms[e.i]; if (e.dead || e.out || e.stun > 0 || ccStunned(e.i) || !aiHere(e.i) || G.call) return;
   if (m.mood === 2 || m.mood === 5) return;       // đang đánh nhau rồi / đang quét quanh
   if (m.mood === 1) { if (hurt) m.hurt = true; return; }   // đang chĩa súng cảnh cáo: đã nhìn thẳng người chơi
   const fresh = clock - shotT < SEARCH.hintWindow;
@@ -321,17 +325,24 @@ function clear(e: Entity, p: Entity) {
 const gunOf = (e: Entity): GunDef => { const r = e.g.userData.gunRig as GunRig; return GUNS.find((g) => g.id === r.cur) ?? GUNS[1]; };
 
 export function hurtPlayer(d: number, from: { x: number; z: number } | null = null, blast = false) {
-  if (G.phase !== "play" || (G.role === null && !NET.on) || W.hp <= 0) return;
+  if (G.phase !== "play" || (G.role === null && !NET.on) || W.hp <= 0 || AW.mode === "alarm") return;
+  d = reduced(d, GEAR);   // áo quần giảm sát thương
   W.hp = Math.max(0, W.hp - d); flashRed(d); musicCombat();
   hitPlayer(me(), from, d, blast);   // giật camera / súng / avatar theo vùng trúng + nhớ hướng đạn cho cảnh chết
+  if (W.hp <= 0 && AW.mode === "boss") return void AW.selfDown();
   if (W.hp <= 0) { if (NET.on) { if (COMBAT.pvpLethal) { NET.gunDeath = true; markDead(G.slot, toast); } else { const m = me(); if (m.stun <= 0) { m.stun = COMBAT.stunTime; m.hp = 0; } } } else executed(branded ? ENDING.absent : ENDING.shot); }   // PvP: bị hạ = ngất tạm, không phải chết
 }
 /** Out of health: the squad executes you. Game over right now; the death is written to the contract. */
 function executed(S: { title: string; crew: string; spy: string; over: string } = ENDING.shot) {
+  if (G.role === 1) {   // the spy is shot dead: not over yet — the chain raises the alarm and he may awaken
+    silentDeath(); wanted.style.display = "none";
+    void reportExecution().catch((e: any) => toast("✗ " + (e.shortMessage || e.message || e)));
+    return;
+  }
   const fall = G.phase === "play";   // vắng mặt buổi họp (exile) thì không có cảnh ngã
   G.phase = "end"; G.call = null; clearTimeout(G.scheduleTimer); document.exitPointerLock(); wanted.style.display = "none";
   void deathFlow({
-    title: S.title, desc: (G.role === 1 ? S.spy : S.crew) + `<br><br><b>${S.over}</b>`, fall,
+    title: S.title, desc: S.crew + `<br><br><b>${S.over}</b>`, fall,
     record: recordDeath, recording: UI.chainRecording, done: (h) => UI.chainDone(h), doneRadio: false, fail: UI.chainFail, retry: UI.retry,
   });
 }

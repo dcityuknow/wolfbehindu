@@ -1,3 +1,4 @@
+import { lookOfEntity } from "../profile/apply";
 import * as THREE from "three";
 import LINES from "../config/tribunalLines.json";
 import { scene, camera } from "../world/scene";
@@ -463,9 +464,9 @@ export function beginTribunal(): Tribunal {
     flash(); hooks.shake(0.7); bare.face(F(1, 2)); void spy;
     squad.forEach((e, k) => setTimeout(() => {
       const u = e.g.userData, gid = e.i === G.slot ? GUNS[W.cur].id : (u.gunId as string), model = u.gunRig?.models?.[gid] as THREE.Object3D | undefined;
-      e.kick = 1; if (model) { model.updateWorldMatrix(true, false); MZ.copy(model.userData.muzzle as THREE.Vector3).applyMatrix4(model.matrixWorld); setFlash(model, true); setTimeout(() => setFlash(model, false), 90); } else MZ.set(e.x, e.y + 1.4, e.z);
+      e.kick = 1; if (model) { model.updateWorldMatrix(true, false); MZ.copy(model.userData.muzzle as THREE.Vector3).applyMatrix4(model.matrixWorld); setFlash(model, true, lookOfEntity(e.i).trail ?? null); setTimeout(() => setFlash(model, false), 90); } else MZ.set(e.x, e.y + 1.4, e.z);
       T.copy(chest).add(V3((Math.random() - 0.5) * 0.35, (Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.2));
-      tracer(MZ, T); burst(T, "blood", 8, 3, 0.07, 0.7, 1.2); sfx.shot(gid === "sniper" ? "sniper" : "rifle", 1); if (k === 0) sfx.hit();
+      tracer(MZ, T, lookOfEntity(e.i).trail); burst(T, "blood", 8, 3, 0.07, 0.7, 1.2); sfx.shot(gid === "sniper" ? "sniper" : "rifle", 1); if (k === 0) sfx.hit();
       burst(V3(spot.x - tree.ux * 0.5, T.y, spot.z - tree.uz * 0.5), "dust", 3, 2, 0.07, 0.5, 0.6);
     }, k * 45 + Math.random() * 50));
     await wait(0.5); sfx.kill(); bare.face(F(0, 0)); bare.face(2);

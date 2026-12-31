@@ -1,3 +1,4 @@
+import { myLook } from "../profile/apply";
 import { playBark } from "../meetVoice";
 import { emit } from "../events";
 import { t } from "../i18n";
@@ -5,7 +6,10 @@ import * as THREE from "three";
 import { locale } from "../i18n";
 import { G } from "../state";
 import { GUNS, GRENADE, COMBAT, SWAP, type GunId } from "../config";
-import { W, M, MV, refillAmmo, resetNade } from "../weaponState";
+import { W, M, MV, GEAR, baseMaxHp, refillAmmo, resetNade } from "../weaponState";
+import { HORSE } from "../world/horses";
+import { reduced, statsOf } from "../profile/stats";
+import { lookOfEntity } from "../profile/apply";
 import { entities, me, suitMat, layEntity, reviveEntity, markDead } from "../world/characters";
 import { rig, muzzleWorld, magWorld, nadeWorld, firstNow, viewGuns } from "../world/camera";
 import { camera, scene, canvasEl } from "../world/scene";
@@ -22,12 +26,18 @@ import { digCrater } from "../world/terrain";
 import { igniteBlast } from "../world/fire";
 import { buildGrenade } from "../world/guns";
 import { sfx } from "../audio";
+import { applyCc, ccStunned, resetCc } from "../world/meleeCc";
+import { MEL, MELEE, COMBO, SKILL2 } from "./melee";
+import { sparks } from "../world/meleeVfx";
+import { hitFx } from "../world/meleeSkills";
+import { meleeFx } from "./meleeView";
 import { toast } from "../ui/dom";
 import { hitMark } from "../ui/weaponHud";
 import { keys } from "../input";
 import { onFriendlyHit, hostileReset, hurtPlayer, onPlayerShot } from "./hostile";
 import { NET, netDriven, isHuman, aiHere, isMaster } from "../net/state";
 import { netFire, netSend } from "../net/net";
+import { AW } from "./awakeState";
 import { classifyHit, classifyBlast, reactHit, type HitInfo } from "../world/hitreact";
 import { horseRay, hitHorse, blastHorses } from "../world/horses";
 import type { Entity } from "../types";
@@ -37,12 +47,12 @@ import type { Entity } from "../types";
  * Rules: a teammate who runs out of health is DEAD FOR GOOD (recorded on-chain via reportFriendlyKill) — no reviving.
  * Riêng GIÁN ĐIỆP: phát hạ gục đầu tiên mỗi lượt là ám sát thật (hooks.lethal → actions.ts → contract), dùng chung hạn mức 1 lần/lượt với phím Q.
  */
-export const hooks = { lethal: (_e: Entity) => {}, friendlyKill: (_e: Entity) => {}, shake: (_v: number) => {}, callShot: (_victim: Entity, _by: Entity): boolean => false };   // main.ts gán (tránh import vòng với actions.ts)
+export const hooks = { botDown: (_i: number) => {}, lethal: (_e: Entity) => {}, friendlyKill: (_e: Entity) => {}, shake: (_v: number) => {}, callShot: (_victim: Entity, _by: Entity): boolean => false };   // main.ts gán (tránh import vòng với actions.ts)
 
 const O = new THREE.Vector3(), D = new THREE.Vector3(), MZ = new THREE.Vector3(), P = new THREE.Vector3(), T = new THREE.Vector3(), U = new THREE.Vector3();
 const rc = new THREE.Raycaster();
 let relPrev = 0, wasBusy = false;
-const playing = () => G.phase === "play" && !G.mini && !G.ghost && me().stun <= 0 && me().seat < 0 && !(NET.on && NET.meetUntil > Date.now());   // ngồi họp quanh lửa: tay không, không bắn / nạp / đổi súng / ném lựu đạn
+const playing = () => G.phase === "play" && !G.mini && !G.ghost && me().stun <= 0 && !ccStunned(G.slot) && me().seat < 0 && !(NET.on && NET.meetUntil > Date.now());   // ngồi họp quanh lửa: tay không, không bắn / nạp / đổi súng / ném lựu đạn
 const canAim = () => rig.locked;
 /** Hai tay bận: đang lăn hoặc đang bơi (di chuyển) thì không bắn / nạp / ném lựu đạn. Đứng yên trên nước vẫn bắn được. */
 const busy = () => MV.roll > 0 || MV.swimming;
@@ -99,7 +109,7 @@ function pvpDamage(e: Entity, dmg: number, head: boolean, hit: HitInfo | null) {
   if (netDriven(e.i)) {   // soldier simulated elsewhere: tell its owner (human victim, or the bot master)
     hitMark(head ? 2 : 1);
     e.g.userData.face?.(1); e.g.userData.painT = 0.8; if (hit) reactHit(e, hit);   // PvP: I see the soldier flinch right away (the owner machine runs the real reaction)
-    if (G.role === 1 && !G.killUsed && !G.ghost && G.phase === "play" && e.hp - dmg <= 0) { hooks.lethal(e); return; }
+    if (G.role === 1 && !G.killUsed && !G.ghost && G.phase === "play" && e.hp - (isHuman(e.i) ? reduced(dmg, statsOf(lookOfEntity(e.i).outfit)) : dmg) <= 0) { hooks.lethal(e); return; }
     const m = me(); netSend({ t: "h", v: e.i, d: Math.round(dmg), hd: head ? 1 : 0, fx: Math.round(m.x * 10) / 10, fz: Math.round(m.z * 10) / 10 });
     return;
   }
@@ -108,24 +118,28 @@ function pvpDamage(e: Entity, dmg: number, head: boolean, hit: HitInfo | null) {
 /** bot do máy này điều khiển bị trúng (từ chính mình hoặc từ tin nhắn của máy khác) */
 export function applyHit(e: Entity, dmg: number, head: boolean, hit: HitInfo | null, mine: boolean, shooter: Entity = me()) {
   if (e.stun > 0 || e.dead || e.out) return;
+  if (AW.mode !== "none") return;   // alarm: cease fire · final fight: netHurtBot / damageEntity route it
   e.hp -= dmg; e.flash = 0.18; e.g.userData.painT = 0.8; if (hit) e.g.userData.lastHit = { info: hit, at: performance.now() };
   const callCut = hooks.callShot(e, shooter);   // PvP: bot bị bắn lúc đang chờ họp → hủy họp (master quyết định, báo cho các máy khác)
   if (e.hp > 0) { e.g.userData.face?.(1); if (hit) reactHit(e, hit); if (aiHere(e.i) && !callCut) onFriendlyHit(e, shooter); return; }   // PvP: same reaction as solo — flinch, "WHY YOU SHOT ME??", aim back / hunt the shooter
   hitMark(3);
   if (mine && G.role === 1 && !G.killUsed && !G.ghost && G.phase === "play") { hooks.lethal(e); return; }
   e.hp = 0;
-  if (NET.on && COMBAT.pvpLethal) { markDead(e.i, toast); netSend({ t: "kill", v: e.i }); return; }   // PvP: a soldier run by the AI dies for real too; every machine hears "kill" and lays the body down
+  if (NET.on && COMBAT.pvpLethal) { markDead(e.i, toast); netSend({ t: "kill", v: e.i }); hooks.botDown(e.i); return; }   // PvP: a soldier run by the AI dies for real too; every machine hears "kill" and lays the body down
   e.stun = COMBAT.stunTime; layEntity(e);
 }
 export function netHurtBot(i: number, d: number, head: boolean, from = -1, fx = NaN, fz = NaN) {
   const e = entities[i]; if (!e || netDriven(i)) return;
   if (NET.on && NET.meetUntil > Date.now()) return;   // a meeting is running: the soldiers at the fire cannot be hurt
   const sh = from >= 0 && entities[from] ? entities[from] : me();
+  if (AW.mode === "boss") return void AW.damage(i, d, sh.i);
   const hit = Number.isFinite(fx) && Number.isFinite(fz) ? classifyHit(e, { x: e.x, y: e.y + (head ? 1.6 : 1.1), z: e.z }, { x: e.x - fx, z: e.z - fz }, head, d) : null;   // bullet flew from the shooter to the victim
   applyHit(e, d, head, hit, false, sh);
 }
 function damageEntity(e: Entity, dmg: number, head: boolean, hit: HitInfo | null = null) {
   if ((G.role === null && !NET.on) || e.stun > 0 || e.dead || e.out) return;   // chưa chia vai: đạn không gây sát thương (chưa ghi được lên chuỗi)
+  if (AW.mode === "alarm") return;
+  if (AW.mode === "boss") { e.flash = 0.18; sfx.hit(); hitMark(head ? 2 : 1); return void AW.damage(e.i, AW.boss === G.slot ? dmg * 1.6 : dmg, G.slot); }
   if (NET.on) return pvpDamage(e, dmg, head, hit);
   e.hp -= dmg; e.flash = 0.18; sfx.hit();
   const callCut = hooks.callShot(e, me());   // đang chờ họp mà bắn bot → hủy họp, cả đội quét quanh tìm người bắn (xem meeting.ts)
@@ -162,7 +176,7 @@ function fire() {
     }
     O.copy(o0); r.t += off; P.copy(O).addScaledVector(D, r.t);
     if (r.kind === "wall" && r.brk) { const ev = breakHit(r.brk, P, D, bpow); if (ev) bevs.push(ev); }   // ghế gãy / lớp kính cuối
-    tracer(MZ, P); if (trailActive() && k === 0) burst(MZ, "zap", 7, 3.2, 0.035, 0.28, 0.6);   // tia lửa tóe ra ở nòng, cùng màu vệt đạn
+    tracer(MZ, P, myLook().trail); if (trailActive() && k === 0) burst(MZ, "zap", 7, 3.2, 0.035, 0.28, 0.6);   // tia lửa tóe ra ở nòng, cùng màu vệt đạn
     if (NET.on) netFire(W.cur, MZ, P, r.e || r.horse ? "b" : r.kind === "water" ? "w" : r.kind === "ground" ? "d" : r.kind === "wall" ? "s" : "", r.tree && r.tbox ? { t: r.tree, tb: r.tbox, dir: D, n: HN, power: Math.max(0.5, g.dmg / 30) } : undefined, bevs);
     onPlayerShot(O, D, r.t);   // bot bị trúng / thấy đường đạn thì nhìn quanh tìm người bắn
     if (r.e) {
@@ -201,6 +215,11 @@ function finishReload() {
 /** Đổi súng (phím 1-3 / lăn chuột): thời gian rút súng từ lưng / hông = stow (cất súng cũ) + reach (tay vươn) + draw·0.55 — chưa xong thì chưa bắn / nạp được. Phím 4 = lựu đạn. */
 export function selectWeapon(i: number) {
   if (!playing()) return;
+  if (i === GUNS.length + 1) {   // phím 5: rút vũ khí cận chiến, bấm tiếp để đổi loại
+    if (MEL.on) MEL.i = (MEL.i + 1) % MELEE.length;
+    MEL.on = true; MEL.hit = MEL.skill = false; resetNade(); W.reload = 0; W.ads = false; M.left = M.right = false; sfx.swap(); return;
+  }
+  MEL.on = false;
   if (i === GUNS.length) return void equipNade(false);
   if (i < 0 || i >= GUNS.length) return;
   if (W.nade) {                                  // đang cầm lựu đạn: chưa giật chốt / đang ném thì không đổi
@@ -229,7 +248,8 @@ function equipNade(quick: boolean) {
 }
 /** Về lại súng (xong ném / hết lựu đạn / bị gián đoạn): rút súng từ dây đeo. */
 function leaveNade() { resetNade(); W.lock = SWAP.reach + SWAP.draw * 0.55; W.swapT = 1; }
-export function throwGrenade() { equipNade(true); }   // phím G
+export function throwGrenade() {
+  MEL.on = false; equipNade(true); }   // phím G
 
 /** Câu thoại khi ném lựu đạn: hiện chữ + đọc thành tiếng (Web Speech API, giọng tiếng Anh) — cách làm của game tham khảo. */
 const GREN_LINE = "Zama fire in the hole";
@@ -308,6 +328,7 @@ function explode(p: THREE.Vector3, water = false, bot = false, remote = false) {
       hooks.shake(0.5); hurtPlayer(dmg, p, true);
     }
   }
+  if (AW.mode === "alarm") return;
   if (NET.on && !bot && !remote && G.call && G.phase === "play") {   // PvP: lựu đạn của MÌNH nổ trúng người chơi khác lúc đang chờ họp → hủy họp (người đó tự tính sát thương trên máy họ)
     const hv = entities.find((e) => e.i !== G.slot && isHuman(e.i) && !e.dead && !e.out && T.set(e.x, e.y + 0.9, e.z).distanceTo(p) < GRENADE.radius);
     if (hv) { if (isMaster()) hooks.callShot(hv, me()); else netSend({ t: "cshot", v: hv.i }); }
@@ -362,6 +383,98 @@ function updateGrenades(dt: number) {
 }
 
 /* ───────────── Cập nhật mỗi frame ───────────── */
+/* ───────────── Cận chiến ───────────── */
+/** Chém mọi mục tiêu trong tầm `reach`, góc `arc` quanh hướng nhìn (không xuyên tường). Trả về tổng sát thương đã gây. */
+/** khống chế kèm theo đòn đang đánh: [giây choáng, hất tung 0/1] */
+let ccOn = [0, 0];
+function withCc(stun: number, air: number, fn: () => void) { ccOn = [stun, air]; fn(); ccOn = [0, 0]; }
+function strike(yaw: number, reach: number, arc: number, dmg: number, pull = false, push = 0): number {
+  const m = me(), fx = Math.sin(yaw), fz = Math.cos(yaw); let total = 0;
+  dmg = Math.round(dmg * (1 + MEL.power * 0.6));   // tụ lực: tối đa +60%
+  for (const e of entities) {
+    if (e.i === G.slot || e.dead || e.out || e.stun > 0) continue;
+    const dx = e.x - m.x, dz = e.z - m.z, d = Math.hypot(dx, dz);
+    if (d > reach || Math.abs(e.y - m.y) > 2.2 || (d > 0.5 && (dx * fx + dz * fz) / d < arc)) continue;
+    T.set(m.x, m.y + 1.2, m.z); U.set(dx, e.y - m.y, dz).normalize(); rc.set(T, U); rc.far = d;
+    if (intersectWalls(rc).length) continue;
+    if (pull && d > 1.6) { const x = m.x + (dx / d) * 1.4, z = m.z + (dz / d) * 1.4; if (walkable(x, z)) { e.x = x; e.z = z; if (NET.on) netSend({ t: "mp", v: e.i, x, z }); } }
+    if (push && d > 0.1) { const x = e.x + (dx / d) * push, z = e.z + (dz / d) * push; if (walkable(x, z) && walkable((x + e.x) / 2, (z + e.z) / 2)) { e.x = x; e.z = z; if (NET.on) netSend({ t: "mp", v: e.i, x, z }); } }
+    if (ccOn[0]) { applyCc(e.i, ccOn[0], ccOn[1]); if (NET.on) netSend({ t: "cc", v: e.i, s: ccOn[0], u: ccOn[1] }); }
+    total += Math.min(dmg, Math.max(0, e.hp));
+    const heavy = dmg >= 55; hitFx(P.set(e.x, e.y + 1.2, e.z), MELEE[MEL.i].color);
+    hooks.shake(heavy ? 0.3 : 0.1); MEL.stop = heavy ? 0.1 : 0.05; sfx.meleeHit(MEL.i, heavy, AW.mode === "boss" || (lookOfEntity(e.i).def.hat as { kind?: string } | undefined)?.kind === "item");
+    impact(P.set(e.x, e.y + 1.2, e.z), "blood"); damageEntity(e, dmg, false, classifyHit(e, P, U, false, dmg));
+  }
+  return total;
+}
+/* đòn nhiều nhịp + chảy máu: hàng đợi theo thời gian game */
+const later: { t: number; fn: () => void }[] = [];
+const after = (t: number, fn: () => void) => later.push({ t, fn });
+function bleed(yaw: number, r: number, ticks: number, dmg: number) {
+  const m = me(), hurt = entities.filter((e) => e.i !== G.slot && !e.dead && !e.out && e.stun <= 0 && Math.hypot(e.x - m.x, e.z - m.z) <= r && Math.abs(e.y - m.y) <= 2.2);
+  for (let k = 1; k <= ticks; k++) after(k * 0.6, () => { for (const e of hurt) if (!e.dead && !e.out && e.stun <= 0) { impact(P.set(e.x, e.y + 1.2, e.z), "blood"); damageEntity(e, dmg, false, null); } });
+}
+function meleeSkill2(yaw: number) {
+  const id = MELEE[MEL.i].id;
+  if (id === "sword") [0.2, 0.45, 0.7].forEach((t, k) => after(t, () => withCc(k === 2 ? 1 : 0, 0, () => strike(yaw, 5, -1, 22, false, k === 2 ? 1.5 : 0))));
+  else if (id === "dao") after(0.15, () => withCc(1, 1, () => strike(yaw, 6, 0.7, 70, false, 2.5)));
+  else if (id === "scythe") { bleed(yaw, 4.5, 4, 8); strike(yaw, 4.5, -1, 35); }
+  else if (id === "dagger") { bleed(yaw, 2.8, 3, 6); for (let k = 0; k < 6; k++) after(k * 0.1, () => strike(yaw, 2.8, -1, 14)); }
+  else withCc(1, 1, () => strike(yaw, 4, -1, 40, false, 3));
+}
+function meleeSkill(yaw: number) {
+  const w = MELEE[MEL.i], m = me(), y = m.y + 1.1, fx = Math.sin(yaw), fz = Math.cos(yaw);
+  if (w.id === "sword") { strike(yaw, 13, 0.93, 60); }
+  else if (w.id === "dao") { strike(yaw, 4.2, -1, 75); }
+  else if (w.id === "scythe") {
+    const got = strike(yaw, 6, 0, 55, true);
+    W.hp = Math.min(W.maxHp, W.hp + got * 0.35);   // hút máu
+  } else {   // dao găm: áp sát mục tiêu gần nhất · thương: lao thẳng, đâm mọi thứ trên đường
+    const dash = w.id === "spear" ? 6 : 9;
+    let go = 0;
+    if (w.id === "spear") strike(yaw, dash + 1.5, 0.95, 65);
+    for (let s = 0.5; s <= dash && !MV.riding; s += 0.5) {
+      const x = m.x + fx * s, z = m.z + fz * s;
+      T.set(m.x, m.y + 1, m.z); U.set(fx, 0, fz); rc.set(T, U); rc.far = s;
+      if (!walkable(x, z) || intersectWalls(rc).length) break;
+      go = s;
+      if (w.id === "dagger" && entities.some((e) => e.i !== G.slot && !e.dead && !e.out && Math.hypot(e.x - x, e.z - z) < 1.3)) break;
+    }
+    if (go) { m.x += fx * go; m.z += fz * go; m.y = Math.max(m.y, groundAt(m.x, m.z)); m.px = NaN; }
+    if (w.id === "dagger") strike(yaw, 2.4, -0.2, 90);
+   
+  }
+}
+function showMelee(k: number, yaw: number) {
+  const m = me(), y = m.y + 1.1;
+  meleeFx(MEL.i, k, m.x, y, m.z, yaw);
+  if (k > 0) hooks.shake(0.45);
+  if (NET.on) netSend({ t: "ml", i: MEL.i, k, x: m.x, y, z: m.z, yw: yaw });
+}
+function updateMeleeAttack(dt: number, ok: boolean) {
+  MEL.cd = Math.max(0, MEL.cd - dt); MEL.chain = Math.max(0, MEL.chain - dt);
+  if (MEL.stop > 0) MEL.stop -= dt; else MEL.swing = Math.max(0, MEL.swing - dt * 4);   // hitstop: khựng nhát vung
+  MEL.cd2.forEach((c, i) => (MEL.cd2[i] = Math.max(0, c - dt)));
+  if (!ok) { later.length = 0; MEL.charge = 0; }
+  if (MEL.charge > 0 && !MEL.skill) {
+    const before = MEL.charge; MEL.charge = Math.min(1.2, before + dt);
+    if (Math.floor(before * 5) !== Math.floor(MEL.charge * 5)) { const m = me(); sparks(P.set(m.x, m.y + 0.8, m.z), MELEE[MEL.i].color, 10, 2, 0.4, -4); }
+  }
+  for (let i = later.length - 1; i >= 0; i--) if ((later[i].t -= dt) <= 0) later.splice(i, 1)[0].fn();
+  MEL.skillCd.forEach((c, i) => (MEL.skillCd[i] = Math.max(0, c - dt)));
+  const { hit, skill, skill2 } = MEL; MEL.hit = MEL.skill = MEL.skill2 = false;
+  if (!MEL.on || !ok || busy() || (!hit && !skill && !skill2) || disarmed()) return;
+  const w = MELEE[MEL.i], d = camera.getWorldDirection(U), yaw = Math.atan2(d.x, d.z), m = me();
+  if (skill && MEL.skillCd[MEL.i] <= 0) { MEL.skillCd[MEL.i] = w.cd; MEL.swing = 1; W.aimT = 0.6; MEL.power = Math.min(1, MEL.charge / 1.2); MEL.charge = 0; const full = MEL.power >= 1;
+    withCc(full ? 1.2 : 0, 0, () => meleeSkill(yaw)); MEL.power = 0; showMelee(full ? 3 : 1, yaw); }
+  else if (skill2 && MEL.cd2[MEL.i] <= 0) { MEL.cd2[MEL.i] = SKILL2[MEL.i].cd; MEL.swing = 1; W.aimT = 0.6; showMelee(2, yaw); meleeSkill2(yaw); }
+  else if (hit && MEL.cd <= 0) {
+    MEL.step = MEL.chain > 0 ? (MEL.step + 1) % COMBO[MEL.i].length : 0;
+    const [, , , dm, rm, cm, push] = COMBO[MEL.i][MEL.step];
+    MEL.cd = cm / w.rate; MEL.chain = MEL.cd + 0.5; MEL.swing = 1; showMelee(-MEL.step, yaw); strike(yaw, w.reach * rm, w.arc, Math.round(w.dmg * dm), false, push);
+  }
+}
+
 export function updateCombat(dt: number) {
   const m = me(), ok = playing();
   W.cd = Math.max(0, W.cd - dt); W.grenCd = Math.max(0, W.grenCd - dt); W.swapT = Math.max(0, W.swapT - dt * 4); W.lock = Math.max(0, W.lock - dt);
@@ -381,9 +494,10 @@ export function updateCombat(dt: number) {
   const g = GUNS[W.cur];
   if (BOMB.active) M.left = M.pressed = false;   // cảnh bom đang chiếu: không bắn súng / ném lựu đạn
   if (ok && canAim() && busy() && M.pressed) busyHint();
-  if (ok && canAim() && !busy() && !W.nade && W.lock <= 0 && W.reload <= 0 && W.cd <= 0 && (g.auto ? M.left : M.pressed) && !disarmed()) {
+  if (ok && canAim() && !busy() && !W.nade && !MEL.on && W.lock <= 0 && W.reload <= 0 && W.cd <= 0 && (g.auto ? M.left : M.pressed) && !disarmed()) {
     if (W.ammo[W.cur] > 0) fire(); else { if (M.pressed) sfx.empty(); startReload(); }
   }
+  updateMeleeAttack(dt, ok);
   updateNade(dt, ok);
   M.pressed = false;
 
@@ -391,8 +505,8 @@ export function updateCombat(dt: number) {
   m.aim += ((W.aimT > 0 ? 1 : 0) - m.aim) * Math.min(1, dt * 9);
   m.pitch = rig.pitch; m.kick = W.kick; m.rel = W.reload > 0 ? Math.sin(Math.PI * (1 - W.reload / W.reloadDur)) : 0;
   const fl = W.flashT > 0, gr = gunRig(), fp = firstNow();
-  viewGuns.forEach((v, i) => setFlash(v, fl && i === W.cur && fp));
-  for (const k of Object.keys(gr.models) as GunId[]) setFlash(gr.models[k], fl && !fp && k === GUNS[W.cur].id);
+  viewGuns.forEach((v, i) => setFlash(v, fl && i === W.cur && fp, myLook().trail ?? null));
+  for (const k of Object.keys(gr.models) as GunId[]) setFlash(gr.models[k], fl && !fp && k === GUNS[W.cur].id, myLook().trail ?? null);
 
   updateEntities(dt); updateGrenades(dt);
 }
@@ -422,11 +536,16 @@ export function clearCombat() {
 /** Lượt mới: hồi máu, nạp đầy đạn + lựu đạn. */
 export function resetRound() {
   clearCombat(); for (const e of entities) { e.hp = COMBAT.botHp; e.flash = 0; }
+  Object.assign(GEAR, statsOf(lookOfEntity(G.slot).outfit));
+  W.maxHp = baseMaxHp() * (MV.riding ? HORSE.hpMul : 1);
   refillAmmo();
+  MEL.cd = 0; MEL.skillCd.fill(0); MEL.cd2.fill(0); MEL.chain = 0; later.length = 0; MEL.charge = 0; resetCc();
 }
 
 export function initCombat() {
-  canvasEl.addEventListener("mousedown", (e) => { if (BOMB.active) return; if (e.button === 0) { M.left = true; M.pressed = true; } if (e.button === 2) M.right = true; });
+  addEventListener("keydown", (e) => { if (e.code === "KeyT" && !e.repeat && MEL.on && !(e.target instanceof HTMLInputElement)) MEL.skill2 = true; });
+  addEventListener("mouseup", (e) => { if (e.button === 2 && MEL.charge > 0) MEL.skill = true; });
+  canvasEl.addEventListener("mousedown", (e) => { if (BOMB.active) return; if (MEL.on) { if (e.button === 0) MEL.hit = true; if (e.button === 2 && MEL.skillCd[MEL.i] <= 0) MEL.charge = 0.001; return; } if (e.button === 0) { M.left = true; M.pressed = true; } if (e.button === 2) M.right = true; });
   addEventListener("mouseup", (e) => { if (e.button === 0) M.left = false; if (e.button === 2) M.right = false; });
   canvasEl.addEventListener("contextmenu", (e) => e.preventDefault());
   addEventListener("mousemove", (e) => { M.x = e.clientX; M.y = e.clientY; });

@@ -48,12 +48,6 @@ const voting = () => `<section class="tk-ch" data-ch="3"><div class="tk-wrap">${
  <div class="tk-vs two"><div class="ok"><small>${t("tk.v.pub")}</small><b>${t("tk.v.pubb")}</b></div><div><small>${t("tk.v.hid")}</small><code>${t("tk.v.hidb")}</code></div></div></div></div></div></section>`;
 
 /* ── 4 · chợ ── */
-const market = () => `<section class="tk-ch" data-ch="4"><div class="tk-wrap">${head("m", 4)}
- <div class="tk-split"><ol class="tk-steps">${step("tk.m", 1, "🔒")}${step("tk.m", 2, "🪙")}${step("tk.m", 3, "🏁")}${step("tk.m", 4, "🏆")}</ol>
- <div class="tk-vis"><div class="tk-3d" data-scene="4"></div>
- </div></div></section>`;
-
-/* ── 5 · tổng kết ── */
 const summary = () => `<section class="tk-ch" data-ch="5"><div class="tk-wrap">${head("s", 5)}
  <div class="tk-3d sm" data-scene="5"></div>
  <div class="tk-cmp"><div class="pub"><h3>${t("tk.s.vis")}</h3><ul>${[1, 2, 3, 4].map((i) => `<li>${t(`tk.s.v${i}`)}</li>`).join("")}</ul></div><div class="enc"><h3>${t("tk.s.enc")}</h3><ul>${[1, 2, 3, 4].map((i) => `<li>${t(`tk.s.e${i}`)}</li>`).join("")}</ul></div></div>
@@ -76,16 +70,16 @@ function rain(cv: HTMLCanvasElement, alive: () => boolean) {
 export function mountTech(openBtn: HTMLElement) {
   let resumeWorld: (() => void) | null = null;   // đang mở: tạm dừng thế giới 3D phía sau (bgPause.ts)
   const el = document.createElement("div"); el.id = "tkv"; el.hidden = true; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true");
-  const chs = [0, 1, 2, 3, 4, 5];
+  const chs = [0, 1, 2, 3, 5];
   el.innerHTML = `<canvas class="tk-rain"></canvas><div class="tk-glow"></div>
    <div class="tk-top"><div class="tk-title">🧬 ${TK_BTN[locale.lang]}</div><nav class="tk-dots">${chs.map((i) => `<button data-go="${i}" title="${t(`tk.ch.${i}`)}"><i></i><span>${t(`tk.ch.${i}`)}</span></button>`).join("")}</nav><button class="tk-x" data-close aria-label="${t("tk.close")}">✕</button></div>
-   <div class="tk-scroll">${intro()}${wallets()}${roles()}${voting()}${market()}${summary()}</div>`;
+   <div class="tk-scroll">${intro()}${wallets()}${roles()}${voting()}${summary()}</div>`;
   document.body.appendChild(el);
   const sc = el.querySelector<HTMLElement>(".tk-scroll")!, dots = [...el.querySelectorAll<HTMLElement>(".tk-dots button")], secs = [...el.querySelectorAll<HTMLElement>(".tk-ch")];
   const stage = createTechStage(el); let open = false; const startRain = rain(el.querySelector(".tk-rain")!, () => open);
   const io = new IntersectionObserver((es) => es.forEach((e) => {
     e.target.classList.toggle("in", e.isIntersecting);
-    if (e.isIntersecting) { const n = +(e.target as HTMLElement).dataset.ch!; dots.forEach((d, i) => d.classList.toggle("on", i === n)); }
+    if (e.isIntersecting) { const n = +(e.target as HTMLElement).dataset.ch!; dots.forEach((d, i) => d.classList.toggle("on", +d.dataset.go! === n)); }
   }), { root: sc, threshold: 0.45 });
   secs.forEach((s) => io.observe(s));
   const show = (o: boolean) => {

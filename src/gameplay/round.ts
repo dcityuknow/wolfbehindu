@@ -12,6 +12,7 @@ import { resetRound } from "./combat";
 import { standAll } from "./seats";
 import { locale } from "../i18n";
 import { playBombCollapse, playSealHold } from "../world/knightbomb";
+import { sync } from "./awakening";
 
 /** Chơi đơn: vào đảo trước, chia vai FHE chạy ngầm (G.role === null là chưa xong). `dealt` xong thì mới được gửi giao dịch của ván. */
 export let dealt: Promise<void> = Promise.resolve();
@@ -44,7 +45,7 @@ export function finish(winner: number) { // 1 = Crewmates, 2 = Impostors (3 = fr
   captureCrew(); G.phase = "end";
   emit({ type: "round:end", winner, role: G.role, alive: !G.ghost && !G.dead.has(G.slot), hunted: false, rounds: G.round });
   const showResult = () => {
-    showEnd(winner === 1, (winner === 2) === (G.role === 1), massacre);
+    showEnd(winner === 1, winner !== 3 && (winner === 2) === (G.role === 1), massacre);
     $("#ed").insertAdjacentHTML("beforeend", '<br><br><div id="reveal"></div>'); void revealPanel();   // ván xong -> mở khoá vai trò để ai cũng đối chiếu được
   };
   // Cao trào gắn với bức tượng phong ấn: Spy thắng → vỡ vỏ, lộ bom, đếm ngược, nổ · Commando thắng → phong ấn giữ vững (không hiệu ứng rườm rà)
@@ -64,8 +65,7 @@ export function afterFriendlyKill(report: Promise<unknown>) {
   cpTimer = window.setTimeout(async () => {
     while (pendingRep > 0 && G.phase === "play") await sleep(300);
     if (G.phase !== "play") return;
-    await checkpoint();
-    if (G.phase === "play" && alone()) finish(G.role === 1 ? 2 : 1);
+    G.cpRound = -1; await checkpoint();   // every death is checked: the victim may have been the spy
   }, alone() ? 900 : 4000);
 }
 export async function checkpoint(manual = false) {
@@ -74,6 +74,6 @@ export async function checkpoint(manual = false) {
   try {
     await checkpointOnChain();
     const r = await getRoom();
-    if (Number(r.phase) === 4) finish(Number(r.winner)); else if (manual) toast(UI.checkNone);
+    if (Number(r.phase) === 4) finish(Number(r.winner)); else if (Number(r.phase) >= 6) void sync(); else if (manual) toast(UI.checkNone);
   } catch { /* hợp đồng từ chối (đã checkpoint round này, đang pending…) */ }
 }

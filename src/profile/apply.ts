@@ -1,7 +1,7 @@
 import { G } from "../state";
 import { clearLooks, setLook } from "../world/soldier";
 import { SQUAD } from "../config";
-import { FREE_ITEMS, DEF_KEYS } from "./catalog";
+import { BY_ID, FREE_ITEMS, DEF_KEYS } from "./catalog";
 import { botLook, emptyLook, lookOf, type LookData } from "./look";
 import { owns, profile } from "./store";
 import type { GunKind, GunSkin } from "./types";
@@ -29,9 +29,11 @@ const GUN_KINDS = ["pistol", "rifle", "sniper"];
 export function cleanLook(raw: any): LookData {
   const out = emptyLook(); if (!raw || typeof raw !== "object") return out;
   if (typeof raw.outfitNation === "string" && raw.outfitNation.length <= 4) out.outfitNation = raw.outfitNation;
+  if (typeof raw.outfit === "string" && BY_ID[raw.outfit]?.slot === "outfit") out.outfit = raw.outfit;
   if (raw.def && typeof raw.def === "object") for (const k of DEF_KEYS) if (k in raw.def) out.def[k] = raw.def[k];
   if (raw.guns && typeof raw.guns === "object") for (const k of GUN_KINDS) if (raw.guns[k] && typeof raw.guns[k] === "object") (out.guns as any)[k] = raw.guns[k];
   for (const k of ["horse", "saddle", "horseSet"] as const) if (raw[k] && typeof raw[k] === "object") (out as any)[k] = raw[k];
+  if (raw.melee && typeof raw.melee === "object") for (let t = 0; t < 5; t++) { const k = raw.melee[t]; if (Number.isInteger(k) && k >= 0 && k < 8) (out.melee ??= {})[t] = k; }
   if (typeof raw.trail === "number") out.trail = raw.trail;
   return out;
 }

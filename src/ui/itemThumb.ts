@@ -1,3 +1,5 @@
+import { meleeImage } from "./meleeThumb";
+import { BY_ID } from "../profile/catalog";
 import * as THREE from "three";
 import { lookOf } from "../profile/look";
 import type { Item, Slot } from "../profile/types";
@@ -14,7 +16,7 @@ import { buildHorsePreview, horseRigReady } from "../world/horses";
  * Chụp một lần bằng một renderer nhỏ dùng chung, lần lượt từng món (không giật), lưu thành dataURL trong bộ nhớ nên mở lại chợ là có ngay.
  * Món ngựa → ngựa 3D thật (cùng Horse.glb như trong ván). Vệt đạn không có mô hình xem trước → giao diện vẽ ô màu thay thế.
  */
-const THUMB_SLOTS: Slot[] = ["outfit", "hair", "head", "face", "eyes", "gloves", "back", "gunPistol", "gunRifle", "gunSniper", "horse", "trail"];
+const THUMB_SLOTS: Slot[] = ["outfit", "hair", "head", "face", "eyes", "gloves", "back", "gunPistol", "gunRifle", "gunSniper", "horse", "trail", "mSword", "mDao", "mScythe", "mDagger", "mSpear"];
 export const hasThumb = (slot: Slot) => THUMB_SLOTS.includes(slot);
 
 const cache = new Map<string, string>(), waiting = new Map<string, Array<(u: string) => void>>(), queue: Item[] = [], hi: Item[] = [];   // hi = món đang nằm trong khung nhìn: chụp trước
@@ -114,9 +116,9 @@ async function pump() {
   busy = false;
 }
 /** Ảnh đã chụp (hoặc đã nhớ từ lần chơi trước) → trả về ngay, không thì undefined. */
-export const peekThumb = (id: string) => cache.get(id);
+export const peekThumb = (id: string): string | undefined => { const l = BY_ID[id]?.look; return l?.t === "melee" ? meleeImage(l.type, l.k) : cache.get(id); };
 /** Ảnh chụp được nhớ lại trong IndexedDB: lần mở chợ sau (kể cả tải lại trang) có ảnh ngay, không phải chụp lại cả trăm món. Đổi VER khi đổi kiểu chụp / mô hình. */
-const VER = "v5", IDB = "li-thumbs";
+const VER = "v6", IDB = "li-thumbs";
 let idbDone = false, idbLoad: Promise<void> | null = null;
 const idbOpen = () => new Promise<IDBDatabase>((res, rej) => { const r = indexedDB.open(IDB, 1); r.onupgradeneeded = () => r.result.createObjectStore("t"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 function loadIdb(): Promise<void> {
@@ -133,6 +135,7 @@ function saveIdb(id: string, u: string) { void (async () => { try { (await idbOp
  *  `urgent` = món đang nằm trong khung nhìn → chụp trước các món còn lại. */
 export function thumb(it: Item, cb: (url: string) => void, urgent = false) {
   if (!hasThumb(it.slot)) return;
+  if (it.look.t === "melee") { cb(meleeImage(it.look.type, it.look.k)); return; }   // ảnh 3D của vũ khí cận chiến
   const c = cache.get(it.id); if (c) { cb(c); return; }
   if (!idbDone) { void loadIdb().then(() => thumb(it, cb, urgent)); return; }
   const w = waiting.get(it.id);

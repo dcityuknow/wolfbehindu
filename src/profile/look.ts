@@ -7,8 +7,11 @@ export interface LookData {
   /** ghi đè lên định nghĩa lính (chỉ các khoá trong DEF_KEYS) */
   def: Record<string, unknown>;
   outfitNation?: string;
+  /** id bộ áo quần đang mặc — để tính chỉ số (profile/stats.ts) */
+  outfit?: string;
   guns: Partial<Record<GunKind, GunSkin>>;
-  horse?: HorseCoatLook; saddle?: SaddleLook; horseSet?: HorseSetLook; trail?: number;
+  horse?: HorseCoatLook; saddle?: SaddleLook; horseSet?: HorseSetLook; trail?: number; /** mẫu đang trang bị cho từng loại cận chiến: { loại: mẫu } */
+  melee?: Record<number, number>;
 }
 /** "Không đội mũ" (`bare`): đầu dựng đủ kiểu tóc. */
 export const BARE_HAT = { kind: "none", c: 0, bare: true };
@@ -23,6 +26,7 @@ export function lookOf(equipped: Partial<Record<Slot, string>>, owns: (id: strin
   for (const [slot, id] of Object.entries(eq) as [Slot, string][]) {
     const it = BY_ID[id]; if (!it || it.slot !== slot) continue;
     if (!tried.has(id) && !owns(id)) continue;
+    if (slot === "outfit") out.outfit = id;
     const l = it.look;
     switch (l.t) {
       case "def": {
@@ -35,6 +39,7 @@ export function lookOf(equipped: Partial<Record<Slot, string>>, owns: (id: strin
       case "horseSet": out.horseSet = { ...l.set }; break;
       case "eyes": out.def.eyes = { ...l.eyes }; break;
       case "trail": out.trail = l.color; break;
+      case "melee": (out.melee ??= {})[l.type] = l.k; break;
     }
   }
   if (out.def.hairStyle && !out.def.hat) out.def.hat = { ...BARE_HAT };   // đã chọn tóc mà không chọn mũ → để đầu trần (mũ mặc định của nước sẽ che mất tóc)

@@ -1,8 +1,8 @@
 /**
- * Hồ sơ ngoại hình theo ví. CHỈ NGOẠI HÌNH: mọi vật phẩm là DỮ LIỆU (màu / kiểu mũ), không có mã chạy,
+ * Hồ sơ ngoại hình theo ví. Riêng áo quần (outfit) có thêm chỉ số phòng thủ / máu theo độ hiếm (profile/stats.ts). Còn lại CHỈ NGOẠI HÌNH: mọi vật phẩm là DỮ LIỆU (màu / kiểu mũ), không có mã chạy,
  * không có trường nào đụng tới máu, sát thương, tốc độ, tầm bắn, băng đạn, hitbox hay tầm nhìn của Bot.
  */
-export const SLOTS = ["outfit", "hair", "head", "face", "eyes", "gloves", "back", "gunPistol", "gunRifle", "gunSniper", "horse", "trail", "emote"] as const;
+export const SLOTS = ["outfit", "hair", "head", "face", "eyes", "gloves", "back", "gunPistol", "gunRifle", "gunSniper", "horse", "trail", "mSword", "mDao", "mScythe", "mDagger", "mSpear", "emote"] as const;
 export type Slot = (typeof SLOTS)[number];
 export type Rarity = "common" | "uncommon" | "rare" | "epic" | "legendary";
 export type GunKind = "pistol" | "rifle" | "sniper";
@@ -64,7 +64,8 @@ export type Look =
   | { t: "horse"; coat: HorseCoatLook; saddle?: SaddleLook }   // ngựa nguyên con: màu lông (+ yên riêng nếu có)
   | { t: "horseSet"; set: HorseSetLook }
   | { t: "eyes"; eyes: EyeLook }
-  | { t: "trail"; color: number };
+  | { t: "trail"; color: number }
+  | { t: "melee"; type: number; k: number };
 
 export interface Item {
   id: string; slot: Slot; name: { vi: string; en: string }; rarity: Rarity;

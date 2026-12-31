@@ -1,5 +1,6 @@
 import { GLOVE_STYLES, type EyeLook, type GloveSkin, type GunSkin, type Item, type Look, type Rarity, type Slot } from "./types";
 import { ITEM_MODULES } from "../items";
+import { MELEE_NAMES, MELEE_SLOTS, meleeColor } from "./meleeShapes";
 
 /** Danh mục vật phẩm. Thêm món mới = thêm 1 dòng cuối mảng với tokenId mới (không bao giờ đổi / tái dùng tokenId cũ). */
 const hx = (n: number) => "#" + n.toString(16).padStart(6, "0");
@@ -14,6 +15,7 @@ function previewOf(l: Look): string {
     case "horseSet": return hx(l.set.glow);
     case "eyes": return hx(l.eyes.glow ?? l.eyes.iris2);
     case "trail": return hx(l.color);
+    case "melee": return hx(meleeColor(l.type, l.k));
   }
 }
 const hat = (kind: string, c: number | "uni", extra: Record<string, unknown> = {}): Look => ({ t: "def", def: { hat: { kind, c, ...extra } } });
@@ -44,6 +46,9 @@ const coat = (body: number, mane: number, light: number, hoof: number, muzzle: n
   ({ t: "horse", coat: { body, mane, light, hoof, muzzle }, saddle: saddle ? { pad: saddle[0], leather: saddle[1], dark: saddle[2] } : undefined });
 
 export const ITEMS: Item[] = [
+  /* ── 40 vũ khí cận chiến (tokenId 200–239), hình dáng ở meleeShapes.ts ── */
+  ...MELEE_NAMES.flatMap((names, type) => names.map((name, k) => I(`${MELEE_SLOTS[type]}.${k}`, MELEE_SLOTS[type], 200 + type * 8 + k,
+    (["common", "uncommon", "uncommon", "rare", "rare", "epic", "epic", "legendary"] as const)[k], name, name, { t: "melee", type, k }, { free: k === 0 }))),   // mẫu đầu mỗi loại miễn phí, còn lại quay mới có
   /* ── quân phục (outfit) ── */
   I("outfit.us", "outfit", 1, "common", "Quân phục Mỹ", "US fatigues", { t: "def", def: {}, outfitNation: "us" }, { free: true }),
   I("outfit.ru", "outfit", 2, "common", "Quân phục Nga", "Russian fatigues", { t: "def", def: {}, outfitNation: "ru" }, { free: true }),
@@ -175,7 +180,7 @@ export const BY_ID: Record<string, Item> = Object.fromEntries(ITEMS.map((i) => [
 export const itemsOf = (slot: Slot) => ITEMS.filter((i) => i.slot === slot);
 export const FREE_ITEMS = ITEMS.filter((i) => i.free);
 /** Biểu tượng từng slot (phòng thay đồ + chợ dùng chung). */
-export const SLOT_ICON: Record<Slot, string> = { outfit: "🪖", hair: "💇", head: "🎩", face: "🕶", eyes: "👁️", gloves: "🧤", back: "🎒", gunPistol: "🔫", gunRifle: "🔫", gunSniper: "🎯", horse: "🐎", trail: "✨", emote: "😀" };
+export const SLOT_ICON: Record<Slot, string> = { outfit: "🪖", hair: "💇", head: "🎩", face: "🕶", eyes: "👁️", gloves: "🧤", back: "🎒", gunPistol: "🔫", gunRifle: "🔫", gunSniper: "🎯", horse: "🐎", mSword: "⚔", mDao: "⚔", mScythe: "⚔", mDagger: "⚔", mSpear: "⚔", trail: "✨", emote: "😀" };
 export const itemName = (it: Item, lang: string) => (lang === "vi" ? it.name.vi : it.name.en);
 
 /** Khoá được phép ghi đè vào định nghĩa lính (soldier.ts). Không có khoá nào ngoài danh sách này — nên vật phẩm KHÔNG thể đổi kích thước / hitbox / tầm nhìn. */
