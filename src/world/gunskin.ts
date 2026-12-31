@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import type { GunSkin } from "../profile/types";
+import { applyGunSurface } from "./gunmat";
+import { SMAT } from "./gunsmooth";
 
 /**
  * Skin súng = ĐỔI MÀU đỉnh theo nhóm màu của gunsmooth.ts (ốp tay/báng ô-liu · điểm nhấn vàng · thân đen · thép). Không đổi hình, kích thước, nòng, chỗ nắm — nên
@@ -19,7 +21,7 @@ export function applyGunSkin(root: THREE.Object3D, skin: GunSkin | null | undefi
   const tg = skin ? GROUPS.map((g) => { const h = skin[g.key]; if (h === undefined) return null; const c = lin(h); return { r: c.r, g: c.g, b: c.b, l: 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b }; }) : null;
   root.traverse((o) => {
     const m = o as THREE.Mesh, geo = m.geometry as THREE.BufferGeometry | undefined, col = geo?.attributes?.color as THREE.BufferAttribute | undefined;
-    if (!m.isMesh || !col) return;
+    if (!m.isMesh || !col || m.userData.noSkin) return;   // noSkin: tay áo góc thứ nhất nằm trong nhóm súng nhưng không phải súng
     if (!m.userData.origCol) { if (!tg) return; m.userData.origCol = (col.array as Float32Array).slice(); }
     const orig = m.userData.origCol as Float32Array, out = col.array as Float32Array;
     out.set(orig);
@@ -35,4 +37,5 @@ export function applyGunSkin(root: THREE.Object3D, skin: GunSkin | null | undefi
     }
     col.needsUpdate = true;
   });
+  applyGunSurface(root, SMAT);   // màu đổi thì chia lại vật liệu (gỗ / nhựa / mạ vàng)
 }

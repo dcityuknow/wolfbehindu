@@ -250,7 +250,7 @@ for (let ix = -NG + 2; ix < NG - 2; ix++) for (let iz = -NG + 2; iz < NG - 2; iz
   const gy = surfH(cx, cz);
   // tầng thấp: cỏ cao, hoa, dương xỉ, đá lẻ
   const e = hash(ix, iz, 17);
-  if (e < 0.06) for (let i = 0; i < 3; i++) D.box(cx + (i - 1) * 0.25, gy + 0.22, cz + (hash(ix, iz, i) - 0.5) * 0.4, 0.14, 0.45, 0.14, [0x3f9a4a, 0x4fb35a, 0x2f8a40][i], 0.1);
+  if (e < 0.06) { /* cỏ cao: do thảm cỏ lo (terrainLook.ts), không dựng cọc voxel nữa */ }
   else if (e < 0.085 && f < 0.56) { const c = [0xffffff, 0xffd24d, 0xff7aa8, 0x9fd8ff][(hash(ix, iz, 4) * 4) | 0]; D.box(cx, gy + 0.25, cz, 0.12, 0.5, 0.12, 0x3f9a4a); D.box(cx, gy + 0.58, cz, 0.38, 0.22, 0.38, c, 0.05); }
   else if (e < 0.1 && f >= 0.5) for (let i = 0; i < 5; i++) { const a = i * 1.26; D.box(cx + Math.cos(a) * 0.45, gy + 0.4 - (i % 2) * 0.1, cz + Math.sin(a) * 0.45, 0.9, 0.1, 0.35, 0x2f9e4f, 0.1); }
   else if (e < 0.108) { D.box(cx, gy + 0.3, cz, 0.9, 0.6, 0.8, 0x8f8f8f, 0.1); D.box(cx + 0.2, gy + 0.75, cz, 0.5, 0.4, 0.5, 0x9a9a9a, 0.1); }

@@ -7,7 +7,8 @@ import { wallMeshes, intersectWalls } from "./map";
 import { me } from "./characters";
 import { G } from "../state";
 import { SQUAD, GUNS, GRENADE } from "../config";
-import { defOf, shade } from "./soldier";
+import { defOf, shade, uniformPaint } from "./soldier";
+import { viewSleeveGeo } from "./softBody";
 import { applyGunSkin } from "./gunskin";
 import { skinsFor } from "../profile/apply";
 import { buildGun, buildGrenade, setSlide, type GunRig } from "./guns";
@@ -57,9 +58,9 @@ export const fpMats: THREE.Material[] = [];     // vật liệu tay áo + găng 
 export const viewGuns: THREE.Group[] = [];
 /** Áp lại ngoại hình góc thứ nhất: màu tay áo + găng theo bộ đồ đang mặc, skin 3 súng cầm tay. Gọi khi bắt đầu ván (sau applyLooks). */
 export function refreshFpLook() {
-  const d0 = defOf(SQUAD[G.slot]), sleeve = d0.uni.pal[Math.min(1, d0.uni.pal.length - 1)] as number, glove = (d0.gloveColor ?? d0.glove ?? d0.skin) as number;
+  const d0 = defOf(SQUAD[G.slot]), glove = (d0.gloveColor ?? d0.glove ?? d0.skin) as number;
   if (fpMats.length >= 5) {
-    (fpMats[0] as THREE.MeshStandardMaterial).color.setHex(sleeve);
+    fpSleeveGeo();
     (fpMats[1] as THREE.MeshStandardMaterial).color.setHex(glove); (fpMats[2] as THREE.MeshStandardMaterial).color.setHex(glove);
     if (d0.gloveColor !== undefined) { (fpMats[3] as THREE.MeshStandardMaterial).color.setHex(shade(glove, 0.6)); (fpMats[4] as THREE.MeshStandardMaterial).color.setHex(shade(glove, 1.3)); }
     else { (fpMats[3] as THREE.MeshStandardMaterial).color.setHex(0x303a2b); (fpMats[4] as THREE.MeshStandardMaterial).color.setHex(0x596346); }   // bỏ găng có màu / skin → trả khớp + gấu cổ tay về màu gốc
@@ -73,12 +74,25 @@ export function refreshFpLook() {
     if (viewGuns[i]) applyGunSkin(viewGuns[i], sk);
   });
 }
+/* Ống tay góc thứ nhất: MỘT hình dùng chung cho mọi cánh tay, dựng lại khi đổi bộ đồ (màu rằn ri nướng vào đỉnh). */
+const fpSleeves: THREE.Mesh[] = [];
+let sleeveGeo: THREE.BufferGeometry | null = null, sleeveKey = "";
+function fpSleeveGeo() {
+  const def = defOf(SQUAD[G.slot]), key = JSON.stringify(def.uni);
+  if (!sleeveGeo || key !== sleeveKey) {
+    sleeveKey = key; const old = sleeveGeo;
+    sleeveGeo = viewSleeveGeo(uniformPaint(def), def.uni.pal[0], def.uni.kind === "pix");
+    for (const m of fpSleeves) m.geometry = sleeveGeo;
+    old?.dispose();
+  }
+  return sleeveGeo;
+}
 const fpModel: (string | undefined)[] = [];   // mẫu súng đang gắn ở từng viewmodel (undefined = súng gốc)
 function swapViewGun(i: number, id: (typeof GUNS)[number]["id"], model: string | undefined) {
   const old = viewGuns[i], right = fpHandsR[i], nu = buildGun(id, model ? { model } : null);
   old.remove(right); nu.add(right); nu.rotation.y = Math.PI; nu.visible = old.visible;
   camera.remove(old); camera.add(nu); nu.traverse((c: THREE.Object3D) => c.layers.set(1));
-  old.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); });
+  old.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry !== sleeveGeo) m.geometry?.dispose?.(); });
   viewGuns[i] = nu; fpModel[i] = model;
 }
 export const swimArms: THREE.Group[] = [];   // hai tay quạt nước ở góc nhìn thứ nhất khi bơi
@@ -87,14 +101,14 @@ let fpHandL: THREE.Group;                    // tay trái: nắm băng đạn / 
 let fpNadeHand: THREE.Group;                 // bàn tay phải khi cầm lựu đạn
 const fpHandsR: THREE.Group[] = [];           // rig bàn tay phải gắn với từng viewmodel súng
 {
-  const d0 = defOf(SQUAD[G.slot]), sleeve = d0.uni.pal[Math.min(1, d0.uni.pal.length - 1)] as number, glove = (d0.gloveColor ?? d0.glove ?? d0.skin) as number;
-  const mSleeve = new THREE.MeshStandardMaterial({ color: sleeve, flatShading: true }); fpMats.push(mSleeve);
+  const d0 = defOf(SQUAD[G.slot]), glove = (d0.gloveColor ?? d0.glove ?? d0.skin) as number;
+  const mSleeve = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }); fpMats.push(mSleeve);
   // Viewmodel hands: articulated finger-bone hierarchy. The sleeve, palm and
   // phalanges are separate meshes so the rig remains lightweight and stable
   // with the existing reload / grenade / swim animation code.
-  const mPalm = new THREE.MeshStandardMaterial({ color: glove, roughness: 0.82, metalness: 0.02, flatShading: true });
-  const mFinger = new THREE.MeshStandardMaterial({ color: glove, roughness: 0.82, metalness: 0.02, flatShading: true });
-  const mKnuckle = new THREE.MeshStandardMaterial({ color: 0x303a2b, roughness: 0.9, flatShading: true });
+  const mPalm = new THREE.MeshStandardMaterial({ color: glove, roughness: 0.72, metalness: 0.02 });
+  const mFinger = new THREE.MeshStandardMaterial({ color: glove, roughness: 0.72, metalness: 0.02 });
+  const mKnuckle = new THREE.MeshStandardMaterial({ color: 0x303a2b, roughness: 0.9 });
   const mSeam = new THREE.MeshStandardMaterial({ color: 0x596346, roughness: 0.92 });
   fpMats.push(mPalm, mFinger, mKnuckle, mSeam);
   const capsuleAlongMinusZ = (radius: number, length: number, material: THREE.Material) => {
@@ -110,10 +124,8 @@ const fpHandsR: THREE.Group[] = [];           // rig bàn tay phải gắn với
    *  setGrip(curl, thumb, trig): các ngón co VỀ PHÍA LÒNG BÀN TAY (góc âm quanh trục x); trig = mức co của ngón trỏ so với các ngón còn lại (ngón đặt cò co ít hơn). */
   const makeHandArm = (left = false) => {
     const arm = new THREE.Group(), sleeveG = new THREE.Group(), hand = new THREE.Group(); arm.add(sleeveG, hand); if (left) hand.scale.x = -1;
-    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.108, 0.094, 0.62, 8, 1), mSleeve);   // ống tay áo DÀY như cẳng tay lính (khối ~0.2 m), 8 cạnh cho hợp phong cách khối   // đầu to về phía vai, đầu nhỏ ở cổ tay
-    sleeve.rotation.x = Math.PI / 2; sleeve.position.z = 0.30; sleeve.castShadow = true; sleeveG.add(sleeve);
-    const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.098, 0.014, 6, 8), mSeam);
-    cuff.position.z = 0.055; sleeveG.add(cuff);
+    const sleeve = new THREE.Mesh(fpSleeveGeo(), mSleeve);   // tay áo bo mịn có nếp vải, bo cổ tay, đai găng (world/softBody.ts)
+    sleeve.castShadow = true; sleeve.userData.noSkin = true; sleeveG.add(sleeve); fpSleeves.push(sleeve);
     // BÀN TAY ĐA GIÁC (world/lowPolyHand.ts): hệ trục chuẩn (ngón +y, lòng +z, ngón cái +x) → hệ viewmodel (ngón -z, lòng -y, ngón cái -x). Cổ tay nằm lọt trong ống tay áo.
     const lph = buildLowPolyHand({ palm: mPalm, finger: mFinger, joint: mKnuckle, ring: mSeam });
     frameHand(lph, new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, -1, 0), 0.08);
@@ -224,6 +236,9 @@ const Q_LEFT = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().
  *  rh = cổ tay phải lùi ra sau để ngón vòng qua mặt trước báng cầm · lh = bàn tay trái dời sang +x để gốc ngón nằm ngay dưới ốp lót và các ngón quấn lên mặt bên (C-grip) thay vì chìa ra ngoài không khí. */
 export const GRIP = { rh: [-0.05, -0.05, -0.12], rhCurl: 1.25, lh: [0.085, 0.024, 0], lhCurl: 1.2 };
 const LH_OFF = new THREE.Vector3(0, 0, 0);   // độ dời thực tế lấy từ GRIP.lh (chỉ góc thứ nhất; góc thứ ba dùng rig tay khối riêng nên không đổi)
+/** SÚNG NGẮN: tay trái không đỡ ốp mà áp vào bên trái + dưới báng, các ngón quấn ngoài ngón tay phải (bản lật gương của tay phải, thấp hơn). */
+const PISTOL_LH = new THREE.Vector3(0.045, -0.125, -0.11);
+const Q_PISTOL = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, -1))).premultiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.12, 0, 0.3)));
 let lhk = 0;                                                                         // mức tay trái bám hướng súng (0 khi đang nạp đạn / nhét băng)
 function fpWeapons(moving: boolean, rollK: number) {
   const hide = MV.swimK >= 0.9 || rollK >= 0.9;   // bơi / lăn: hai tay bận, súng khuất xuống dưới
@@ -245,14 +260,16 @@ function fpWeapons(moving: boolean, rollK: number) {
   } else { mg.position.copy(home); _L.copy(fore); }
   mg.visible = magOn; setSlide(vg, slideK(id, rack));
   lhk += ((rel >= 0 ? 0 : 1) - lhk) * 0.2;
-  _L.add(LH_OFF.set(GRIP.lh[0], GRIP.lh[1], GRIP.lh[2]).multiplyScalar(lhk)).applyMatrix4(vg.matrix);   // lhk giảm dần khi nạp đạn → tay trượt mượt từ ốp lót về băng đạn
+  const pis = id === "pistol";
+  if (pis) _L.lerp(PISTOL_LH, lhk); else _L.add(LH_OFF.set(GRIP.lh[0], GRIP.lh[1], GRIP.lh[2]).multiplyScalar(lhk));
+  _L.applyMatrix4(vg.matrix);   // lhk giảm dần khi nạp đạn → tay trượt mượt từ ốp lót về băng đạn
   vg.visible = !hide;
   const rightHand = fpHandsR[W.cur];
   rightHand.visible = vg.visible;
   const br = Math.sin(performance.now() * 0.0017) * 0.03, sq = Math.min(1, W.kick * 1.5);   // br: nhịp thở làm các ngón khẽ siết / nới · sq: giật khi bắn
   rightHand.position.set(GRIP.rh[0], GRIP.rh[1], GRIP.rh[2]);
   (rightHand.userData.setGrip as (curl:number,thumb:number,trig?:number)=>void)(GRIP.rhCurl + ads * 0.05 + br + W.kick * 0.06, 0.8, 0.42 + sq * 0.5);   // ngón trỏ đặt cò, bóp lại khi bắn
-  if (vg.visible) placeArm(fpHandL, _L.x + PV.hx, _L.y + PV.hy, _L.z, -1, -0.25, _qh.copy(vg.quaternion).multiply(Q_LEFT), lhk);
+  if (vg.visible) placeArm(fpHandL, _L.x + PV.hx, _L.y + PV.hy, _L.z, -1, -0.25, _qh.copy(vg.quaternion).multiply(pis ? Q_PISTOL : Q_LEFT), lhk);
   (fpHandL.userData.setGrip as (curl:number,thumb:number,trig?:number)=>void)(rel >= 0 ? 0.55 : GRIP.lhCurl - br, 0.8, 0.95);
 }
 function fpNade(hide: boolean, moving: boolean) {
@@ -383,3 +400,4 @@ export function updateCamera(dt: number, t: number, shake: number) {
   lastX = m.x; lastZ = m.z;
   camera.updateMatrixWorld();
 }
+export const hideFpLeftHand = () => { if (fpHandL) fpHandL.visible = false; };

@@ -118,7 +118,24 @@ function gripHand0(arm: THREE.Object3D, axis: THREE.Vector3, face: THREE.Vector3
   _gm.makeBasis(_gx, _gy, _gz);
   hand.quaternion.identity().slerp(_gq.setFromRotationMatrix(_gm), k);
 }
-const GR_AXIS_R = V(0, 1, 0), GR_FACE_R = V(-1, 0, 0), GR_AXIS_L = V(0, 0, 1), GR_FACE_L = V(0, 1, 0), _ga = V(), _gfc = V(), _gqh = new THREE.Quaternion();   // toạ độ SÚNG: tay phải ôm báng dọc (ngón vòng sang trái thân súng) · tay trái ôm ốp tay dọc nòng, ngón vòng lên trên
+const GR_AXIS_R = V(0, 1, 0), GR_FACE_R = V(-1, 0, 0), GR_AXIS_L = V(0, 0, 1), GR_FACE_L = V(0, 1, 0), _ga = V(), GR_FACE_PL = V(1, 0, 0), _gfc = V(), _gqh = new THREE.Quaternion();   // toạ độ SÚNG: tay phải ôm báng dọc (ngón vòng sang trái thân súng) · tay trái ôm ốp tay dọc nòng, ngón vòng lên trên
+/** DÁNG TRƯNG BÀY (thẻ mô phỏng ở Chợ): ôm súng chéo trước ngực, nòng chĩa sang một bên và hơi chúc xuống — để lộ rõ mặt và quân phục.
+ *  Tay ở x âm (tay phải của nhân vật) co khuỷu chìa ra ngoài, vòng cẳng tay ra TRƯỚC súng ôm lấy báng cầm; tay ở x dương đỡ ốp tay (súng ngắn: đỡ dưới báng).
+ *  Gọi SAU poseFull để ghi đè tư thế. */
+const PQ = new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), V(0.9, -0.2, 0.39).normalize()), P_AT = V(-0.12, 1.09, 0.33), P_WRAP = V(-0.07, -0.02, 0);
+const _pg = V(), _pf = V(), _pa = V(), _pn = V(), _sw = new THREE.Quaternion();
+export function presentPose(rig: GunRig, id: GunId, armL: THREE.Object3D, armR: THREE.Object3D) {
+  const h = rig.holder, m = rig.models[id]; if (!m) return;
+  h.position.copy(P_AT); h.quaternion.copy(PQ); h.scale.setScalar(1); h.updateMatrix();
+  _pg.copy(GRIPV[id]).add(P_WRAP).applyMatrix4(h.matrix);   // lệch ra mặt trước báng cầm: lòng bàn tay úp từ ngoài vào
+  _pf.copy(id === "pistol" ? PISTOL_L : (m.userData.fore as THREE.Vector3)).applyMatrix4(h.matrix);
+  reach(armL, SH.l, _pg); reach(armR, SH.r, _pf);
+  armL.quaternion.premultiply(_sw.setFromAxisAngle(_pa.copy(_pg).sub(SH.l).normalize(), -0.9));   // xoay quanh trục vai → bàn tay: đưa khuỷu ra ngoài, bàn tay vẫn ở đúng chỗ
+  curlArm(armL, 1.5, 0.8); curlArm(armR, 1.3, 0.7);
+  armL.userData.gk = armR.userData.gk = 1;
+  gripHand(armL, _pa.set(0, 1, 0).applyQuaternion(PQ), _pn.set(1, 0, 0).applyQuaternion(PQ), 1, 1);
+  gripHand(armR, _pa.set(0, 0, 1).applyQuaternion(PQ), _pn.set(0, 1, 0).applyQuaternion(PQ), 1, 1);
+}
 export function resetArms(armL: THREE.Object3D, armR: THREE.Object3D) { for (const a of [armL, armR]) { a.scale.y = 1; if (a.userData.elbow) a.userData.elbow.rotation.set(ELBOW_REST, 0, 0); curlArm(a, 0.9, 0.5); } }
 
 /* ───── mốc bàn tay khi cầm lựu đạn ───── */
@@ -129,6 +146,7 @@ const GP = {
 const PULL = V(-0.27, -0.06, -0.15);
 const SGP: Record<GunId, [number, number, number]> = { pistol: [-0.06, 0.05, 0.1], rifle: [0.05, 0.07, 0.12], sniper: [0.06, 0.06, 0.1] };   // chỗ tay trái kéo thanh trượt / khóa nòng (toạ độ súng)
 const HO = V(-0.04, -0.02, 0);
+const PISTOL_L = V(0.035, -0.11, -0.01), _pl = V();   // súng ngắn: tay trái đỡ dưới, bên trái báng
 /** Chỗ lòng bàn tay phải ôm trên khẩu súng (giữa báng cầm, toạ độ súng): gốc súng nằm trên thân, báng thòng xuống dưới → bàn tay phải nằm ở báng chứ không ở thân súng. */
 const GRIPV: Record<GunId, THREE.Vector3> = { pistol: V(0, -0.06, -0.01), rifle: V(0, -0.07, -0.01), sniper: V(0, -0.08, -0.03) }, _hr = V();                                                                                                                // tay nắm băng lệch khỏi tâm băng
 const CB = V(0.38, 1.5, -0.3), CPS = V(0.34, 1.0, 0.3);                                                                                       // điểm tay vòng qua vai (súng sau lưng) · (súng ngắn ở hông)
@@ -245,17 +263,18 @@ export function poseFull(e: Entity, rig: GunRig, armL: THREE.Object3D, armR: THR
       else if (st.swPh === 1) { handType = null; held.position.lerpVectors(st.swOld ? rig.sgr[st.swOld]! : GP.rest, rig.sgr[st.swNew]!, e3(st.swU)); }   // tay (không) vươn ra sau tới chỗ súng mới
       else { handType = st.swNew; swingGun(rig, st.swNew, e3(st.swU)); kL = e3(cl(st.swU, 0.5, 1)); }                               // nắm báng, kéo súng từ sau lưng ra trước theo tay
       held.updateMatrix(); L.copy(GP.lrest);
-      if (handType && kL > 0) L.lerp(K0.copy(rig.models[handType]!.userData.fore as THREE.Vector3).applyMatrix4(held.matrix), kL);
+      if (handType && kL > 0) L.lerp(K0.copy(handType === "pistol" ? PISTOL_L : (rig.models[handType]!.userData.fore as THREE.Vector3)).applyMatrix4(held.matrix), kL);
       lean = -0.14 * (st.swPh === 0 ? e3(st.swU) : st.swPh === 1 ? 1 : 1 - e3(st.swU));   // ngả người ra sau khi vươn tay lấy súng
     } else {
       const m = rig.models[id]!;
       let tl = 0; if (rel >= 0) tl = e3(cl(rel, 0, 0.12)) * (1 - e3(cl(rel, 0.74, 0.86)));
       held.position.copy(RP); held.position.x -= 0.06 * tl; held.position.y -= 0.08 * tl;
       held.rotation.set(-pt - 0.3 * tl, 0, -0.5 * tl); held.scale.setScalar(1); held.updateMatrix();   // nghiêng súng cho tay trái với tới băng đạn
-      if (rel < 0) L.copy(m.userData.fore as THREE.Vector3).applyMatrix4(held.matrix);
+      if (rel < 0) L.copy(pis ? PISTOL_L : (m.userData.fore as THREE.Vector3)).applyMatrix4(held.matrix);
       else {
         const po = _po.copy(POUCH).applyMatrix4(_inv.copy(held.matrix).invert()), o = _ro; reloadPose(m, id, rel, po, o);
         m.userData.mag.position.copy(o.mp); magOn = o.magOn; rack = o.rack; L.copy(o.hv).applyMatrix4(held.matrix);
+        if (pis && rel > 0.95) L.lerp(_pl.copy(PISTOL_L).applyMatrix4(held.matrix), cl(rel, 0.95, 1));
         lean = 0.07 * o.tl;   // hơi gù xuống khi nạp đạn
       }
     }
@@ -270,7 +289,7 @@ export function poseFull(e: Entity, rig: GunRig, armL: THREE.Object3D, armR: THR
     {   // cổ tay: ngón vòng NGANG qua báng / ốp tay (chỉ khi đang giữ súng sẵn sàng; nạp đạn / đổi súng thì nhả ra để tay làm việc khác)
       const gk = st.swOn || rel >= 0 ? 0 : 1; _gqh.copy(held.quaternion);
       gripHand(armR, _ga.copy(GR_AXIS_R).applyQuaternion(_gqh), _gfc.copy(GR_FACE_R).applyQuaternion(_gqh), gk, dt);
-      gripHand(armL, _ga.copy(GR_AXIS_L).applyQuaternion(_gqh), _gfc.copy(GR_FACE_L).applyQuaternion(_gqh), gk, dt);
+      gripHand(armL, _ga.copy(pis ? GR_AXIS_R : GR_AXIS_L).applyQuaternion(_gqh), _gfc.copy(pis ? GR_FACE_PL : GR_FACE_L).applyQuaternion(_gqh), gk, dt);
     }
   }
   // làm mượt độ nghiêng thân

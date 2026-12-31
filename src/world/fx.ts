@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { scene, renderer, camera } from "./scene";
 import { groundAt, surfaceAt } from "./island";
+import { puff, updatePuffs } from "./puffs";
 
 /** Hiệu ứng chiến đấu: vệt đạn, tia lửa/bụi/máu, nổ lựu đạn. Mọi vật thể đều dùng lại (pool) — không sinh rác mỗi phát bắn. */
 const bGeo = new THREE.BoxGeometry(1, 1, 1);
@@ -13,18 +14,23 @@ let ti = 0;
 let trailOn = false;
 /** Có đang dùng vệt đạn màu (vật phẩm slot trail)? Khi có: chớp lửa nòng + tia lửa tóe ra cũng cùng màu đó. */
 export const trailActive = () => trailOn;
-export const setTracerColor = (hex: number | null) => { trailOn = hex != null; tMat.color.setHex(hex ?? 0xffe6a0); PM.zap.color.setHex(hex ?? 0xffd27a); };
-export function tracer(a: THREE.Vector3, b: THREE.Vector3) {
+export const setTracerColor = (hex: number | null) => { trailOn = hex != null; PM.zap.color.setHex(hex ?? 0xffd27a); };   // chỉ tia lửa của CHÍNH BẠN
+/* Mỗi màu một vật liệu riêng: không đổi màu vật liệu dùng chung, nên vệt của người này không lây sang bot / người khác. */
+const tMats = new Map<number, THREE.MeshBasicMaterial>();
+const trailMat = (hex: number) => { let m = tMats.get(hex); if (!m) { m = new THREE.MeshBasicMaterial({ color: hex, fog: false }); tMats.set(hex, m); } return m; };
+/** `color` = màu vệt đạn của NGƯỜI BẮN (vật phẩm slot trail); bỏ trống = vàng mặc định. */
+export function tracer(a: THREE.Vector3, b: THREE.Vector3, color?: number) {
   const len = a.distanceTo(b); if (len < 0.5) return;
-  const o = tr[ti++ % tr.length]; o.t = 0.07; o.m.visible = true;
+  const o = tr[ti++ % tr.length]; o.t = 0.07; o.m.visible = true; o.m.material = color == null ? tMat : trailMat(color);
   o.m.position.copy(a).add(b).multiplyScalar(0.5); o.m.scale.set(0.014, 0.014, len); o.m.lookAt(b);
 }
 
 /* ── hạt (tia lửa, bụi, máu, nước, lửa) ── */
-export type Kind = "dust" | "spark" | "blood" | "water" | "fire" | "zap";   // zap = tia lửa theo màu vệt đạn (bắn trúng tường + tóe ra ở nòng)
+export type Kind = "dust" | "spark" | "blood" | "water" | "fire" | "zap" | "clod";   // zap = tia lửa theo màu vệt đạn (bắn trúng tường + tóe ra ở nòng)
 const PM: Record<Kind, THREE.MeshBasicMaterial> = {
   dust: new THREE.MeshBasicMaterial({ color: 0xcdb98c }), spark: new THREE.MeshBasicMaterial({ color: 0xffd27a, fog: false }),
   zap: new THREE.MeshBasicMaterial({ color: 0xffd27a, fog: false }), blood: new THREE.MeshBasicMaterial({ color: 0xb81c1c }), water: new THREE.MeshBasicMaterial({ color: 0xaee0ff }), fire: new THREE.MeshBasicMaterial({ color: 0xff9a2a, fog: false }),
+  clod: new THREE.MeshBasicMaterial({ color: 0x3f3124 }),
 };
 const parts = Array.from({ length: 360 }, () => { const m = new THREE.Mesh(bGeo, PM.dust); m.visible = false; m.frustumCulled = false; scene.add(m); return { m, v: new THREE.Vector3(), t: 0, t0: 1, s: 0.06 }; });
 let pi = 0;
@@ -139,23 +145,13 @@ export function flyPin(p: THREE.Vector3, v: THREE.Vector3) {
 /* ── NỔ LỰU ĐẠN (v2): chớp trắng + quả cầu lửa + hào quang đỏ (đều gấp 3 cỡ cũ) + sóng xung kích + khói + mảnh vụn + vết cháy dưới đất ──
  * Dùng POOL dựng sẵn (4 bộ) — không new Mesh/Material lúc nổ → không giật khung hình, shader được biên dịch trước ở 2 khung đầu tiên. 1 PointLight cố định. */
 const exLight = new THREE.PointLight(0xffa24a, 0, 24, 2); scene.add(exLight);
-const sGeo = new THREE.SphereGeometry(1, 14, 10), rGeo = new THREE.RingGeometry(0.85, 1, 36);
-const mkEx = (c: number, o: number, add = false, fog = false) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, fog, depthWrite: false, side: THREE.DoubleSide, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending });
-interface Ex { core: THREE.Mesh; flash: THREE.Mesh; aura: THREE.Mesh; ring: THREE.Mesh; smoke: THREE.Mesh[]; sv: THREE.Vector3[]; ss: number[]; t: number; r: number; on: boolean }
-const SMOKE_N = 9, EX_T = 0.95, SMOKE_T = 2.0;
-const exPool: Ex[] = Array.from({ length: 4 }, () => {
-  const mk = (m: THREE.Material, g: THREE.BufferGeometry = sGeo) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.visible = true; o.scale.setScalar(0.001); scene.add(o); return o; };
-  const smokeM = mkEx(0x4a443c, 0.55, false, true);
-  const e: Ex = { core: mk(mkEx(0xffa030, 0.9)), flash: mk(mkEx(0xfff4c8, 1, true)), aura: mk(mkEx(0xff5a1a, 0.4, true)), ring: mk(mkEx(0xffe2a0, 0.8), rGeo), smoke: [], sv: [], ss: [], t: 0, r: 6, on: false };
-  e.ring.rotation.x = -Math.PI / 2;
-  for (let i = 0; i < SMOKE_N; i++) { e.smoke.push(mk(smokeM)); e.sv.push(new THREE.Vector3()); e.ss.push(1); }
-  return e;
-});
-let exWarm = 2;                                                                                  // 2 khung đầu cho các vật liệu nổ được render một lần (biên dịch shader) rồi ẩn đi
-const exHide = (e: Ex) => { e.core.visible = e.flash.visible = e.aura.visible = e.ring.visible = false; for (const s of e.smoke) s.visible = false; };
+const rGeo = new THREE.RingGeometry(0.93, 1, 48);
+const mkEx = (c: number, o: number) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, fog: false, depthWrite: false, side: THREE.DoubleSide });
+const EX_T = 0.6;
+const exPool = Array.from({ length: 4 }, () => { const ring = new THREE.Mesh(rGeo, mkEx(0xfff1d0, 0.5)); ring.rotation.x = -Math.PI / 2; ring.visible = false; ring.frustumCulled = false; scene.add(ring); return { ring, t: 0, r: 6, on: false }; });
 /* VẾT CHÁY trên đất khi KHÔNG khoét được hố (giữ lại, xoay vòng 12 vết): quầng tro viền lởm chởm + lõi cháy đen + vài vệt tia toả ra + mảnh đất/than văng quanh.
  * Mỗi lần nổ dựng lại hình ngẫu nhiên nên không quả nào giống quả nào. */
-const scMat = { halo: mkEx(0x2a2117, 0.5), core: mkEx(0x0d0a07, 0.8), streak: mkEx(0x14100b, 0.7) };
+const scMat = { halo: mkEx(0x2a2117, 0.5), core: mkEx(0x0d0a07, 0.8), streak: mkEx(0x14100b, 0.28) };
 const chunkMat = [0x3a2d1f, 0x26201a, 0x4a3623].map((c) => new THREE.MeshBasicMaterial({ color: c })), chunkGeo = new THREE.BoxGeometry(1, 1, 1);
 const SC_CHUNKS = 9;
 /** Đa giác lởm chởm nằm phẳng (mặt XZ): bán kính R, độ gồ ghề jag. */
@@ -199,13 +195,23 @@ function scorch(p: THREE.Vector3, r: number) {
 export function explosion(p: THREE.Vector3, radius: number, scorchIt = true) {
   const e = exPool.find((x) => !x.on) ?? exPool.reduce((a, b) => (a.t > b.t ? a : b));
   e.on = true; e.t = 0; e.r = radius;
-  const gy = Math.max(groundAt(p.x, p.z), p.y - 1.4) + 0.08;
-  for (const m of [e.core, e.flash, e.aura]) { m.position.copy(p); m.visible = true; }
-  e.ring.position.set(p.x, gy, p.z); e.ring.visible = true;
-  e.smoke.forEach((s, i) => { s.position.set(p.x + (Math.random() - 0.5) * radius * 0.5, p.y + 0.3 + Math.random() * 0.8, p.z + (Math.random() - 0.5) * radius * 0.5); s.visible = true; e.sv[i].set((Math.random() - 0.5) * 3.5, 2.2 + Math.random() * 3.2, (Math.random() - 0.5) * 3.5); e.ss[i] = 0.7 + Math.random() * 0.8; });
-  burst(p, "fire", 70, 13, 0.26, 1.0, 4); burst(p, "dust", 60, 10, 0.34, 1.5, 2.4); burst(p, "spark", 36, 18, 0.09, 0.8, 4.5);
-  burst(p, "dust", 26, 7, 0.55, 1.8, 6.5);                                                    // cục đất / mảnh lớn bắn lên cao
-  exLight.position.copy(p).setY(p.y + 1.5); if (scorchIt) scorch(p, radius);   // có hố nổ thì không vẽ vệt cháy phẳng (sẽ lơ lửng trên hố)
+  const gy = groundAt(p.x, p.z), y = Math.max(p.y, gy + 0.3), k = radius / 5, R = () => Math.random() - 0.5, rn = (a: number, b: number) => a + Math.random() * (b - a);
+  e.ring.position.set(p.x, Math.max(gy, p.y - 1.4) + 0.12, p.z); e.ring.visible = true;
+  const at = (dx: number, dy: number, dz: number) => ({ x: p.x + dx, y: y + dy, z: p.z + dz, gy });
+  puff({ ...at(0, 0.6, 0), life: 0.16, s0: 3 * k, s1: 11 * k, a: 1, hot: 9, drag: 0, rise: 0 });   // chớp
+  for (let i = 0; i < 26; i++) {   // cầu lửa cuộn -> ngả sang khói đen
+    const a = Math.random() * 6.283, v = rn(1, 8) * k;
+    puff({ ...at(R() * k, rn(0, 1) * k, R() * k), vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: rn(1, 9) * k, drag: 3.6, rise: 1.3, s0: rn(0.7, 1.4) * k, s1: rn(2.6, 4.4) * k, life: rn(1.4, 2.6), hot: rn(0.28, 0.65), a: 0.92, col: 0x2e2a27 });
+  }
+  for (let i = 0; i < 18; i++)   // cột khói bốc chậm
+    puff({ ...at(R() * 2 * k, rn(0.3, 2) * k, R() * 2 * k), t: -i * 0.05, vx: R() * 1.5, vz: R() * 1.5, vy: rn(1.5, 4) * k, drag: 0.9, rise: 0.5, s0: 1.2 * k, s1: rn(3.5, 5.5) * k, life: rn(2.8, 4.2), a: 0.6, col: i % 2 ? 0x4b4641 : 0x6a645c });
+  for (let i = 0; i < 30; i++) {   // vòng bụi đất quét sát mặt đất
+    const a = (i / 30) * 6.283 + R() * 0.2, v = rn(9, 15) * k;
+    puff({ ...at(Math.cos(a) * 0.6, 0, Math.sin(a) * 0.6), y: gy + 0.45, vx: Math.cos(a) * v, vz: Math.sin(a) * v, drag: 2.8, rise: 0.25, s0: 0.6 * k, s1: rn(1.8, 3) * k, life: rn(1.1, 2), a: 0.55, col: 0x9a8566 });
+  }
+  burst(p, "spark", 45, 20 * k, 0.07, 0.9, 5); burst(p, "fire", 22, 12 * k, 0.11, 0.8, 4);
+  burst(p, "clod", 40, 11 * k, 0.2, 1.4, 5);   // đất đá văng
+  exLight.position.copy(p).setY(p.y + 1.5); if (scorchIt) scorch(p, radius);
 }
 
 /** Ẩn các vệt cháy phẳng nằm trong bán kính r (khi hố nổ mới khoét xuống ngay chỗ đó). */
@@ -238,24 +244,14 @@ export function updateFx(dt: number) {
     if (o.m.position.y < gy) { o.m.position.y = gy; o.v.set(o.v.x * 0.3, Math.abs(o.v.y) > 2 ? -o.v.y * 0.25 : 0, o.v.z * 0.3); o.sp.multiplyScalar(0.4); }
     o.m.rotation.x += o.sp.x * dt; o.m.rotation.y += o.sp.y * dt; o.m.rotation.z += o.sp.z * dt;
   }
-  if (exWarm > 0 && --exWarm === 0) for (const e of exPool) exHide(e);
+  updatePuffs(dt);
   let light = 0, boost = 0;
   for (const e of exPool) {
     if (!e.on) continue;
-    e.t += dt; const k = e.t / EX_T, r = e.r;
-    if (k < 1) {
-      const kk = Math.min(1, k * 5);
-      e.flash.scale.setScalar(0.5 + kk * r * 0.9); (e.flash.material as THREE.MeshBasicMaterial).opacity = 1 - kk;                     // chớp trắng chói ~0,19 s
-      e.core.scale.setScalar(0.6 + Math.pow(k, 0.6) * r * 1.35); (e.core.material as THREE.MeshBasicMaterial).opacity = 0.9 * Math.pow(1 - k, 1.3);   // quả cầu lửa (cũ r·0,45 → ×3)
-      e.aura.scale.setScalar(1 + Math.pow(k, 0.5) * r * 1.9); (e.aura.material as THREE.MeshBasicMaterial).opacity = 0.38 * (1 - k);              // hào quang đỏ rộng
-      e.ring.scale.setScalar(0.5 + k * r * 3); (e.ring.material as THREE.MeshBasicMaterial).opacity = (1 - k) * 0.85;                          // sóng xung kích (×3)
-      light = Math.max(light, (1 - k) * 240); boost = Math.max(boost, 1 - k);
-    } else { e.core.visible = e.flash.visible = e.aura.visible = e.ring.visible = false; }
-    const ks = e.t / SMOKE_T;
-    if (ks < 1) {
-      e.smoke.forEach((s, i) => { s.position.addScaledVector(e.sv[i], dt); e.sv[i].multiplyScalar(1 - dt * 0.9); s.scale.setScalar(e.ss[i] * (0.8 + ks * 4.2)); });
-      (e.smoke[0].material as THREE.MeshBasicMaterial).opacity = 0.55 * (1 - ks * ks);
-    } else { exHide(e); e.on = false; }
+    e.t += dt; const k = e.t / EX_T;
+    if (k >= 1) { e.on = false; e.ring.visible = false; continue; }
+    e.ring.scale.setScalar(0.5 + (1 - (1 - k) ** 2) * e.r * 1.8); e.ring.material.opacity = (1 - k) ** 2 * 0.5;
+    light = Math.max(light, (1 - k) ** 2 * 260); boost = Math.max(boost, 1 - k);
   }
   exLight.distance = boost > 0.02 ? 64 : 24;
   if (lightKick > 0) { light = Math.max(light, lightKick); lightKick = Math.max(0, lightKick - dt * 120); if (lightKick === 0) exLight.color.setHex(0xffa24a); }

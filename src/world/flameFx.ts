@@ -113,3 +113,34 @@ export function makeFireDecor(scene: THREE.Scene, x: number, y: number, z: numbe
     sg.attributes.position.needsUpdate = true; sg.attributes.color.needsUpdate = true;
   };
 }
+
+/**
+ * BỂ LƯỠI LỬA cho đám cháy thay đổi liên tục (cây / khúc gỗ): cùng hình dạng + shader với lửa trại, dựng sẵn `max` lưỡi,
+ * mỗi khung ghi lại những lưỡi đang cháy: begin() → push(...) → end(). Một draw call cho cả rừng.
+ */
+export function makeFlamePool(max: number) {
+  const mesh = buildFlames(Array.from({ length: max }, () => ({ x: 0, y: 0, z: 0, L: 0, W: 0 }))), g = mesh.geometry, V = NR * NS;
+  const attrs = ["aBase", "aDir", "aP", "aQ"].map((k) => (g.getAttribute(k) as THREE.BufferAttribute).setUsage(THREE.DynamicDrawUsage));
+  const [base, dir, par, hot] = attrs.map((a) => a.array as Float32Array);
+  let n = 0;
+  g.setDrawRange(0, 0);
+  return {
+    mesh,
+    begin() { n = 0; },
+    /** Hướng = (dx, 1, dz). Trả false khi bể đã đầy. */
+    push(x: number, y: number, z: number, L: number, W: number, ph: number, q = 1, dx = 0, dz = 0) {
+      if (n >= max) return false;
+      const d = 1 / Math.hypot(dx, 1, dz);
+      for (let j = n * V, e = j + V; j < e; j++) {
+        base[j * 3] = x; base[j * 3 + 1] = y; base[j * 3 + 2] = z;
+        dir[j * 3] = dx * d; dir[j * 3 + 1] = d; dir[j * 3 + 2] = dz * d;
+        par[j * 4] = L; par[j * 4 + 1] = W; par[j * 4 + 2] = ph; par[j * 4 + 3] = 0.22; hot[j] = q;
+      }
+      n++; return true;
+    },
+    end() {
+      g.setDrawRange(0, n * (NR - 1) * NS * 6);
+      if (n) for (const a of attrs) { a.clearUpdateRanges(); a.addUpdateRange(0, n * V * a.itemSize); a.needsUpdate = true; }
+    },
+  };
+}

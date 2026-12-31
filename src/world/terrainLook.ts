@@ -41,6 +41,10 @@ landMat.onBeforeCompile = (s) => {
       vec3 grass = mix(vec3(.075,.17,.028), vec3(.24,.37,.065), smoothstep(.3,.7,big.r));
       grass = mix(grass, vec3(.34,.31,.09), smoothstep(.58,.76,mid.r) * .55);
       grass *= .72 + .42 * fine.g + .18 * mid.g;
+      // sợi cỏ li ti khi nhìn gần (phai dần ở xa để khỏi nhiễu hạt)
+      vec2 gq = vP.xz + (fine.rg - .5) * .5;
+      float blade = texture2D(uN, gq * vec2(.9, .31)).g * texture2D(uN, gq.yx * vec2(.77, .27) + .37).g;
+      grass *= mix(1., .68 + 1.25 * blade, 1. - smoothstep(12., 45., distance(vP, cameraPosition)));
       vec3 rock = mix(vec3(.11,.105,.1), vec3(.31,.29,.26), side.r) * (.65 + .55 * side.b);
       rock *= .9 + .12 * sin(vP.y * 1.9 + big.r * 14.);
       vec3 dirt = vec3(.19,.12,.06) * (.75 + .5 * fine.g);
@@ -94,12 +98,22 @@ landMat.onBeforeCompile = (s) => {
 
 /* ── Thảm cỏ: bụi cỏ instanced trong bán kính R quanh camera, lay theo gió, thu nhỏ dần ở rìa ── */
 const uT = { value: 0 }, uC = { value: new THREE.Vector2() };
+const SMALL = typeof navigator !== "undefined" && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+/** Bụi cỏ: nhiều lá mảnh, uốn cong 2 đoạn, cao thấp và ngả khác nhau, xen vài lá khô.
+ *  Màu đỉnh là HỆ SỐ nhân với màu nền tại chỗ mọc (gốc sẫm → ngọn sáng) nên cỏ liền một thảm với mặt đất. */
 function tuft() {
-  const pos: number[] = [], col: number[] = [];
-  for (let b = 0; b < 5; b++) {
-    const a = b * 2.4, r = 0.07 + 0.05 * b, x = Math.cos(a) * r, z = Math.sin(a) * r, w = 0.045, h = 0.28 + 0.06 * (b % 3);
-    pos.push(x - Math.sin(a) * w, 0, z + Math.cos(a) * w, x + Math.sin(a) * w, 0, z - Math.cos(a) * w, x * 1.9, h, z * 1.9);
-    col.push(0.09, 0.2, 0.03, 0.09, 0.2, 0.03, 0.36, 0.52, 0.1);
+  const pos: number[] = [], col: number[] = [], N = SMALL ? 7 : 10;
+  for (let b = 0; b < N; b++) {
+    const k = (s: number) => hash(b, 7, s);
+    const a = b * 2.4 + k(1), r = 0.04 + 0.3 * Math.sqrt((b + 0.5) / N), x = Math.cos(a) * r, z = Math.sin(a) * r;
+    const h = 0.2 + 0.3 * k(2), w = 0.022 + 0.014 * k(3), da = a + (k(4) - 0.5) * 1.8, lean = h * (0.25 + 0.6 * k(5));
+    const dx = Math.cos(da), dz = Math.sin(da), sx = -dz * w, sz = dx * w;
+    const mx = x + dx * lean * 0.3, mz = z + dz * lean * 0.3, my = h * 0.66, tx = x + dx * lean, tz = z + dz * lean;
+    const dry = b % 5 === 3, root = [0.62, 0.66, 0.62], mid = dry ? [1.7, 1.3, 1.1] : [1.08, 1.12, 1.0], tip = dry ? [2.5, 1.75, 1.6] : [1.75, 1.6, 1.35];
+    pos.push(x - sx, 0, z - sz, x + sx, 0, z + sz, mx + sx * 0.7, my, mz + sz * 0.7,
+      x - sx, 0, z - sz, mx + sx * 0.7, my, mz + sz * 0.7, mx - sx * 0.7, my, mz - sz * 0.7,
+      mx - sx * 0.7, my, mz - sz * 0.7, mx + sx * 0.7, my, mz + sz * 0.7, tx, h, tz);
+    for (const c of [root, root, mid, root, mid, mid, mid, mid, tip]) col.push(c[0], c[1], c[2]);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
@@ -107,18 +121,24 @@ function tuft() {
   return g;
 }
 /** Cây thân mảnh instanced: lay theo sóng/gió, thu nhỏ dần ở rìa bán kính R. */
-function swayMat(R: number, amp: number, speed: number) {
+function swayMat(R: number, amp: number, speed: number, ground = false) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => {
-    s.uniforms.uT = uT; s.uniforms.uC = uC;
-    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nuniform float uT;\nuniform vec2 uC;")
+    s.uniforms.uT = uT; s.uniforms.uC = uC; s.uniforms.uN = uN;
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nuniform float uT;\nuniform vec2 uC;\nuniform sampler2D uN;")
       .replace("#include <begin_vertex>", `#include <begin_vertex>
         vec3 at = instanceMatrix[3].xyz;
         transformed *= 1. - smoothstep(${(R * 0.65).toFixed(1)}, ${R.toFixed(1)}, distance(at.xz, uC));
-        transformed.x += sin(uT * ${speed.toFixed(2)} + at.x * .4 + at.z * .3 + position.y * 2.) * position.y * ${amp.toFixed(2)};`);
+        transformed.x += sin(uT * ${speed.toFixed(2)} + at.x * .4 + at.z * .3 + position.y * 2.) * position.y * ${amp.toFixed(2)};${ground ? `
+        // cùng công thức màu cỏ với landMat → ngọn cỏ cùng tông mảng đất bên dưới
+        float big = texture2D(uN, at.xz / 97.).r; vec2 md = texture2D(uN, at.xz / 19.).rg;
+        vec3 base = mix(vec3(.075,.17,.028), vec3(.24,.37,.065), smoothstep(.3,.7,big));
+        base = mix(base, vec3(.34,.31,.09), smoothstep(.58,.76,md.r) * .55);
+        vColor.rgb *= base * (.92 + .18 * md.g + .2 * fract(sin(dot(at.xz, vec2(12.9898, 78.233))) * 43758.5453));
+        transformed.x += sin(uT * .9 - at.x * .16 - at.z * .11) * position.y * .22;   // từng đợt gió lướt qua đồng cỏ` : ""}`);
     s.fragmentShader = s.fragmentShader.replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\nnormal = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz);");
   };
-  m.customProgramCacheKey = () => "sway" + R + "_" + amp;
+  m.customProgramCacheKey = () => "sway" + R + "_" + amp + ground;
   return m;
 }
 /** Lá rong: dải uốn 2 đoạn, cao ~1 m (co theo độ sâu). */
@@ -135,8 +155,8 @@ function weed() {
   return g;
 }
 type Spot = (x: number, z: number) => number | null;
-function carpet(scene: THREE.Scene, spot: Spot, geo: THREE.BufferGeometry, R: number, STEP_G: number, MAX: number, amp: number, speed: number, patch: number, tall: (y: number) => number) {
-  const mesh = new THREE.InstancedMesh(geo, swayMat(R, amp, speed), MAX);
+function carpet(scene: THREE.Scene, spot: Spot, geo: THREE.BufferGeometry, R: number, STEP_G: number, MAX: number, amp: number, speed: number, patch: number, tall: (y: number, x: number, z: number) => number, ground = false) {
+  const mesh = new THREE.InstancedMesh(geo, swayMat(R, amp, speed, ground), MAX);
   mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.count = 0; scene.add(mesh);
   const cache = new Map<number, number | null>(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3();
   let lx = 1e9, lz = 1e9;
@@ -156,7 +176,7 @@ function carpet(scene: THREE.Scene, spot: Spot, geo: THREE.BufferGeometry, R: nu
         if (y === undefined) { y = fbm(x * 0.09, z * 0.09) > patch ? spot(x, z) : null; cache.set(k, y); }
         if (y === null) continue;
         const sc = 0.7 + 0.7 * hash(i, j, 3);
-        M.compose(P.set(x, y - 0.03, z), Q.setFromAxisAngle(UP, hash(i, j, 4) * 6.28), S.set(sc, sc * tall(y), sc));
+        M.compose(P.set(x, y - 0.03, z), Q.setFromAxisAngle(UP, hash(i, j, 4) * 6.28), S.set(sc, sc * tall(y, x, z), sc));
         mesh.setMatrixAt(n++, M);
       }
       mesh.count = n; mesh.instanceMatrix.needsUpdate = true;
@@ -164,7 +184,8 @@ function carpet(scene: THREE.Scene, spot: Spot, geo: THREE.BufferGeometry, R: nu
     },
   };
 }
-export const makeGrass = (scene: THREE.Scene, spot: Spot) => carpet(scene, spot, tuft(), 42, 0.75, 10000, 0.28, 1.8, 0.36, () => 1);
+export const makeGrass = (scene: THREE.Scene, spot: Spot) => carpet(scene, spot, tuft(), SMALL ? 30 : 38, SMALL ? 0.85 : 0.62, SMALL ? 4500 : 11000, 0.2, 1.8, 0.27,
+  (_y, x, z) => 0.55 + 1.3 * Math.max(0, fbm(x * 0.21 + 31, z * 0.21 + 7) - 0.2), true);   // chỗ cỏ thấp, chỗ mọc thành vạt cao
 /** Rong biển: cao tối đa gần chạm mặt nước. */
 export const makeWeed = (scene: THREE.Scene, spot: Spot) => carpet(scene, spot, weed(), 36, 1.0, 2500, 0.22, 1.1, 0.5, (y) => Math.max(0.4, Math.min(1.2, (y > 1 ? PONDS[0].y : -0.75) - y)));
 

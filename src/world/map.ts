@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { scene } from "./scene";
 import { SEATS, seatListeners } from "../config";
 import { VoxelBatch, Glow, voxMat, hash, buildChunked } from "./voxel";
-import { shade } from "./vxutil";
+import { campfireBase, campSeat } from "./campfireProps";
 import { buildFlames, flameTime, makeFireDecor, type Tongue } from "./flameFx";
 import { DOCK, PADS, WATER_Y, CAMP, STATION_XZ, VENT_XZ, HUT_XZ, HAMMOCK_XZ, RUINS_XZ, RUINS_EXTRA_XZ, ROCK_XZ, ROCK_EXTRA_XZ, WRECK_XZ, VOLCANO_XZ, BEACH_XZ, SUPPLY_CRATES_XZ, SC, DOCK_E, groundAt, H, slopeAt } from "./island";
 import type { Station, TaskType } from "../types";
@@ -88,19 +88,8 @@ const rn = (a: number, b: number, k: number) => a + (b - a) * hash(k * 12.9898, 
 function campfire() { // đống lửa trung tâm = nơi họp khẩn
   at(CAMP[0], CAMP[1], () => {
     const gy = OY;
-    // vòng đá xếp không đều (to nhỏ, cao thấp khác nhau) quanh hố lửa + lớp tro đen
-    for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2 + rn(-0.12, 0.12, i + 1), r = 1.38 + rn(-0.1, 0.12, i + 20), w = rn(0.46, 0.68, i + 40), hh = rn(0.28, 0.5, i + 60); B.box(Math.cos(a) * r, hh / 2, Math.sin(a) * r, w, hh, w * rn(0.8, 1.1, i + 80), [0x8d8a84, 0x77746f, 0x9a9690][i % 3]); }
-    B.box(0, 0.04, 0, 2.2, 0.08, 2.2, 0x2b2622, 0.1); B.box(0, 0.09, 0, 1.5, 0.06, 1.5, 0x1d1916, 0.1);
-    // 2 khúc củi nằm chéo dưới đáy + 6 thanh củi dựng nghiêng chụm lại (kiểu lều) — cháy xém ở đầu
-    B.box(0, 0.2, 0, 1.7, 0.25, 0.3, 0x5a3a1c); B.box(0, 0.2, 0, 0.3, 0.25, 1.7, 0x4a3018);
-    const logG = new THREE.Group(); logG.position.set(0, gy, 0); scene.add(logG);
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2 + 0.3, arm = new THREE.Group(); arm.rotation.y = -a; logG.add(arm);
-      const len = 1.15 + rn(-0.1, 0.12, i + 3), lg = mb(arm, 0.17, len, 0.17, i % 2 ? 0x6b4423 : 0x5a3a1c, 0.34, 0.5, 0); lg.rotation.z = 0.5 + rn(-0.06, 0.06, i + 9);
-      mb(arm, 0.18, 0.2, 0.18, 0x1c1410, 0.34 - Math.sin(lg.rotation.z) * len * 0.5, 0.5 + Math.cos(lg.rotation.z) * len * 0.5 - 0.05, 0).rotation.z = lg.rotation.z;   // đầu củi cháy than
-    }
-    // than hồng nhấp nháy dưới đáy lửa
-    for (let i = 0; i < 9; i++) { const a = i * 2.4, r = 0.18 + (i % 3) * 0.17; GL.add(Math.cos(a) * r, 0.17 + (i % 2) * 0.05, Math.sin(a) * r, 0.14 + (i % 3) * 0.03, i % 2 ? 0xff5a1a : 0xff8a2a, 3 + i * 0.7, i * 1.3, 0.25); }
+    // vòng đá cuội + tro + củi tròn chụm lều + than hồng: hình mịn (campfireProps.ts)
+    const base = campfireBase(); base.g.position.set(0, gy, 0); scene.add(base.g); anim.push(base.update);
     // LỬA ĐỘNG: lưỡi giữa cao + vòng lưỡi vừa + vài lưỡi thấp liếm ra ngoài + 2 lưỡi mảnh bốc cao (cùng shader dải lửa của ngựa lửa)
     const F = (x: number, y: number, z: number, L: number, W: number, ph: number, sw: number, lean = 0, ang = 0, hot = 1) => FLAMES.push({ x, y: gy + y, z, L, W, ph, sw, hot, dx: Math.cos(ang) * lean, dy: 1, dz: Math.sin(ang) * lean });
     F(0, 0.28, 0, 1.95, 0.52, 0.3, 0.16, 0.04, 1, 1.05);
@@ -121,20 +110,7 @@ function buildSeats() {
   for (const c of [...seatGroup.children]) { seatGroup.remove(c); c.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } }); }
   SEATS.forEach((s, i) => {
     const g = new THREE.Group(); g.position.set(s.x, groundAt(s.x, s.z), s.z); g.rotation.y = s.yaw; seatGroup.add(g);
-    const h = s.h, T = (c: number) => shade(c, s.tone), put = (w: number, hh: number, d: number, c: number, x: number, y: number, z: number) => { const m = mb(g, w, hh, d, T(c), x, y, z); m.receiveShadow = true; return m; };
-    if (s.kind === 0) {          // gốc cây: thân + mặt cắt vòng tuổi + rễ bám đất
-      put(0.62, h - 0.05, 0.66, 0x6b4423, 0, (h - 0.05) / 2, 0.09); put(0.7, 0.05, 0.72, 0xc89a60, 0, h - 0.025, 0.09); put(0.42, 0.054, 0.44, 0xb08650, 0, h - 0.025, 0.09); put(0.16, 0.056, 0.17, 0x9a7240, 0.02, h - 0.025, 0.1);
-      for (const [dx, dz] of [[-0.32, 0.4], [0.33, -0.2], [0.3, 0.42]] as [number, number][]) put(0.16, 0.12, 0.2, 0x5a3a1c, dx, 0.06, dz);
-    } else if (s.kind === 1) {   // ghế ván: tấm ván trên hai chân gỗ, đinh sẫm màu
-      for (const sx of [-1, 1]) put(0.15, h - 0.06, 0.52, 0x5a3a1c, sx * 0.35, (h - 0.06) / 2, 0.09);
-      put(0.98, 0.06, 0.56, 0x9a6a3a, 0, h - 0.03, 0.09); put(0.98, 0.012, 0.18, 0xa8764a, 0, h + 0.002, 0.2); for (const sx of [-1, 1]) put(0.05, 0.02, 0.05, 0x2a1a10, sx * 0.35, h + 0.004, 0.09);
-    } else if (s.kind === 2) {   // khối đá phẳng mặt, có rêu
-      put(0.76, h - 0.12, 0.72, 0x8d8a84, 0, (h - 0.12) / 2, 0.09); put(0.64, 0.12, 0.62, 0x9e9a93, 0, h - 0.06, 0.09); put(0.26, 0.022, 0.2, 0x4f8a45, -0.14, h + 0.004, 0.16); put(0.12, 0.1, 0.12, 0x77746f, 0.46, 0.05, 0.3);
-    } else {                     // khúc gỗ nằm ngang (trục dọc theo x)
-      put(1.0, h, 0.54, 0x7a5230, 0, h / 2, 0.09); put(1.0, 0.04, 0.5, 0x8a6038, 0, h - 0.02, 0.09); for (const sx of [-1, 1]) put(0.03, h - 0.06, 0.42, 0xc89a60, sx * 0.505, h / 2, 0.09);
-      put(0.2, 0.06, 0.2, 0x5a3a1c, 0.28, h + 0.03, 0.0);   // mấu cành cụt
-    }
-    void i;
+    g.add(campSeat(s.kind, s.h, s.tone));
   });
 }
 seatListeners.push(buildSeats); buildSeats();

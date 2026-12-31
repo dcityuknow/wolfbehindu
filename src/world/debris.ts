@@ -184,6 +184,45 @@ export function logsNear(x: number, z: number, r: number): THREE.Group[] {
   return out;
 }
 
+/* ───────── va chạm khúc gỗ đã đổ ───────── */
+interface Seg { ax: number; az: number; bx: number; bz: number; r: number; lo: number; hi: number }
+const A = new THREE.Vector3(), B = new THREE.Vector3(), IM = new THREE.Matrix4();
+/** Cây vừa nằm xuống: ghi mỗi đoạn gỗ (không tính lá) thành 1 đoạn thẳng có bán kính, theo đúng vị trí đang nhìn thấy. */
+function solidify(g: THREE.Group) {
+  const segs: Seg[] = [];
+  g.updateMatrixWorld(true);
+  for (const im of g.children) {
+    if (!(im instanceof THREE.InstancedMesh) || im.material !== treeMat("wood")) continue;
+    for (let i = 0; i < im.count; i++) {
+      im.getMatrixAt(i, IM);
+      const e = IM.elements, r = Math.max(Math.hypot(e[0], e[1], e[2]), Math.hypot(e[8], e[9], e[10])) / 2;
+      IM.premultiply(im.matrixWorld);
+      A.set(0, -0.5, 0).applyMatrix4(IM); B.set(0, 0.5, 0).applyMatrix4(IM);
+      segs.push({ ax: A.x, az: A.z, bx: B.x, bz: B.z, r, lo: Math.min(A.y, B.y) - r, hi: Math.max(A.y, B.y) + r });
+    }
+  }
+  g.userData.segs = segs;
+}
+/** Đẩy người (vòng tròn bán kính `rad`, chân ở độ cao y) ra khỏi các khúc gỗ. Chân cao hơn mặt gỗ (đang nhảy) thì đi qua được. */
+export function pushFromLogs(p: { x: number; z: number }, y: number, rad: number): boolean {
+  let hit = false;
+  for (const g of fallen) {
+    if (!g.parent) continue;
+    for (const s of (g.userData.segs ?? []) as Seg[]) {
+      if (y > s.hi - 0.2 || y + 1.5 < s.lo) continue;
+      const vx = s.bx - s.ax, vz = s.bz - s.az, l2 = vx * vx + vz * vz;
+      const k = l2 > 1e-8 ? Math.max(0, Math.min(1, ((p.x - s.ax) * vx + (p.z - s.az) * vz) / l2)) : 0;
+      let dx = p.x - (s.ax + vx * k), dz = p.z - (s.az + vz * k), d = Math.hypot(dx, dz);
+      const min = s.r + rad;
+      if (d >= min) continue;
+      if (d < 1e-4) { const l = Math.sqrt(l2) || 1; dx = -vz / l; dz = vx / l; d = 1; p.x += dx * min; p.z += dz * min; }
+      else { p.x += (dx / d) * (min - d); p.z += (dz / d) * (min - d); }
+      hit = true;
+    }
+  }
+  return hit;
+}
+
 /** Mỗi khung hình: hạt + cây đang đổ. */
 export function updateDebris(dt: number) {
   if (dt > 0.1) dt = 0.1;
@@ -193,6 +232,7 @@ export function updateDebris(dt: number) {
     if (f.th >= 1.5) {                                                                   // đập xuống đất
       f.th = 1.5; f.done = true; pt.set(f.x, f.ground + 0.3, f.z);
       leaves(pt.set(f.x + f.k.z * -4, f.ground + 1.2, f.z + f.k.x * 4), 26, [0.2, 0.45, 0.2], 3.2); impact(pt, "dust"); woodCrack(true);
+      f.g.quaternion.setFromAxisAngle(f.k, f.th); f.g.position.set(f.x, f.ground + 0.35, f.z); solidify(f.g);
       fallen.push(f.g);
     }
     const s = Math.sin(f.th);

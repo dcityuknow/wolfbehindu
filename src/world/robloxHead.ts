@@ -38,8 +38,8 @@ export function surfZ(x: number, y: number) {
 }
 
 /** Hoa văn rằn ri mịn: như camoFn nhưng pha màu ở đường biên mảng (khử răng cưa) — dùng cho bề mặt cong. */
-const mixHex = (a: number, b: number, t: number) => { const r = ((a >> 16) & 255) * (1 - t) + ((b >> 16) & 255) * t, g = ((a >> 8) & 255) * (1 - t) + ((b >> 8) & 255) * t, bl = (a & 255) * (1 - t) + (b & 255) * t; return (Math.round(r) << 16) | (Math.round(g) << 8) | Math.round(bl); };
-function camoSoft(pal: number[], kind: string, seed: number) {
+export const mixHex = (a: number, b: number, t: number) => { const r = ((a >> 16) & 255) * (1 - t) + ((b >> 16) & 255) * t, g = ((a >> 8) & 255) * (1 - t) + ((b >> 8) & 255) * t, bl = (a & 255) * (1 - t) + (b & 255) * t; return (Math.round(r) << 16) | (Math.round(g) << 8) | Math.round(bl); };
+export function camoSoft(pal: number[], kind: string, seed: number) {
   const n = pal.length;
   if (kind === "pix") { const f = camoFn(pal, kind, seed, 0.8); return (x: number, y: number, z: number) => f(x, y, z, 0, 0, 0); }
   if (kind === "stripe" || kind === "xmas" || kind === "mail") { const f = camoFn(pal, kind, seed); return (x: number, y: number, z: number) => f(Math.floor(x), Math.floor(y), Math.floor(z), 0, 0, 0); }
@@ -189,6 +189,11 @@ export function buildRobloxHead(def: any, mat: THREE.Material, _U?: unknown, onl
 
   /* ── đầu: da mịn, hơi tối ở cằm ── */
   if (!only || only === "eyes") M.add(superRound(HEAD.W, HEAD.H, HEAD.D, HEAD.nxz, HEAD.ny), (x, y, z) => shade(skin, 0.9 + 0.1 * sstep(0.2, 5.2, y) - 0.03 * Math.max(0, -z) / 3), T(0, HEAD.cy, 0));
+  /* mũi nhỏ + hai tai cho gương mặt bớt phẳng */
+  if (!only) {
+    M.add(superRound(0.78, 0.72, 0.62, 2.2, 2.4, 20, 14), shade(skin, 0.95), T(0, 2.15, surfZ(0, 2.15) + 0.04));
+    if (!us && !helmet) for (const s of [-1, 1]) { M.add(superRound(0.55, 1.5, 1.15, 2.2, 2.4, 20, 14), shade(skin, 0.93), T(s * 3.3, 2.6, -0.2)); M.add(superRound(0.2, 0.75, 0.55, 2, 2, 12, 8), shade(skin, 0.74), T(s * 3.56, 2.6, -0.15)); }
+  }
   /* miệng: do bộ mặt động (buildFaceFx) vẽ — khép = nét nhỏ hơi cong như mặt Roblox, mở/cười/mếu khi nói và biểu cảm */
 
   if (helmet && only !== "face" && only !== "eyes") {

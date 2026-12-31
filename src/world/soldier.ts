@@ -10,7 +10,8 @@ import { PX, hb, vn, sm, lp, shade, camoFn, type Fn } from "./vxutil";
 import { buildLowPolyHand, frameHand } from "./lowPolyHand";
 import { applyGloveSkin } from "./gloveSkin";
 import { OUTFIT_MODELS } from "../items";
-import { buildRobloxHead, type ExprOpt } from "./robloxHead";
+import { buildRobloxHead, camoSoft, mixHex, type ExprOpt } from "./robloxHead";
+import { Cloth, torsoMesh, upperArmMesh, foreArmMesh, pelvisMesh, thighMesh, shinMesh, type Kit } from "./softBody";
 import { SB, T, rbox } from "./smooth";
 export { PX, shade };
 
@@ -87,8 +88,6 @@ export class VB {
     const m = new THREE.Mesh(g, mat); m.castShadow = true; m.receiveShadow = false; return m;
   }
 }
-/** Khối bo tròn mịn kiểu bàn tay Roblox (kích thước tính bằng PX, tâm (x,y,z), bo r) — một mesh dùng chung vật liệu của người lính. */
-const SMB = (mat: THREE.Material, w: number, h: number, d: number, r: number, x: number, y: number, z: number, col: number) => { const m = new SB().add(rbox(w, h, d, r, 4), col, T(x, y, z)).mesh(mat); m.scale.setScalar(PX); return m; };
 const B = (v: VB, x: number, y: number, z: number, w: number, h: number, d: number, col: number | Fn) => v.box(x * PX, y * PX, z * PX, w * PX, h * PX, d * PX, col);
 
 /* ───── mũ ───── */
@@ -152,6 +151,13 @@ export function buildPackMesh(col: number, mat: THREE.Material): THREE.Mesh {
   const m = M.mesh(mat); m.scale.setScalar(PX); return m;
 }
 
+/** Màu vải quân phục theo toạ độ (PX): rằn ri đã dịu tương phản cho giống vải thật. Thân người và tay góc thứ nhất dùng chung. */
+export function uniformPaint(def: any) {
+  const kind = def.uni.kind, soft = camoSoft(def.uni.pal, kind === "plain" ? "blob" : kind, def.uni.seed);
+  const n = def.uni.pal.length, avg = [16, 8, 0].reduce((acc, sh) => acc | (Math.round(def.uni.pal.reduce((t: number, c: number) => t + ((c >> sh) & 255), 0) / n) << sh), 0);
+  const calm = kind === "stripe" || kind === "xmas" || kind === "mail" ? 0 : kind === "plain" ? 0.8 : 0.22;
+  return (x: number, y: number, z: number) => mixHex(soft(x, y, z), avg, calm);
+}
 /** Dựng 1 người lính → { g, armL, armR, legL, legR }. Mặt nhìn +z, chân chạm y=0. `band` = màu băng tay nhận diện đồng đội. */
 export function buildSoldier(def: any, mat: THREE.Material, band: number) {
   const g = new THREE.Group(), U = camoFn(def.uni.pal, def.uni.kind, def.uni.seed), sk = [def.skin, shade(def.skin, 0.94)], SKN = (i: number, j: number, k: number) => (((i + j + k) & 1) ? sk[0] : sk[1]);
@@ -179,42 +185,23 @@ export function buildSoldier(def: any, mat: THREE.Material, band: number) {
     addHat(hv, { ...def, head: "square" }, U);
     const neck = new THREE.Group(); neck.position.set(0, 24 * PX, 0); const hm = hv.mesh(mat); hm.position.set(0, -24 * PX, 0); neck.add(hm); g.add(neck); headRef = neck; faceFx = buildFaceFx(neck, sk[0]);   // đầu gắn vào khớp CỔ để gật / ngẩng theo chuột
   }
-  { // thân: áo + áo giáp + túi đạn + thắt lưng + phù hiệu cổ áo + ba lô
-    const bv = new VB(), vest = def.vest, pc = def.pouch;
-    bv.box(0, 18 * PX, 0, 8 * PX, 12 * PX, 4 * PX, (i, j, k, _nx, _ny, nz) => {
-      const fr = k === nz - 1, bk = k === 0;
-      if (j === 1) return def.belt;
-      if (vest && (fr || bk) && j >= 2 && j <= 9 && i >= 1 && i <= 6) {
-        if (fr && j >= 2 && j <= 4 && (i <= 2 || i >= 5)) return pc;
-        if (fr && j === 4 && (i === 3 || i === 4)) return shade(vest, 0.8);
-        return vest;
-      }
-      if (vest && j >= 10 && (i === 1 || i === 6) && (fr || bk)) return vest;
-      if (def.tabs && fr && j >= 9 && (i === 1 || i === 2 || i === 5 || i === 6)) return def.tabs;
-      return U(i, j, k, 0, 0, 0);
-    });
-    if (pc && vest) { B(bv, -2.5, 15.5, 2.5, 2, 3, 1, pc); B(bv, 2.5, 15.5, 2.5, 2, 3, 1, pc); }
-    g.add(bv.mesh(mat));
-    if (def.pack) { const pk = buildPackMesh(def.pack, mat); pk.name = "pack"; pk.position.set(0, 19 * PX, -3.2 * PX); g.add(pk); }   // cùng mô hình với item ba lô
-  }
+  // THÂN MỊN + quân phục chi tiết (world/softBody.ts)
+  const cam = uniformPaint(def);
+  const kit: Kit = { def, cam, pix: def.uni.kind === "pix", band, plainBody: !!def.outfitItem };
+  g.add(torsoMesh(kit, mat));
+  if (def.pack) { const pk = buildPackMesh(def.pack, mat); pk.name = "pack"; pk.position.set(0, 19 * PX, -3.2 * PX); g.add(pk); }   // cùng mô hình với item ba lô
   const mkArm = (sx: number) => { // tay: cánh tay áo rằn ri + BÀN TAY (lòng bàn tay, 4 ngón, ngón cái — mỗi ngón gập được), băng màu đội, cờ ở mép ngoài tay áo
-    const q = grp(sx * 6, 24), av = new VB(), skin = gl || def.skin;
-    av.box(0, -2 * PX, 0, 4 * PX, 4 * PX, 4 * PX, (i, j, k) => U(i + (sx > 0 ? 4 : 0), j + 7, k, 0, 0, 0));   // cánh tay trên (bắp tay)
-    B(av, 0, -1, 0, 4.5, 1.6, 4.5, band);
-    const fl = FLAG[def.k];
-    if (fl) { const rows = fl.length; B(av, sx * 2.7, -(1.3 + rows / 2), 0, 1.4, rows, 4.2, (_i, j, k) => { const c = sx > 0 ? 3 - k : k, r = rows - 1 - j; return FC[fl[r][c]]; }); }
-    q.add(av.mesh(mat));
+    const q = grp(sx * 6, 24);
+    q.add(upperArmMesh(kit, sx, FLAG[def.k], FC, mat));
     const elbow = new THREE.Group(); elbow.position.set(0, -4 * PX, 0); q.add(elbow);                  // KHỚP CÙI CHỎ: gập quanh trục x
-    const fv = new VB(); fv.box(0, -2.75 * PX, 0, 3.9 * PX, 5.5 * PX, 3.9 * PX, (i, j, k) => U(i + (sx > 0 ? 4 : 0), j + 3, k + 3, 0, 0, 0)); fv.box(0, 0, 0, 4.3 * PX, 0.9 * PX, 4.3 * PX, shade(def.uni.pal[0], 0.55)); fv.box(0, -5 * PX, 0, 4.3 * PX, 1.0 * PX, 4.3 * PX, 0xd8c690);   // cẳng tay dày bằng bắp tay + vòng bo cổ tay màu kem như ảnh mẫu
-       // cẳng tay + vòng khuỷu + bo cổ tay áo
-    const ep = new VB(); ep.box(0, 0.2 * PX, -1.9 * PX, 3.2 * PX, 2.2 * PX, 1.4 * PX, shade(def.uni.pal[0], 0.7)); elbow.add(fv.mesh(mat), ep.mesh(mat));   // mỏm cùi chỏ nhô ra sau
+    elbow.add(foreArmMesh(kit, sx, mat));
     const hand = new THREE.Group(); hand.position.set(0, -5.5 * PX, 0); hand.scale.setScalar(0.74); elbow.add(hand);
     // BÀN TAY ĐA GIÁC (world/lowPolyHand.ts): lòng bàn tay điêu khắc + 3 đốt riêng cho từng ngón (4 ngón) + ngón cái 2 đốt, flatShading.
     // Hệ trục bàn tay của lính (gunpose.ts gripHand dựa vào): ngón chỉ xuống -y · LÒNG bàn tay quay về x = inw · ngón cái / ngón trỏ ở +z, ngón út ở -z.
     const inw = -sx;
     const gc: number | undefined = def.gloveColor;   // chỉ có khi người chơi đã trang bị găng (profile/catalog.ts) — mặc định giữ nguyên màu cũ
-    const gloveMat = new THREE.MeshStandardMaterial({ color: gc ?? 0x343d2d, roughness: 0.82, metalness: 0.02, flatShading: true });
-    const gloveDark = new THREE.MeshStandardMaterial({ color: gc !== undefined ? shade(gc, 0.55) : 0x1b211a, roughness: 0.9, flatShading: true });
+    const gloveMat = new THREE.MeshStandardMaterial({ color: gc ?? 0x343d2d, roughness: 0.72, metalness: 0.02 });
+    const gloveDark = new THREE.MeshStandardMaterial({ color: gc !== undefined ? shade(gc, 0.55) : 0x1b211a, roughness: 0.9 });
     const lph = buildLowPolyHand({ palm: gloveMat, finger: gloveMat, joint: gloveDark, ring: gloveDark });
     applyGloveSkin(lph, def.gloveSkin);   // skin găng có giáp / hiệu ứng (world/gloveSkin.ts); không có → giữ găng màu trơn
     frameHand(lph, new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, -1, 0), new THREE.Vector3(1, 0, 0), 2.45 * PX, inw < 0);   // ×0.74 (nhóm bàn tay) ≈ 1.8 PX/đơn vị: bề ngang lòng bàn tay ≈ 3.6 PX, khớp cẳng tay 3.9 PX   // tay còn lại = bản lật gương
@@ -224,28 +211,19 @@ export function buildSoldier(def: any, mat: THREE.Material, band: number) {
   };
   const armL = mkArm(-1), armR = mkArm(1);
   const hip = new THREE.Group(); hip.position.set(0, 12 * PX, 0); g.add(hip);                             // KHỚP HÔNG: chậu + hai chân xoay quanh đây (xoay y / nghiêng z khi đi, ngồi, lăn)
-  { const pv = new VB(); pv.box(0, -1.1 * PX, 0, 8.2 * PX, 2.6 * PX, 4.4 * PX, shade(def.uni.pal[0], 0.62)); pv.box(0, 0.5 * PX, 0, 8.4 * PX, 0.8 * PX, 4.6 * PX, def.belt); hip.add(pv.mesh(mat)); }
-  const mkLeg = (sx: number) => { // chân: ĐÙI + KHỚP GỐI + CẲNG CHÂN (ghệt/giày), miếng gối; gập gối quanh `knee`
-    const q = new THREE.Group(), tv = new VB(), kv = new VB(); q.position.set(sx * 2 * PX, 0, 0); hip.add(q);
-    const hc = new VB(); hc.box(0, -0.2 * PX, 0, 4.5 * PX, 1.0 * PX, 4.5 * PX, shade(def.uni.pal[0], 0.5)); q.add(hc.mesh(mat));   // chỏm khớp hông
-    tv.box(0, -3 * PX, 0, 4 * PX, 6 * PX, 4 * PX, (i, j, k) => U(i, j + 9, k + (sx > 0 ? 5 : 0), 0, 0, 0));
-    q.add(tv.mesh(mat));
+  hip.add(pelvisMesh(kit, mat));
+  const mkLeg = (sx: number) => { // chân: ĐÙI + KHỚP GỐI + CẲNG CHÂN (giày); gập gối quanh `knee`
+    const q = new THREE.Group(); q.position.set(sx * 2 * PX, 0, 0); hip.add(q);
+    q.add(thighMesh(kit, sx, mat));
     const knee = new THREE.Group(); knee.position.set(0, -6 * PX, 0); q.add(knee);
-    kv.box(0, -3 * PX, 0, 4 * PX, 6 * PX, 4 * PX, (i, j, k, _nx, _ny, nz) => {
-      if (j <= 2) return def.boots;
-      if (def.knee && k === nz - 1 && j >= 4 && i >= 1 && i <= 2) return shade(def.vest || 0x444444, 0.7);
-      return U(i, j + 3, k + (sx > 0 ? 5 : 0), 0, 0, 0);
-    });
-    knee.add(kv.mesh(mat));
-    const cap = new VB(); cap.box(0, 0, 1.2 * PX, 3.2 * PX, 2.2 * PX, 2.8 * PX, shade(def.vest || def.uni.pal[0], 0.7)); knee.add(cap.mesh(mat));   // xương bánh chè nhô ra phía trước
-    const joint = new VB(); joint.box(0, 0, 0, 4.4 * PX, 1 * PX, 4.4 * PX, shade(def.uni.pal[0], 0.55)); knee.add(joint.mesh(mat));                    // vòng khớp gối
+    knee.add(shinMesh(kit, sx, mat));
     q.userData.knee = knee; return q;
   };
   const legL = mkLeg(-1), legR = mkLeg(1);
   // ÁO GIÁP RIÊNG TỪNG MÓN: mỗi món là 1 tệp trong src/items/** (def.outfitItem = id món) — thêm khối voxel lên thân / vai / tay / chân
   const outfitModel = def.outfitItem ? OUTFIT_MODELS[def.outfitItem] : undefined;
   if (outfitModel) {
-    const part = (parent: THREE.Object3D) => { const v = new VB(); return { box: (x: number, y: number, z: number, w: number, h: number, d: number, col: number | Fn) => B(v, x, y, z, w, h, d, col), done: () => { parent.add(v.mesh(mat)); } }; };
+    const part = (parent: THREE.Object3D) => { const c = new Cloth(); return { box: (x: number, y: number, z: number, w: number, h: number, d: number, col: number | Fn) => { c.voxel(x, y, z, w, h, d, col); }, done: () => { if (!c.empty) parent.add(c.mesh(mat)); } }; };
     outfitModel({ g, hip, armL, armR, legL, legR, def, part, shade });
   }
   return { g, armL, armR, legL, legR, hip, head: headRef, face: faceFx, expr: exprFx, extraMats, shades };

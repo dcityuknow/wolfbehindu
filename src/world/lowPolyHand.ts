@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 /**
  * BÀN TAY ĐA GIÁC (low-poly) — port từ mô hình "handvipok.html".
@@ -59,7 +60,7 @@ function phalanxGeo(o: PhOpt): THREE.BufferGeometry {
     const tc = pos.length / 3, tr = rings[rings.length - 1], ts = (rings.length - 1) * 8; pos.push(0, tr.y, tr.zOff);
     for (let i = 0; i < 8; i++) idx.push(tc, ts + i, ts + (i + 1) % 8);
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
-    const ni = g.toNonIndexed(); ni.computeVertexNormals(); return ni;
+    return toCreasedNormals(g, Math.PI / 3);   // bo mịn mặt vát, chỉ giữ cạnh gắt
   });
 }
 
@@ -85,7 +86,7 @@ function palmGeo(): THREE.BufferGeometry {
     const tc = pos.length / 3, ts = (PALM_SLICES.length - 1) * n; pos.push(0, 0.5 + WRIST_Y, 0);
     for (let i = 0; i < n; i++) idx.push(tc, ts + (i + 1) % n, ts + i);
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
-    const ni = g.toNonIndexed(); ni.computeVertexNormals(); return ni;
+    return toCreasedNormals(g, Math.PI / 3);   // bo mịn mặt vát, chỉ giữ cạnh gắt
   });
 }
 const jointGeo = (r: number) => cached("oct" + r.toFixed(3), () => new THREE.OctahedronGeometry(r, 0));

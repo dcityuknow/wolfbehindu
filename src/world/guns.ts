@@ -1,8 +1,9 @@
 import * as THREE from "three";
 import { PX, VB } from "./soldier";
 import type { GunId } from "../config";
-import { buildRifleSmooth, buildPistolSmooth, buildSniperSmooth } from "./gunsmooth";
+import { buildRifleSmooth, buildPistolSmooth, buildSniperSmooth, SMAT } from "./gunsmooth";
 import { applyGunSkin } from "./gunskin";
+import { applyGunSurface } from "./gunmat";
 import { VARIANTS } from "./gunvariants";
 import type { GunSkin } from "../profile/types";
 export type GunSkins = Partial<Record<GunId, GunSkin>>;
@@ -23,8 +24,8 @@ const MT = {
 };
 const flashMat = new THREE.MeshBasicMaterial({ color: 0xffd070, transparent: true, opacity: 0.95, depthWrite: false, fog: false, blending: THREE.AdditiveBlending });
 const flashGeo = new THREE.OctahedronGeometry(0.1);
-/** Chớp lửa nòng cùng màu vệt đạn đang dùng (null = vàng mặc định). */
-export const setFlashColor = (hex: number | null) => flashMat.color.setHex(hex ?? 0xffd070);
+const flashMats = new Map<number, THREE.MeshBasicMaterial>();   // chớp lửa theo màu vệt đạn: mỗi màu một vật liệu riêng
+const flashOf = (hex: number) => { let m = flashMats.get(hex); if (!m) { m = flashMat.clone(); m.color.setHex(hex); flashMats.set(hex, m); } return m; };
 const bx = (g: THREE.Object3D, w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material, rx = 0, ry = 0) => {
   const k = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); k.position.set(x, y, z); k.rotation.set(rx, ry, 0); k.castShadow = true; g.add(k); return k;
 };
@@ -33,10 +34,15 @@ const bx = (g: THREE.Object3D, w: number, h: number, d: number, x: number, y: nu
 export function buildGun(id: GunId, skin?: GunSkin | null): THREE.Group {
   const vr = skin?.model ? VARIANTS[skin.model] : undefined;   // mẫu súng có hình dáng riêng (chỉ nhận nếu đúng loại súng)
   const r = vr && vr.kind === id ? vr.build() : id === "rifle" ? buildRifleSmooth() : id === "pistol" ? buildPistolSmooth() : buildSniperSmooth(), fl = new THREE.Mesh(flashGeo, flashMat);
+  applyGunSurface(r, SMAT);   // vật liệu kim loại / nhựa / gỗ / cao su
   if (skin) applyGunSkin(r, skin);   // skin súng = đổi màu đỉnh (gunskin.ts), không đổi hình
   fl.scale.set(1, 1, 2.4); fl.position.set(0, r.userData.my, r.userData.mz + 0.05); fl.visible = false; r.add(fl); r.userData.flash = fl; return r;
 }
-export const setFlash = (gun: THREE.Object3D | undefined, on: boolean) => { if (gun) (gun.userData.flash as THREE.Object3D).visible = on; };
+/** `color`: số = màu vệt đạn của người cầm súng · null = vàng mặc định · bỏ trống = giữ nguyên. */
+export const setFlash = (gun: THREE.Object3D | undefined, on: boolean, color?: number | null) => {
+  if (!gun) return; const fl = gun.userData.flash as THREE.Mesh; fl.visible = on;
+  if (color !== undefined) fl.material = color === null ? flashMat : flashOf(color);
+};
 /** Thanh trượt / khóa nòng lùi về sau `k` (0..1) của quãng lùi tối đa. */
 export const setSlide = (gun: THREE.Object3D, k: number) => { (gun.userData.slide as THREE.Object3D).position.z = -(gun.userData.travel as number) * k; };
 

@@ -15,7 +15,7 @@ import { G } from "../state";
 import { NET, isHuman } from "../net/state";
 import { CINE } from "./cineState";
 import { HORSE_GLB_B64 } from "./horseGlb";
-import { W, MV, resetNade } from "../weaponState";
+import { W, MV, resetNade, baseMaxHp } from "../weaponState";
 import { PLAYER_SPEED, COMBAT, ALTITUDE as ALT } from "../config";
 import { newFrostU, setFrost, injectFrost, type FrostU } from "./frost";
 import { burst, bloodPool } from "./fx";
@@ -515,7 +515,7 @@ function mount(h: Horse) {
   claim(h); h.own = -1; styleMine(h); sendSkin(h, true);   // lên yên: ngựa mang skin của NGƯỜI CƯỠI (máy khác cũng thấy)
   const m = me(); ride = h; h.rider = true; h.mt = 0; h.autoT = 0; h.st = 4; h.sp = 0; h.air = false; h.vy = 0; h.jcd = 0; MV.riding = true; mount0 = { x: m.x, y: m.y, z: m.z }; hoofAcc = 0;
   resetNade();   // cất lựu đạn nếu đang cầm
-  W.maxHp = COMBAT.playerHp * HORSE.hpMul; W.hp = W.hp * HORSE.hpMul;   // cưỡi ngựa: máu ×3 (cả tối đa lẫn hiện tại)
+  W.maxHp = baseMaxHp() * HORSE.hpMul; W.hp = W.hp * HORSE.hpMul;   // cưỡi ngựa: máu ×3 (cả tối đa lẫn hiện tại)
   say(h, Math.random() < 0.5 ? "nicker" : "snort", 0.8); h.vt = rnd(6, 12);   // lên yên: hừ / khịt
   toast(lt("🐎 Mounted — HP x{0}, speed builds up to x{1}", HORSE.hpMul, HORSE.rideMul));
 }
@@ -524,13 +524,13 @@ function dismount(forced: boolean) {
   const h = ride; if (!h) return;
   styleWith(h, emptyLook()); sendSkin(h, false);   // xuống ngựa: ngựa về bình thường
   say(h, "nicker", 0.7); const m = me(); ride = null; h.rider = false; h.mt = 1; release(h); MV.riding = false; h.st = 0; h.t = 3;
-  if (W.hp > 0) W.hp = Math.max(1, W.hp / HORSE.hpMul); W.maxHp = COMBAT.playerHp;
+  if (W.hp > 0) W.hp = Math.max(1, W.hp / HORSE.hpMul); W.maxHp = baseMaxHp();
   const c = Math.cos(h.rot), s = Math.sin(h.rot);
   for (const side of [1, -1]) { const x = h.x + c * 1.35 * side, z = h.z - s * 1.35 * side; if (walkable(x, z) && canStep(h.x, h.z, groundAt(h.x, h.z), x, z)) { m.x = x; m.z = z; break; } }
   m.y = Math.max(m.y, groundAt(m.x, m.z) + 0.3); m.vy = forced ? 4.5 : 2.2; m.px = NaN; m.legRot = m.rot;
 }
 /** Dọn trạng thái cưỡi khi ván kết thúc / người chơi chết / họp. */
-function forceReset() { if (taming) cancelTame(taming, false); if (ride) dismount(true); MV.riding = false; if (!ride) W.maxHp = COMBAT.playerHp; }
+function forceReset() { if (taming) cancelTame(taming, false); if (ride) dismount(true); MV.riding = false; if (!ride) W.maxHp = baseMaxHp(); }
 /** Rời ngựa ngay (bị lỗ đen hút đi họp). */
 export const leaveHorse = () => forceReset();
 export function resetHorses() { untiltRiders();   // ván mới: ngựa mới ở chỗ mới (ngựa chết sống lại, mất thu phục)

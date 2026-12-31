@@ -3,6 +3,7 @@ import { silenceHatFx } from "./hatFx";
 import * as THREE from "three";
 import { scene } from "./scene";
 import { wallsNear } from "./map";
+import { pushFromLogs } from "./debris";
 import { walkable, canStep, groundAt, swimmable, pushFromTerrainWalls } from "./island";
 import { randomNavPoint } from "./nav";
 import { buildSoldier, defOf } from "./soldier";
@@ -72,6 +73,7 @@ export function collide(e: Entity) {
     let dx = e.x - nx, dz = e.z - nz, l = Math.hypot(dx, dz);
     if (l < 0.5) { if (l < 1e-4) { dx = 1; dz = 0; l = 1; } e.x += (dx / l) * (0.5 - l); e.z += (dz / l) * (0.5 - l); }
   }
+  pushFromLogs(e, e.y, 0.35);
   constrain(e);
 }
 function constrain(e: Entity) {
