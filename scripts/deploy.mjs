@@ -4,7 +4,6 @@ import path from "path";
 import { ethers } from "ethers";
 import "dotenv/config";
 import { srcHash } from "./srchash.mjs";
-import { stockShop } from "./shop.mjs";
 import { updateReadme } from "./readme.mjs";
 
 /** Confidential USDT (ERC-7984) on Sepolia, from the official Zama protocol registry (CONFIDENTIAL_USDT_MOCK).
@@ -17,6 +16,7 @@ const hash = srcHash();
 // CORE must compile: the game, its StakeVault escrow and the leaderboard. Compiled together; any error stops the deploy.
 const CORE = [
   ["contracts/SpaceImpostorFHE.sol", "SpaceImpostorFHE"],
+  ["contracts/LostIslandExt.sol", "LostIslandExt"],
   ["contracts/stake/StakeVault.sol", "StakeVault"],
   ["contracts/stats/LostIslandStats.sol", "LostIslandStats"],
 ];
@@ -29,10 +29,8 @@ const OPTIONAL = [
   // Tên người chơi DUY NHẤT, lưu on-chain (1 tên / ví game). Contract riêng vì contract game đã sát giới hạn 24.576 byte.
   ["contracts/modules/PlayerNames.sol", "PlayerNames", "names"],
   // Chợ đấu giá kín: vật phẩm ERC-1155 + đấu giá bằng cUSDT (chỉ deploy khi có cUSDT)
-  ["contracts/market/GameItems.sol", "GameItems", "items"],
-  ["contracts/market/ItemAuction.sol", "ItemAuction", "market"],
 ];
-const NEEDS_TOKEN = new Set(["bounty", "bribe", "market"]);
+const NEEDS_TOKEN = new Set(["bounty", "bribe"]);
 
 const findImport = (p) => {
   for (const f of [p, path.join("node_modules", p)]) { try { return { contents: fs.readFileSync(f, "utf8") }; } catch { /* next */ } }
@@ -70,7 +68,11 @@ for (const [file, name, key] of OPTIONAL) {
 
 const abis = { vault: core.res.StakeVault.abi, stats: core.res.LostIslandStats.abi };
 for (const [k, m] of Object.entries(mods)) abis[k] = m.abi;
-const empty = { address: "", token: "", vault: "", stats: "", modules: {}, abi: core.res.SpaceImpostorFHE.abi, abis, chainId: 11155111, srcHash: hash };
+// The game ABI the client uses = the game contract + the extension it delegatecalls into.
+const gameAbi = [...new Map([...core.res.SpaceImpostorFHE.abi, ...core.res.LostIslandExt.abi]
+  .filter((f) => f.type !== "constructor" && f.type !== "fallback")
+  .map((f) => [`${f.type}:${f.name}(${(f.inputs || []).map((i) => i.type).join(",")})`, f])).values()];
+const empty = { address: "", token: "", vault: "", stats: "", modules: {}, abi: gameAbi, abis, chainId: 11155111, srcHash: hash };
 
 if (process.argv.includes("--compile-only")) {
   fs.writeFileSync("src/config/deployment.json", JSON.stringify(empty));
@@ -90,8 +92,7 @@ const staking = token.toLowerCase() !== ethers.ZeroAddress;
 console.log("Stake token (cUSDT):", staking ? token : "none (staking disabled)");
 
 const deployable = Object.keys(mods).filter((k) => staking || !NEEDS_TOKEN.has(k)).length;
-const SHOP = process.env.SHOP !== "0";   // SHOP=0: không nạp cửa hàng hệ thống (chợ chỉ có phiên do người chơi đăng)
-const STEPS = 2 + (staking ? 1 : 0) + deployable + 2 + (staking ? 1 : 0) + (SHOP && staking && mods.items && mods.market ? 1 : 0) + (mods.names ? 2 : 0);
+const STEPS = 3 + (staking ? 1 : 0) + deployable + 2 + (staking ? 1 : 0) + (mods.names ? 2 : 0);
 let step = 0;
 const bar = (label) => { step++; const w = 24, f = Math.round((step / STEPS) * w); console.log(`[${"█".repeat(f)}${"░".repeat(w - f)}] ${String(Math.round((step / STEPS) * 100)).padStart(3)}%  ${label}`); };
 const WAIT_MS = Number(process.env.TX_TIMEOUT_MS || 90000);   // quá thời gian này mà chưa xác nhận → coi là kẹt, tự xử lý
@@ -159,7 +160,8 @@ console.log("RPC OK, wallet nonce clean.");
 
 const stats = await deploy("LostIslandStats", core.res.LostIslandStats.abi, core.res.LostIslandStats.bytecode);
 const vault = staking ? await deploy("StakeVault", core.res.StakeVault.abi, core.res.StakeVault.bytecode, token) : null;
-const game = await deploy("SpaceImpostorFHE", core.res.SpaceImpostorFHE.abi, core.res.SpaceImpostorFHE.bytecode);
+const ext = await deploy("LostIslandExt", core.res.LostIslandExt.abi, core.res.LostIslandExt.bytecode);
+const game = await deploy("SpaceImpostorFHE", core.res.SpaceImpostorFHE.abi, core.res.SpaceImpostorFHE.bytecode, ext.a);
 
 const addr = {};
 const inst = {};
@@ -168,9 +170,6 @@ await dep("will", game.a);
 await dep("chat", game.a);
 await dep("names");
 if (staking) { await dep("bounty", game.a, vault.a); await dep("bribe", game.a, token); }
-// Chợ: ITEMS_FAUCET=0 tắt vòi nhận thử vật phẩm (mặc định BẬT vì đang chạy testnet); ITEMS_URI = metadata ERC-1155 (có {id})
-await dep("items", process.env.ITEMS_URI || "", process.env.ITEMS_FAUCET !== "0");
-if (staking && addr.items) await dep("market", addr.items, token);
 
 // ── wiring (each contract only accepts one wiring call, from this deployer) ──
 const hookModules = ["bounty", "bribe"].map((k) => addr[k]).filter(Boolean);       // may call the game's FHE hooks
@@ -188,7 +187,6 @@ if (inst.names) {
   } catch (e) { console.warn("  ⚠ Could not import the old names (they can simply be claimed again):", String(e?.shortMessage || e?.message || e).slice(0, 160)); }
 }
 
-// Ghi địa chỉ + cập nhật README TRƯỚC khi nạp shop: lỡ nạp shop bị kẹt / bấm Ctrl+C thì các contract mới vẫn được lưu (kiểm tra bằng: node scripts/shop.mjs check).
 fs.writeFileSync("src/config/deployment.json", JSON.stringify({
   ...empty, address: game.a, token: staking ? token : "", vault: vault ? vault.a : "", stats: stats.a, modules: addr,
 }));
@@ -197,10 +195,5 @@ console.log("✓ Deployed. Game:", game.a, "→ src/config/deployment.json");
 try { const r = updateReadme({ address: game.a, vault: vault ? vault.a : "", stats: stats.a, modules: addr }); console.log(`✓ README.md đã cập nhật: ${r.changed} địa chỉ đổi, ${r.added} dòng mới.`); }
 catch (e) { console.warn("⚠ Không cập nhật được README.md:", e?.message || e); }
 
-// ── cửa hàng hệ thống: kho mặc định (SHOP_QTY bản / món, mặc định 100). Món đứng yên tới bid đầu tiên — không mở phiên nào lúc deploy. ──
-if (SHOP && addr.items && addr.market) {
-  try { const cat = await stockShop(wallet, addr.items, addr.market, abis, Number(process.env.SHOP_QTY || 100)); bar(`shop stocked: ${cat.length} items`); }
-  catch (e) { console.warn("\n  ⚠⚠ COULD NOT STOCK THE SHOP — the market will be EMPTY. Reason:", String(e?.shortMessage || e?.message || e).slice(0, 300), "\n  → contracts are already saved. Check:  node scripts/shop.mjs check   · (re-running plain `node scripts/shop.mjs` adds MORE stock; to stock only what is missing use `node scripts/shop.mjs new`)\n"); }
-}
 
 

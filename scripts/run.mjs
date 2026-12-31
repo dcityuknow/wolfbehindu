@@ -74,23 +74,8 @@ async function deployFresh() {
   if (code !== 0) { console.error("✗ Deploy failed. Make sure the wallet has enough Sepolia ETH and your network is stable, then run again."); process.exit(1); }
 }
 
-/** Keeper chạy nền cùng game: mỗi phiên đấu giá tự đóng + settle đúng giờ, người chơi không phải mở chợ để chốt hộ. Lỗi keeper không làm sập game. */
-let keeper = null;
-function startKeeper() {
-  if (process.env.KEEPER === "0" || process.argv.includes("--no-keeper")) { console.log("⏭ Keeper off (the in-game fallback settles auctions that stay overdue for 90 s)."); return; }
-  let dep; try { dep = JSON.parse(fs.readFileSync("src/config/deployment.json", "utf8")); } catch { return; }
-  if (!dep.modules?.market) return;
-  keeper = spawn(process.execPath, ["scripts/keeper.mjs"], { stdio: ["ignore", "pipe", "pipe"], env: process.env });
-  const pipe = (stream, out) => { let buf = ""; stream.on("data", (c) => { buf += c.toString(); const lines = buf.split("\n"); buf = lines.pop() ?? ""; for (const l of lines) { const t = l.split("\r").pop(); if (t?.trim()) out.write("[keeper] " + t + "\n"); } }); };
-  pipe(keeper.stdout, process.stdout); pipe(keeper.stderr, process.stderr);
-  keeper.on("close", (code) => { if (code) console.error(`[keeper] stopped (code ${code}). The game keeps running; fix the cause above and run: npm run keeper`); keeper = null; });
-  process.on("exit", () => keeper?.kill());
-}
-
-
 await install();
 await deployFresh();
 
-startKeeper();
 console.log("\n▶ Open the game at http://localhost:3000 (MetaMask on Sepolia required). Stop: Ctrl+C\n");
 await exec(npm, ["run", "dev", "--", "--open"]);
