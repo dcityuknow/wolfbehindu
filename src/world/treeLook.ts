@@ -1,6 +1,8 @@
 /** Hình dáng cây low-poly mịn: tán lá, thân tròn, cành, rễ xoè. Chỉ là hình vẽ — va chạm / trúng đạn vẫn theo khối trong VoxelBatch. */
 import * as THREE from "three";
 import { uN } from "./terrainLook";
+import { hash } from "./noise";
+import { GRADE, gradeGLSL } from "./flora";
 import type { VoxelBatch } from "./voxel";
 
 export type Part = "leaf" | "wood" | "branch" | "root";
@@ -22,6 +24,24 @@ function lathe(n: number, rings: [number, number, number][], y0: number, y1: num
   }
   return geom(pos, idx);
 }
+/** Viền lá: các lá nhọn 2 mặt mọc quanh cụm tán (toạ độ đơn vị) → mép tán xù, thủng lỗ chỗ thay vì một khối đặc. */
+function needles(core: THREE.BufferGeometry, N: number) {
+  const pos = Array.from(core.attributes.position.array), nor = Array.from(core.attributes.normal.array), idx = Array.from(core.index!.array);
+  for (let i = 0; i < N; i++) {
+    const y = 1 - (2 * (i + 0.5)) / N, ring = Math.sqrt(1 - y * y), a = i * 2.39996, j = hash(i, 5, 1);
+    const p = new THREE.Vector3(Math.cos(a) * ring * 0.54, y * (y > 0 ? 0.44 : 0.26) + 0.04, Math.sin(a) * ring * 0.54);
+    const out = new THREE.Vector3(Math.cos(a), y * 0.4 - 0.15, Math.sin(a)).normalize();
+    const side = new THREE.Vector3(-Math.sin(a), (hash(i, 5, 2) - 0.5) * 1.2, Math.cos(a)).normalize().multiplyScalar(0.125 + 0.06 * j);
+    const tip = p.clone().addScaledVector(out, 0.14 + 0.12 * j), back = p.clone().addScaledVector(out, -0.1);
+    const n = new THREE.Vector3(out.x * 0.5, 0.35 + y * 0.6, out.z * 0.5).normalize(), o = pos.length / 3;
+    for (const v of [back.clone().add(side), back.clone().sub(side), tip]) { pos.push(v.x, v.y, v.z); nor.push(n.x, n.y, n.z); }
+    idx.push(o, o + 1, o + 2, o, o + 2, o + 1);
+  }
+  core.dispose();
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx);
+  return g;
+}
 /** Gốc cây: cổ rễ loe + 5 rễ lớn bò ra xa rồi cắm xuống đất (toạ độ đơn vị, vươn quá khối va chạm). */
 function roots() {
   const trunk = new THREE.CylinderGeometry(0.34, 0.62, 1, 8, 1, true);
@@ -41,7 +61,7 @@ function roots() {
 const limb = (n: number) => new THREE.CylinderGeometry(0.46, 0.54, 1, n, 1);
 const cyl = (n: number) => new THREE.CylinderGeometry(0.43, 0.56, 1, n, 1, true);
 export const TREE_GEO: Record<Part, [THREE.BufferGeometry, THREE.BufferGeometry]> = {   // [gần, xa]
-  leaf: [lathe(10, [[-0.2, 0.62, 0.3], [0.24, 0.4, 0.22]], -0.28, 0.52), lathe(6, [[-0.1, 0.62, 0.18]], -0.32, 0.52)],
+  leaf: [needles(lathe(9, [[-0.16, 0.5, 0.25], [0.2, 0.33, 0.2]], -0.24, 0.4), 22), lathe(6, [[-0.1, 0.62, 0.18]], -0.32, 0.52)],
   wood: [limb(7), limb(4)],
   branch: [cyl(6).rotateZ(Math.PI / 2), cyl(4).rotateZ(Math.PI / 2)],
   root: [roots(), cyl(6)],
@@ -61,7 +81,8 @@ function mat(leaf: boolean) {
     s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D uN;\nvarying vec3 vT;\nvarying float vUp;")
       .replace("#include <color_fragment>", `#include <color_fragment>
         ${leaf ? `float a = texture2D(uN, (vT.xz + vT.y * .7) / 2.3).g, b = texture2D(uN, (vT.xy + vT.z) / 5.).b;
-        diffuseColor.rgb *= (.5 + .75 * a + .25 * b) * mix(.62, 1.22, clamp(vUp * .6 + .5, 0., 1.));`
+        diffuseColor.rgb *= (.5 + .75 * a + .25 * b) * mix(.62, 1.22, clamp(vUp * .6 + .5, 0., 1.));
+        ${gradeGLSL("diffuseColor.rgb", GRADE.leaf)}`
           : `vec2 q = vec2((vT.x + vT.z) * .55, vT.y * .09);
         float grain = texture2D(uN, q).g, crack = texture2D(uN, q * vec2(.6, 1.4)).b;
         diffuseColor.rgb *= .45 + .65 * grain + .45 * crack;
@@ -83,5 +104,5 @@ export function buildTrees(scene: THREE.Scene, batches: VoxelBatch[], p: Part) {
 }
 /** Mảng cây ở xa dùng hình ít tam giác hơn. */
 export function updateTreeLod(cam: THREE.Vector3) {
-  for (const t of lod) { const g = TREE_GEO[t.p][cam.distanceTo(t.c) - t.r < 45 ? 0 : 1]; const m = t.m as THREE.Mesh; if (m.geometry !== g) m.geometry = g; }
+  for (const t of lod) { const g = TREE_GEO[t.p][cam.distanceTo(t.c) - t.r < 14 ? 0 : 1]; const m = t.m as THREE.Mesh; if (m.geometry !== g) m.geometry = g; }
 }

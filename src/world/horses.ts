@@ -25,6 +25,8 @@ import { toast } from "../ui/dom";
 import { locale } from "../i18n";
 import type { HorseCoatLook, HorseSetLook, SaddleLook } from "../profile/types";
 import { buildGear, type Gear } from "./horseGear";
+import { smoothHorse, injectCoat, leatherMap, buildHair } from "./horseSkin";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
 /**
  * NGỰA HOANG: HORSE.count con rải ngẫu nhiên khắp đảo (mỗi lần vào game một kiểu), mỗi con một màu lông.
@@ -84,7 +86,8 @@ const CAT_COL = [[0.38, 0.11, 0.04], [0.1, 0.02, 0.01], [0.11, 0.04, 0.04], [0.0
         cat[i] = best; let s = 0; for (let k = 0; k < nT; k++) s += P.getY(i) + mp[k].getY(i); meanY[i] = s / nT;
       }
       geo.morphAttributes.position.push(new THREE.BufferAttribute(standTarget(P, mp), 3));   // morph thứ 16 = TƯ THẾ ĐỨNG (chân thẳng, đuôi cụp)
-      RIG = { nM: nT + 1, geo, cat, meanY, times: tr.times as Float32Array, vals: tr.values as Float32Array, nT, dur: clip.duration };
+      const fine = smoothHorse(geo, cat, meanY);   // bo mịn lưới + thêm thuộc tính cho map
+      RIG = { nM: nT + 1, ...fine, times: tr.times as Float32Array, vals: tr.values as Float32Array, nT, dur: clip.duration };
       rigDone(true);
     }, (e) => { loadFailed = true; console.warn("[horses] không đọc được Horse.glb", e); rigDone(false); });
   } catch (e) { loadFailed = true; console.warn("[horses] lỗi nạp Horse.glb", e); rigDone(false); }
@@ -119,19 +122,25 @@ function standTarget(P: THREE.BufferAttribute | THREE.InterleavedBufferAttribute
   return out;
 }
 
-/** Tô lại màu đỉnh theo màu lông (mỗi con một bản geometry riêng — chỉ 796 đỉnh). */
+/** Tô lại màu đỉnh theo màu lông (mỗi con một bản geometry riêng); ranh giới giữa các vùng chuyển mềm. */
 function paint(geo: THREE.BufferGeometry, R: Rig, c: Coat, seed: number) {
-  const P = geo.attributes.position, col = new Float32Array(P.count * 3), t = new THREE.Color(), t2 = new THREE.Color();
+  const P = geo.attributes.position, Wt = geo.attributes.aW.array, col = new Float32Array(P.count * 3), t = new THREE.Color(), t2 = new THREE.Color();
   for (let i = 0; i < P.count; i++) {
-    const k = R.cat[i], x = P.getX(i), y = P.getY(i), z = P.getZ(i), lowLeg = k === 0 && R.meanY[i] < 66;   // phần chân dưới nằm trong nhóm "thân" nhưng thấp hơn bụng
-    let hex = k === 0 ? (lowLeg && c.legs !== undefined ? c.legs : c.body) : k === 1 ? c.hoof : k === 2 ? c.muzzle : k === 3 ? c.mane : k === 4 ? c.light : 0x050505;
-    t.setHex(hex);
-    if (k === 0 && !lowLeg) {
-      if (c.patch) t.lerp(t2.setHex(c.patch), THREE.MathUtils.smoothstep(vn(x / 42 + 3, y / 42, z / 42, seed), 0.46, 0.6));   // mảng đốm lớn, viền mềm
-      else if (c.dapple) t.lerp(t2.setHex(c.dapple), THREE.MathUtils.smoothstep(hb(i, 3, 7, seed), 0.55, 0.8) * 0.9);        // đốm rải rác
+    const x = P.getX(i), y = P.getY(i), z = P.getZ(i), low = 1 - THREE.MathUtils.smoothstep(R.meanY[i], 60, 72);   // phần chân dưới
+    t.setHex(c.body);
+    if (c.patch) t.lerp(t2.setHex(c.patch), THREE.MathUtils.smoothstep(vn(x / 42 + 3, y / 42, z / 42, seed), 0.46, 0.6));   // mảng đốm lớn
+    else if (c.dapple) t.lerp(t2.setHex(c.dapple), THREE.MathUtils.smoothstep(vn(x / 9, y / 9, z / 9, seed), 0.52, 0.72));   // đốm tròn nhỏ
+    else if (((c.body >> 8) & 255) > 180) t.multiplyScalar(1 - 0.22 * THREE.MathUtils.smoothstep(vn(x / 11, y / 11, z / 11, seed), 0.5, 0.75));
+    if (c.legs !== undefined) t.lerp(t2.setHex(c.legs), low);
+    const hex = [0, c.hoof, c.muzzle, c.mane, c.light, 0x050505];
+    let r = 0, g = 0, b = 0, sum = 0;
+    for (let k = 0; k < 6; k++) {
+      const w = Wt[i * 6 + k] ** 3; if (!w) continue;
+      const q = k === 0 ? t : t2.setHex(hex[k]);
+      r += q.r * w; g += q.g * w; b += q.b * w; sum += w;
     }
-    const j = 1 + (hb(i, 11, 5, seed + 4) - 0.5) * 0.12;                                       // lệch sáng nhẹ từng đỉnh cho đỡ phẳng
-    col[i * 3] = Math.min(1, t.r * j); col[i * 3 + 1] = Math.min(1, t.g * j); col[i * 3 + 2] = Math.min(1, t.b * j);
+    const j = (1 + (vn(x / 16, y / 16, z / 16, seed + 4) - 0.5) * 0.14) / sum;   // loang sáng tối nhẹ
+    col[i * 3] = Math.min(1, r * j); col[i * 3 + 1] = Math.min(1, g * j); col[i * 3 + 2] = Math.min(1, b * j);
   }
   geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
 }
@@ -143,21 +152,40 @@ function yOff(a: number) { for (let i = 1; i < YOFF_A.length; i++) if (a <= YOFF
 function makeHorse(R: Rig, c: Coat, seed: number) {
   const geo = R.geo.clone(); paint(geo, R, c, seed);
   const uGraze = { value: 0 }, uF = newFrostU();
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0, flatShading: true });
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0 });
   m.onBeforeCompile = (sh) => {   // gặm cỏ: bẻ cổ + đầu xuống quanh khớp vai (sau khi morph đã áp) — góc dồn dần từ gốc cổ tới mõm
     sh.uniforms.uGraze = uGraze;
     sh.vertexShader = "uniform float uGraze;\n" + sh.vertexShader.replace("#include <morphtarget_vertex>", `#include <morphtarget_vertex>
       { float w = smoothstep(40.0, 95.0, transformed.z) * smoothstep(112.0, 128.0, transformed.y), cs = cos(uGraze * w), sn = sin(uGraze * w);
         vec2 d = vec2(transformed.y - 125.0, transformed.z - 45.0);
         transformed.y = 125.0 + d.x * cs - d.y * sn; transformed.z = 45.0 + d.x * sn + d.y * cs; }`);
+    injectCoat(sh);
     injectFrost(sh, uF, 0.12);   // băng giá phủ từng ô trên lông ngựa khi ở trên núi cao lâu (toạ độ đỉnh theo đơn vị mô hình ≈ 87 đơn vị / mét → ô ≈ 10 cm)
   };
-  m.customProgramCacheKey = () => "horseGrazeFrost1";
+  m.customProgramCacheKey = () => "horseCoatFrost2";
   const mesh = new THREE.Mesh(geo, m); mesh.castShadow = true; mesh.receiveShadow = true; mesh.scale.setScalar(HORSE.scale); mesh.frustumCulled = false;   // morph + shader làm bounding sphere sai → tắt culling (chỉ 11 con)
   const root = new THREE.Group(); root.rotation.order = "YXZ"; root.add(mesh);
+  const hm = new THREE.MeshStandardMaterial({ color: c.mane, vertexColors: true, roughness: 0.45, side: THREE.DoubleSide });
+  hm.onBeforeCompile = (sh) => {
+    sh.uniforms.uGraze = uGraze;
+    sh.vertexShader = "uniform float uGraze;\n" + sh.vertexShader.replace("#include <morphtarget_vertex>", `#include <morphtarget_vertex>
+      { float w = smoothstep(40.0, 95.0, transformed.z) * smoothstep(112.0, 128.0, transformed.y), cs = cos(uGraze * w), sn = sin(uGraze * w);
+        vec2 d = vec2(transformed.y - 125.0, transformed.z - 45.0);
+        transformed.y = 125.0 + d.x * cs - d.y * sn; transformed.z = 45.0 + d.x * sn + d.y * cs; }`);
+  };
+  hm.customProgramCacheKey = () => "horseHair1";
+  const hair = new THREE.Mesh(buildHair(R.geo, R.cat), hm); hair.name = "hair"; hair.frustumCulled = false;
+  hair.morphTargetInfluences = mesh.morphTargetInfluences; hair.morphTargetDictionary = mesh.morphTargetDictionary; mesh.add(hair);
   // yên ngựa (chỉ hiện sau khi thu phục): đệm đỏ + yên da + bàn đạp
-  const saddle = new THREE.Group(), sm = (c: number) => { const mt = new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, flatShading: true }); mt.onBeforeCompile = (sh) => injectFrost(sh, uF, 14, 0.4); mt.customProgramCacheKey = () => "saddleFrost1"; return mt; };
-  const sb = (w: number, h: number, d: number, x: number, y: number, z: number, c: number) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), sm(c)); b.userData.orig = c; b.position.set(x, y, z); b.castShadow = true; saddle.add(b); };
+  const saddle = new THREE.Group(), sm = (c: number) => { const mt = new THREE.MeshStandardMaterial({ color: c, roughness: 0.62, map: leatherMap, bumpMap: leatherMap, bumpScale: 0.6 }); mt.onBeforeCompile = (sh) => injectFrost(sh, uF, 14, 0.4); mt.customProgramCacheKey = () => "saddleFrost1"; return mt; };
+  const sb = (w: number, h: number, d: number, x: number, y: number, z: number, c: number) => { const b = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 3, Math.min(w, h, d) * 0.45), sm(c)); b.userData.orig = c;
+    if (w > 0.42) {   // uốn đệm / thân yên ôm sống lưng, mép rủ xuống hai bên
+      b.geometry.dispose(); b.geometry = new THREE.BoxGeometry(w, h, d, 16, 4, 12);
+      const p = b.geometry.attributes.position;
+      for (let i = 0; i < p.count; i++) { const u = (2 * p.getX(i)) / w, v = (2 * p.getZ(i)) / d; p.setY(i, p.getY(i) - 0.17 * u * u * (h < 0.1 ? 1 : 0.5) + 0.035 * v * v); p.setX(i, p.getX(i) * (1 - 0.12 * v * v * v * v)); }
+      b.geometry.computeVertexNormals();
+    }
+    b.position.set(x, y, z); b.castShadow = true; saddle.add(b); };
   sb(0.66, 0.05, 0.86, 0, 0, 0, 0xa01818); sb(0.46, 0.09, 0.62, 0, 0.07, -0.02, 0x5a2f14); sb(0.4, 0.15, 0.1, 0, 0.14, -0.3, 0x4a2410); sb(0.4, 0.1, 0.1, 0, 0.12, 0.26, 0x4a2410);
   for (const sx of [-1, 1]) { sb(0.04, 0.2, 0.05, sx * 0.5, -0.08, 0, 0x2a1a10); sb(0.1, 0.03, 0.12, sx * 0.55, -0.2, 0.02, 0x7a7a80); }   // dây + bàn đạp đặt ngoài thân ngựa, ngang chân người cưỡi
   saddle.position.set(0, 1.36, 0); saddle.visible = false; root.add(saddle);
@@ -454,6 +482,7 @@ function styleWith(h: Horse, L: LookData) {
   if (L.horse) paint(h.mesh.geometry as THREE.BufferGeometry, RIG!, { name: h.name, ...L.horse }, h.seed);
   else if (orig && RIG) paint(h.mesh.geometry as THREE.BufferGeometry, RIG, orig, h.seed);
   (h.mesh.geometry.attributes.color as THREE.BufferAttribute).needsUpdate = true;
+  ((h.mesh.getObjectByName("hair") as THREE.Mesh).material as THREE.MeshStandardMaterial).color.setHex(L.horse?.mane ?? orig?.mane ?? 0x15100c);
   paintSaddle(h.saddle, L.saddle);
   if (h.gear) { h.gear.dispose(); h.gear = undefined; }   // bộ giáp ngựa (đầu / ngực / lưng / chân + yên + hào quang) — chỉ trên con ngựa bạn thu phục
   if (L.horseSet && RIG) h.gear = buildGear({ geo: RIG.geo, cat: RIG.cat, S: L.horseSet, saddle: h.saddle, uGraze: h.uGraze, mesh: h.mesh, parent: h.root, scale: HORSE.scale });

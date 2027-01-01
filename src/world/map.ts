@@ -6,6 +6,8 @@ import { campfireBase, campSeat } from "./campfireProps";
 import { buildFlames, flameTime, makeFireDecor, type Tongue } from "./flameFx";
 import { DOCK, PADS, WATER_Y, CAMP, STATION_XZ, VENT_XZ, HUT_XZ, HAMMOCK_XZ, RUINS_XZ, RUINS_EXTRA_XZ, ROCK_XZ, ROCK_EXTRA_XZ, WRECK_XZ, VOLCANO_XZ, BEACH_XZ, SUPPLY_CRATES_XZ, SC, DOCK_E, groundAt, H, slopeAt } from "./island";
 import type { Station, TaskType } from "../types";
+import { addStaticBox } from "./shootable";
+import { buildBushes } from "./flora";
 import { buildStation, buildCabin, type OutpostApi } from "./outposts";
 
 /* ───────────── Dữ liệu logic (va chạm / tầm nhìn) ───────────── */
@@ -131,10 +133,12 @@ const OUT: OutpostApi = { box: (x, y, z, sx, sy, sz, c, j) => void B.box(x, y, z
 function hut(x: number, z: number) { // nhà gỗ trại (outposts.ts: móng đá, tường ván, cửa sổ, hiên, mái hai dốc, ống khói, đèn lồng)
   at(x, z, () => { buildCabin(OUT, x, z); solid(x, z, 3.7, 3.7); });
 }
+const BUSHES: [number, number, number, number][] = [];   // [x, y, z, màu] — dựng một lần sau khi rải xong
 function bush(x: number, z: number, c = 0x3a9a48) { // bụi rậm: chắn tầm nhìn
   at(x, z, () => {
-    B.box(x, 0.7, z, 2.0, 1.4, 1.8, c, 0.12); B.box(x - 0.5, 1.5, z + 0.1, 1.1, 0.8, 1.1, 0x44ad52, 0.12); B.box(x + 0.6, 1.25, z - 0.3, 0.9, 0.7, 0.9, 0x2f8a40, 0.12);
-    for (let i = 0; i < 3; i++) B.box(x + (i - 1) * 0.7, 1.6 + (i % 2) * 0.2, z + 0.95, 0.2, 0.2, 0.2, [0xff7aa8, 0xffd24d, 0xffffff][i], 0.05);
+    // hộp trúng đạn giữ nguyên như bản khối cũ; phần nhìn thấy là cụm lá (flora.ts)
+    addStaticBox(x, 0.7 + OY, z, 2.0, 1.4, 1.8, c); addStaticBox(x - 0.5, 1.5 + OY, z + 0.1, 1.1, 0.8, 1.1, 0x44ad52); addStaticBox(x + 0.6, 1.25 + OY, z - 0.3, 0.9, 0.7, 0.9, 0x2f8a40);
+    BUSHES.push([x, OY, z, c]);
     solid(x, z, 2.2, 2.0);
   });
 }
@@ -223,6 +227,8 @@ for (let x = -105; x <= 105; x += 6) for (let z = -95; z <= 105; z += 6) {
   if (!flat || PADS.some((p) => Math.hypot(p.x - px, p.z - pz) < p.r + 2.5) || WALLS.some(([cx, cz, w, d]) => Math.abs(px - cx) < w / 2 + 2 && Math.abs(pz - cz) < d / 2 + 2)) continue;
   bush(px, pz, [0x3a9a48, 0x2f8a40, 0x4aa850][(Math.abs(x + z) | 0) % 3]);
 }
+
+scene.add(buildBushes(BUSHES));
 
 /** Diện mạo trạm [E] theo chủ đề ngăn chặn / phong ấn quả bom nguyên tử trong tượng (chỉ là vỏ ngoài: luồng task + checkpoint không đổi). OY đã đặt sẵn. */
 function sealProp(type: TaskType, x: number, z: number) { buildStation(OUT, type, x, z); }   // v5.2: dựng lại hoàn toàn trong outposts.ts (nền bê tông + bàn console có khung màn hình + công trình theo chủ đề)

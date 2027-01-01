@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { shade, hb } from "./vxutil";
 import { SB, T, superRound } from "./smooth";
+import { LONG_STYLES, longLocks, type LongStyle } from "./longHair";
 
 /**
  * TÓC KIỂU "SHOP COLLECTION" (port từ shop_collection_3d_head_viewer.html — chỉ lấy phần tóc, không lấy mặt):
@@ -12,7 +13,7 @@ import { SB, T, superRound } from "./smooth";
  * Màu: 3 tông (main / light / deep) suy ra từ MỘT màu tóc của lính, nên mỗi nước vẫn giữ đúng màu tóc riêng.
  */
 
-export type HairStyle = "slicked" | "swept_curls" | "pompadour" | "frost_sweep" | "emerald_sweep" | "tousled_fringe" | "spiky_crop" | "spiky_crown" | "flame_spiky";
+export type HairStyle = "slicked" | "swept_curls" | "pompadour" | "frost_sweep" | "emerald_sweep" | "tousled_fringe" | "spiky_crop" | "spiky_crown" | "flame_spiky" | LongStyle;
 
 /** Kích thước đầu Roblox của game (khớp HEAD trong robloxHead.ts — không import để tránh vòng phụ thuộc). */
 const GH = { cy: 3.1, W: 6.5, H: 6.1, D: 5.7, nxz: 2.7, ny: 5 };
@@ -26,7 +27,7 @@ const mix = (a: number, b: number, t: number) => { const r = ((a >> 16) & 255) *
 const jit = (x: number, y: number, z: number, sd: number) => hb(Math.floor(x * 4), Math.floor(y * 4), Math.floor(z * 4), sd) - 0.5;
 
 /** Lọn tóc điêu khắc: ống tiết diện elip, thon ở gốc và ngọn (spiky = ngọn nhọn). Bản port của createSculptedHairStrand (ít đoạn hơn cho nhẹ). */
-function strand(points: THREE.Vector3[], w: number, h: number, spiky: boolean, tubular = 18, radial = 7): THREE.BufferGeometry {
+export function strand(points: THREE.Vector3[], w: number, h: number, spiky: boolean, tubular = 18, radial = 7): THREE.BufferGeometry {
   const curve = new THREE.CatmullRomCurve3(points), frames = curve.computeFrenetFrames(tubular, false);
   const pos: number[] = [], idx: number[] = [], P = new THREE.Vector3();
   for (let i = 0; i <= tubular; i++) {
@@ -120,6 +121,9 @@ function strandsOf(style: HairStyle): { strands: Strand[]; spiky: boolean } {
     case "tousled_fringe": return { strands: tousledStrands(false), spiky: true };
     case "spiky_crop": case "spiky_crown": return spikyStrands(false);
     case "flame_spiky": return spikyStrands(true);
+    // tóc dài: đỉnh đầu chải ngược (đuôi / bím / búi) hoặc quét mái (xoã)
+    case "ponytail": case "braid": case "man_bun": case "twin_tails": return { strands: slickedStrands(), spiky: false };
+    case "long_straight": case "long_wavy": case "long_curly": case "shoulder_bob": return { strands: sweptStrands(0, 0, false), spiky: false };
   }
 }
 
@@ -143,21 +147,22 @@ function scalpCap(): THREE.BufferGeometry {
  * về phía trán, có mai tóc mai ở thái dương) và chỉ mờ nhẹ về màu da ở mép như tóc cạo ngắn. Các tam giác nằm dưới đường chân tóc bị bỏ → không che mặt.
  */
 const hairlineY = (z: number) => 3.35 + 2.05 * sstep(-0.1, 2.3, z);
-function undercutShell(skin: number, hair: number, deep: number): { geo: THREE.BufferGeometry; col: (x: number, y: number, z: number) => number } {
+function undercutShell(skin: number, hair: number, deep: number, drop = 0): { geo: THREE.BufferGeometry; col: (x: number, y: number, z: number) => number } {
+  const line = (z: number) => hairlineY(z) - drop * (1 - sstep(-0.1, 2.3, z));   // tóc dài: chân tóc sau gáy thấp hơn, không cạo
   const full = superRound(GH.W, GH.H, GH.D, GH.nxz, GH.ny, 96, 64).clone().scale(1.014, 1.01, 1.016).translate(0, GH.cy, 0).toNonIndexed();
   const p = full.attributes.position, n = full.attributes.normal, np: number[] = [], nn: number[] = [];
   for (let i = 0; i < p.count; i += 3) {
-    let above = 0; for (let k = 0; k < 3; k++) if (p.getY(i + k) >= hairlineY(p.getZ(i + k))) above++;
+    let above = 0; for (let k = 0; k < 3; k++) if (p.getY(i + k) >= line(p.getZ(i + k))) above++;
     if (!above) continue;   // tam giác nằm hẳn dưới chân tóc → bỏ
     for (let k = 0; k < 3; k++) {   // đỉnh còn lại thấp hơn chân tóc → kéo lên đúng đường chân tóc (mép mượt, không răng cưa)
-      const x = p.getX(i + k), z = p.getZ(i + k), y = Math.max(p.getY(i + k), hairlineY(z));
+      const x = p.getX(i + k), z = p.getZ(i + k), y = Math.max(p.getY(i + k), line(z));
       np.push(x, y, z); nn.push(n.getX(i + k), n.getY(i + k), n.getZ(i + k));
     }
   }
   const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(np, 3)); geo.setAttribute("normal", new THREE.Float32BufferAttribute(nn, 3));
   const stub = mix(skin, hair, 0.6);   // mép chân tóc: tóc cạo ngắn → pha màu da
   const col = (x: number, y: number, z: number) => {
-    const d = y - hairlineY(z), body = mix(deep, hair, sstep(3.6, 6.0, y) * 0.55);
+    const d = y - line(z), body = mix(deep, hair, sstep(3.6, 6.0, y) * 0.55);
     return mix(stub, shade(body, 0.92 + 0.12 * jit(x, y, z, 17)), sstep(0.0, 0.7, d));
   };
   return { geo, col };
@@ -170,7 +175,7 @@ export const HAIR_BY_NATION: Record<string, HairStyle> = {
 };
 const ORDER: HairStyle[] = ["slicked", "swept_curls", "pompadour", "emerald_sweep", "spiky_crop", "tousled_fringe", "spiky_crown", "frost_sweep", "flame_spiky"];
 export function hairStyleOf(def: any): HairStyle {
-  if (ORDER.includes(def?.hairStyle)) return def.hairStyle as HairStyle;
+  if (ORDER.includes(def?.hairStyle) || LONG_STYLES.includes(def?.hairStyle)) return def.hairStyle as HairStyle;
   if (def?.k && HAIR_BY_NATION[def.k]) return HAIR_BY_NATION[def.k];
   let h = 0; const s = String(def?.k ?? def?.hair ?? "x"); for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
   return ORDER[Math.abs(h) % ORDER.length];
@@ -196,7 +201,8 @@ function coveredFringe(style: HairStyle): { pts: THREE.Vector3[]; w: number; h: 
     tousled: { n: 6, x0: -2.3, x1: 2.3, dx: (f) => 0.7 * f + 0.5, len: (f) => 0.45 + 0.35 * Math.abs(Math.sin(f * 3.1)), spiky: true, w: 0.58 },
     spiky: { n: 7, x0: -2.5, x1: 2.5, dx: (f) => f * 0.35, len: (f) => 0.4 + 0.3 * Math.abs(Math.cos(f * 2.2)), spiky: true, w: 0.55 },
   };
-  const c = style === "slicked" ? cfg.slicked : style === "swept_curls" || style === "pompadour" || style === "frost_sweep" ? cfg.swept : style === "emerald_sweep" || style === "tousled_fringe" ? cfg.tousled : cfg.spiky;
+  const slick = style === "slicked" || style === "ponytail" || style === "braid" || style === "man_bun" || style === "twin_tails";
+  const c = slick ? cfg.slicked : style.startsWith("long_") || style === "shoulder_bob" || style === "swept_curls" || style === "pompadour" || style === "frost_sweep" ? cfg.swept : style === "emerald_sweep" || style === "tousled_fringe" ? cfg.tousled : cfg.spiky;
   const toneOf = (i: number): Tone => (i % 3 === 0 ? "light" : i % 3 === 1 ? "main" : "deep");
   for (let i = 0; i < c.n; i++) {
     const f = c.n === 1 ? 0 : (i / (c.n - 1)) * 2 - 1, x = c.x0 + (c.x1 - c.x0) * (i / (c.n - 1)), yTop = 5.2, yTip = 5.0 - c.len(f) * 0.4, dx = c.dx(f);
@@ -227,7 +233,9 @@ export function addStrandHair(M: SB, style: HairStyle, hair: number, skin: numbe
   const colOf = (t: Tone): ((x: number, y: number, z: number) => number) => (x, y, z) => shade(tone[t], 0.88 + 0.14 * sstep(2.6, 6.8, y) + 0.06 * jit(x, y, z, 9));
 
   // 1) tóc ngắn hai bên + gáy (undercut)
-  const uc = undercutShell(skin, hair, tone.deep); M.add(uc.geo, uc.col);
+  const long = (LONG_STYLES as string[]).includes(style);
+  const uc = undercutShell(long ? hair : skin, hair, tone.deep, long ? 1.45 : 0); M.add(uc.geo, uc.col);
+  if (long) for (const l of longLocks(style as LongStyle, covered)) M.add(strand(l.pts.map((q) => V(...q)), l.w, l.h, false, 26, 7), colOf(l.tone));
   if (covered) {
     for (const f of coveredFringe(style)) M.add(strand(f.pts, f.w, f.h, f.spiky, 14, 6), colOf(f.tone));
     return;

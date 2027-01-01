@@ -5,6 +5,7 @@ import { CINE } from "./cineState";
 import { VoxelBatch, Glow, hash, fbm, smooth } from "./voxel";
 import { H, WATER_Y, PADS, PONDS, ISLE, SC, limit, dist6, slopeAt, isPond, LAKE_BOX, groundAt, walkable, setH, surfH, burnAt, addCrater, diggable, diggableShallow, NG, SANCT, SANCT_PAD, PREC, sanctZone, sanctClear } from "./island";
 import { buildTrees, updateTreeLod } from "./treeLook";
+import { updateBushLod } from "./flora";
 import { SPECIES, type SpeciesDef, type TreeEmit } from "./treeShapes";
 import { landMat, makeGrass, makeWeed, seaLook, lakeMat } from "./terrainLook";
 import { WALLS, TRUNKS, CANOPIES } from "./map";
@@ -24,14 +25,15 @@ const wideSlope = (ix: number, iz: number, h: number) => Math.max(Math.abs(H(ix 
 const CH = 64;
 class Chunked {
   private m = new Map<number, VoxelBatch>();
-  private b(x: number, z: number) { const k = (Math.floor(x / CH) + 64) * 128 + Math.floor(z / CH) + 64; let v = this.m.get(k); if (!v) { v = new VoxelBatch(); this.m.set(k, v); } return v; }
+  constructor(private cell = CH) {}
+  private b(x: number, z: number) { const k = (Math.floor(x / this.cell) + 64) * 128 + Math.floor(z / this.cell) + 64; let v = this.m.get(k); if (!v) { v = new VoxelBatch(); this.m.set(k, v); } return v; }
   box(x: number, y: number, z: number, sx: number, sy: number, sz: number, c: number, j?: number) { const b = this.b(x, z); return { b, i: b.box(x, y, z, sx, sy, sz, c, j) }; }
   /** Cụm chứa (x, z), tạo nếu chưa có. */
   at2(x: number, z: number) { return this.b(x, z); }
   cube(x: number, y: number, z: number, c: number, j?: number) { this.b(x, z).cube(x, y, z, c, j); }
   batches() { return [...this.m.values()]; }
   /** Cụm chứa (x, z) nếu đã có (không tạo mới). */
-  at(x: number, z: number) { return this.m.get((Math.floor(x / CH) + 64) * 128 + Math.floor(z / CH) + 64); }
+  at(x: number, z: number) { return this.m.get((Math.floor(x / this.cell) + 64) * 128 + Math.floor(z / this.cell) + 64); }
   build(cast = true, receive = true) { const g = new THREE.Group(); for (const v of this.m.values()) { const mesh = v.build(cast, receive); mesh.frustumCulled = true; g.add(mesh); } return g; }
 }
 const GRASS = [[0x6bb04a, 0x62a544], [0x7cc656, 0x72b94f], [0x55963f, 0x4d8b3a]];   // đồng cỏ · đồi sáng · rừng tối
@@ -94,7 +96,7 @@ function topColor(ix: number, iz: number, h: number, k: Kind) {
   }
 }
 
-const D = new Chunked(), EM = new Glow(), FOAM = new VoxelBatch();
+const EM = new Glow(), FOAM = new VoxelBatch();
 
 /* ── Địa hình low-poly: mặt tam giác nghiêng tự do, lưới 2 m, gom theo mảng 64 m (không còn khối vuông) ── */
 const land = new Map<string, THREE.Mesh>();
@@ -166,7 +168,7 @@ const padFree = (x: number, z: number, pad = 0) => !PADS.some((p) => Math.hypot(
 /* ── Cây v31: nhiều dáng (tán rộng · uốn chữ S · xoắn · gió tạt · liễu rủ · nhiều thân · tán vòm · tuyết tùng) — hình dựng trong treeShapes.ts ── */
 /* ── Cây trúng đạn được (rụng lá, văng mảnh gỗ, gãy thân): mỗi cây ghi lại các khối thân / tán của nó ── */
 let TB: TreeBox[] | null = null;
-const LEAVES = new Chunked(), WOOD = new Chunked(), ROOT = new Chunked();
+const LEAVES = new Chunked(40), WOOD = new Chunked(40), ROOT = new Chunked(40);   // cây chia ô nhỏ: bỏ được nhiều cây ngoài khung hình / ngoài vùng bóng hơn
 const tbox = (leaf: boolean, x: number, y: number, z: number, sx: number, sy: number, sz: number, c: number, j?: number) => {
   const part = leaf ? LEAVES : WOOD;
   const r = part.box(x, y, z, sx, sy, sz, c, j);
@@ -246,14 +248,7 @@ for (let ix = -NG + 2; ix < NG - 2; ix++) for (let iz = -NG + 2; iz < NG - 2; iz
     const dens = h > 27 ? 0 : h > 17 ? (f > 0.5 ? 0.5 : 0.2) : f > 0.56 ? 0.3 : f > 0.5 ? 0.1 : 0.012;
     if (r < dens && plantTree(cx, cz, surfH(cx, cz), f, hash(ix, iz, 31))) { trees++; continue; }
   }
-  if (s > 0) continue;
-  const gy = surfH(cx, cz);
-  // tầng thấp: cỏ cao, hoa, dương xỉ, đá lẻ
-  const e = hash(ix, iz, 17);
-  if (e < 0.06) { /* cỏ cao: do thảm cỏ lo (terrainLook.ts), không dựng cọc voxel nữa */ }
-  else if (e < 0.085 && f < 0.56) { const c = [0xffffff, 0xffd24d, 0xff7aa8, 0x9fd8ff][(hash(ix, iz, 4) * 4) | 0]; D.box(cx, gy + 0.25, cz, 0.12, 0.5, 0.12, 0x3f9a4a); D.box(cx, gy + 0.58, cz, 0.38, 0.22, 0.38, c, 0.05); }
-  else if (e < 0.1 && f >= 0.5) for (let i = 0; i < 5; i++) { const a = i * 1.26; D.box(cx + Math.cos(a) * 0.45, gy + 0.4 - (i % 2) * 0.1, cz + Math.sin(a) * 0.45, 0.9, 0.1, 0.35, 0x2f9e4f, 0.1); }
-  else if (e < 0.108) { D.box(cx, gy + 0.3, cz, 0.9, 0.6, 0.8, 0x8f8f8f, 0.1); D.box(cx + 0.2, gy + 0.75, cz, 0.5, 0.4, 0.5, 0x9a9a9a, 0.1); }
+  // tầng thấp (cỏ, hoa, dương xỉ, sỏi): do thảm thực vật đi theo camera lo (terrainLook.ts + flora.ts)
 }
 void trees;
 
@@ -332,12 +327,11 @@ export const SEA = { water, waterMat, wu, floor };
 const foamMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false });
 
 buildTrees(scene, LEAVES.batches(), "leaf"); buildTrees(scene, WOOD.batches(), "wood"); buildTrees(scene, ROOT.batches(), "root");
-scene.add(D.build(true, true), EM.build(), FOAM.build(false, false, foamMat));
+scene.add(EM.build(), FOAM.build(false, false, foamMat));
 /* ── HỐ NỔ: hạ độ cao H (đạn / bước chân theo đúng hố), dựng lại mảng đất bị ảnh hưởng, dọn cỏ hoa trong hố. Tối đa 60 hố. ── */
 const craterCells = new Map<number, number>();        // khoá ô → độ cao GỐC trước khi khoét
 const ck = (ix: number, iz: number) => (ix + 2048) * 4096 + iz + 2048;
 let craterN = 0;
-const ZERO_M = new THREE.Matrix4().makeScale(0, 0, 0);
 /** Khoét hố tại điểm nổ p (bán kính R mét). Trả true nếu đã khoét (nổ sát mặt đất liền, ngoài khu công trình). */
 export function digCrater(p: THREE.Vector3, R = 2.9): boolean {
   if (craterN >= 60 || p.y - groundAt(p.x, p.z) > 3.2) return false;
@@ -365,16 +359,6 @@ export function digCrater(p: THREE.Vector3, R = 2.9): boolean {
   {
     const x0 = cx - W, x1 = cx + W + 1, z0 = cz - W, z1 = cz + W + 1;
     for (let ci = Math.floor((x0 - 3) / CH); ci <= Math.floor((x1 + 3) / CH); ci++) for (let cj = Math.floor((z0 - 3) / CH); cj <= Math.floor((z1 + 3) / CH); cj++) buildLand(ci, cj);
-    // dọn cỏ / hoa / dương xỉ / đá nhỏ trong ô bị khoét
-    const seen = new Set<VoxelBatch>();
-    for (const [qx, qz] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) {
-      const b = D.at(qx, qz); if (!b || seen.has(b) || !b.mesh) continue; seen.add(b);
-      for (let i = 0; i < b.count; i++) {
-        const o = i * 9, d = b.d, gy = surfH(d[o], d[o + 2]);
-        if (burnAt(d[o], d[o + 2]) < 0.5 || d[o + 1] < gy - 0.5 || d[o + 1] > gy + 2.8 || Math.max(d[o + 3], d[o + 5]) > 1.2 || d[o + 4] > 1.2) continue;
-        b.mesh.setMatrixAt(i, ZERO_M); b.mesh.instanceMatrix.addUpdateRange(i * 16, 16); b.mesh.instanceMatrix.needsUpdate = true;
-      }
-    }
   }
   craterN++; carpet.reset();
   return true;
@@ -418,7 +402,7 @@ sfg.setAttribute("position", new THREE.BufferAttribute(new Float32Array(SFN * 3)
 const sFlies = new THREE.Points(sfg, flies.material); sFlies.frustumCulled = false; scene.add(sFlies);
 
 export function updateTerrain(t: number, dt: number) {
-  if (!CINE.active) sky.position.set(camera.position.x, 0, camera.position.z);   // đảo rộng: bầu trời đi theo người chơi (mặt trời / trăng / sao do daycycle.ts đặt)
+  if (!CINE.active) sky.position.copy(camera.position);   // đảo rộng: bầu trời đi theo người chơi (mặt trời / trăng / sao do daycycle.ts đặt)
   if (!CINE.active) {   // vật liệu KHÔNG ăn đèn: nhân màu theo giờ để ban đêm mây / đáy biển / bọt sóng không trắng sáng như ban ngày
     floorMat.color.copy(FLOOR0).multiply(DAY.tint); foamMat.color.copy(FOAM0).multiply(DAY.tint);
     const fm = flies.material as THREE.PointsMaterial; fm.opacity = 0.85 + 0.1 * DAY.night; fm.size = 0.26 + 0.1 * DAY.night;   // phấn hoa ban ngày → đom đóm phát sáng ban đêm
@@ -428,7 +412,7 @@ export function updateTerrain(t: number, dt: number) {
   { const wk = Math.min(1, Math.max(0, (camera.position.y - 110) / 80)); waterMat.opacity = 0.8 * (1 - wk); water.visible = wk < 1; }   // nhảy dù / nhìn từ rất cao (> 110 m, cao hơn đỉnh núi 76 m): bỏ hẳn tấm nước trong suốt khổng lồ — chỉ còn đáy cát nông → xanh thẫm của đáy biển; xuống dưới 110 m nước hiện lại dần   // bọt sóng viền bờ: nhìn từ trên cao thì thành các vệt trắng trong suốt khó chịu → mờ dần khi camera > 120 m
   EM.update(t);
   carpet.update(t, camera.position);
-  updateTreeLod(camera.position);
+  updateTreeLod(camera.position); updateBushLod(camera.position);
   weeds.update(t, camera.position);
   for (const b of birds) {
     const a = t * b.sp + b.ph, x = Math.cos(a) * b.r, z = Math.sin(a) * b.r;

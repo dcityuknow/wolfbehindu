@@ -87,7 +87,8 @@ class Deco {
 export function buildGear(o: Opts): Gear {
   const { geo, cat, S, saddle, uGraze, mesh, parent, scale } = o;
   const PAL = palette(S), FX = PAL.fx;
-  const P = geo.attributes.position, MP = geo.morphAttributes.position, nM = MP.length, IDX = geo.index!, nV = P.count, nF = IDX.count / 3;
+  const P = geo.attributes.position, MP = geo.morphAttributes.position, nM = MP.length, FULL = geo.index!, IDX = new THREE.BufferAttribute(new Uint32Array(geo.userData.parents as number[]), 1), nV = P.count, nF = IDX.count / 3;
+  const fpp = geo.userData.fpp as number, PB = geo.userData.bary as number[];   // mặt = mặt của lưới gốc; vỏ giáp dựng từ các mặt con mịn
 
   /* ───── tư thế ĐỨNG (morph cuối) → toạ độ MẪU: y = 0 ở đế móng ───── */
   const SX = new Float32Array(nV), SY = new Float32Array(nV), SZ = new Float32Array(nV), NX = new Float32Array(nV), NY = new Float32Array(nV), NZ = new Float32Array(nV);
@@ -105,7 +106,7 @@ export function buildGear(o: Opts): Gear {
     fnorm.push(n); outward += n[0] * cen[f * 3] + n[1] * (cen[f * 3 + 1] - 70) + n[2] * (cen[f * 3 + 2] + 20);
   }
   const sg = outward < 0 ? -1 : 1;
-  for (let f = 0; f < nF; f++) for (let k = 0; k < 3; k++) { const v = IDX.getX(3 * f + k); NX[v] += fnorm[f][0] * sg; NY[v] += fnorm[f][1] * sg; NZ[v] += fnorm[f][2] * sg; }
+  for (let f = 0; f < FULL.count; f += 3) { const t = [FULL.getX(f), FULL.getX(f + 1), FULL.getX(f + 2)], n = vcross(vsub(sv(t[1]), sv(t[0])), vsub(sv(t[2]), sv(t[0]))); for (const v of t) { NX[v] += n[0] * sg; NY[v] += n[1] * sg; NZ[v] += n[2] * sg; } }
   for (let i = 0; i < nV; i++) { const l = Math.hypot(NX[i], NY[i], NZ[i]) || 1; NX[i] /= l; NY[i] /= l; NZ[i] /= l; }
 
   /* ───── phân vùng mặt (toạ độ mẫu) ───── */
@@ -128,18 +129,18 @@ export function buildGear(o: Opts): Gear {
 
   /** Lớp vỏ từ danh sách mặt: mỗi mặt phẳng riêng (không chia đỉnh), cùng 16 morph như thân. aEm = cạnh nào được vẽ viền; aRest = toạ độ đứng (cho dòng dung nham chảy mượt khi phi). */
   const shell = (fs: number[], dOf: (y: number) => number, base: THREE.Color, lw: number, jit = 0.16, cell = true): THREE.BufferGeometry => {
-    const n = fs.length * 3, pos = new Float32Array(n * 3), bary = new Float32Array(n * 3), em = new Float32Array(n * 3), rest = new Float32Array(n * 3), seed = new Float32Array(n), colr = new Float32Array(n * 3), lwA = new Float32Array(n), mor = MP.map(() => new Float32Array(n * 3));
+    const n = fs.length * fpp * 3, nor = new Float32Array(n * 3), pos = new Float32Array(n * 3), bary = new Float32Array(n * 3), em = new Float32Array(n * 3), rest = new Float32Array(n * 3), seed = new Float32Array(n), colr = new Float32Array(n * 3), lwA = new Float32Array(n), mor = MP.map(() => new Float32Array(n * 3));
     const inSet = new Set(fs), tmp = new THREE.Color();
     fs.forEach((f, fi) => {
       const s = hash(f + 1), t = fv(f), open = [0, 1, 2].map((k) => {
         const u = t[(k + 1) % 3], w = t[(k + 2) % 3], nb = (edges.get(Math.min(u, w) * nV + Math.max(u, w)) ?? []).find((g) => g !== f);
         return nb === undefined || !inSet.has(nb) || (cell && cellOf(nb) !== cellOf(f)) ? 1 : 0;
       });
-      for (let k = 0; k < 3; k++) {
-        const v = t[k], j = fi * 3 + k, d = dOf(SY[v]);
+      for (let c = 0; c < fpp; c++) for (let k = 0; k < 3; k++) {
+        const v = FULL.getX((f * fpp + c) * 3 + k), j = (fi * fpp + c) * 3 + k, d = dOf(SY[v]);
         pos[j * 3] = P.getX(v) + NX[v] * d; pos[j * 3 + 1] = P.getY(v) + NY[v] * d; pos[j * 3 + 2] = P.getZ(v) + NZ[v] * d;
         for (let m = 0; m < nM; m++) { mor[m][j * 3] = MP[m].getX(v); mor[m][j * 3 + 1] = MP[m].getY(v); mor[m][j * 3 + 2] = MP[m].getZ(v); }
-        bary[j * 3 + k] = 1; em[j * 3] = open[0]; em[j * 3 + 1] = open[1]; em[j * 3 + 2] = open[2];
+        for (let q = 0; q < 3; q++) bary[j * 3 + q] = PB[(c * 3 + k) * 3 + q]; nor[j * 3] = NX[v]; nor[j * 3 + 1] = NY[v]; nor[j * 3 + 2] = NZ[v]; em[j * 3] = open[0]; em[j * 3 + 1] = open[1]; em[j * 3 + 2] = open[2];
         rest[j * 3] = SX[v]; rest[j * 3 + 1] = SY[v]; rest[j * 3 + 2] = SZ[v]; seed[j] = s; lwA[j] = lw;
         tmp.copy(base).multiplyScalar(1 - jit / 2 + jit * s); colr[j * 3] = tmp.r; colr[j * 3 + 1] = tmp.g; colr[j * 3 + 2] = tmp.b;
       }
@@ -147,7 +148,7 @@ export function buildGear(o: Opts): Gear {
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("aBary", new THREE.BufferAttribute(bary, 3)); g.setAttribute("aEm", new THREE.BufferAttribute(em, 3)); g.setAttribute("aRest", new THREE.BufferAttribute(rest, 3));
     g.setAttribute("aSeed", new THREE.BufferAttribute(seed, 1)); g.setAttribute("aLw", new THREE.BufferAttribute(lwA, 1)); g.setAttribute("color", new THREE.BufferAttribute(colr, 3));
-    g.morphAttributes.position = mor.map((a) => new THREE.BufferAttribute(a, 3)); g.morphTargetsRelative = true; g.computeVertexNormals();
+    g.morphAttributes.position = mor.map((a) => new THREE.BufferAttribute(a, 3)); g.morphTargetsRelative = true; g.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
     return g;
   };
 
@@ -157,25 +158,30 @@ export function buildGear(o: Opts): Gear {
   const disposables: Array<{ dispose(): void }> = [], shells: THREE.Mesh[] = [];
 
   /* ───── giáp: kim loại + đường viền dung nham chảy (hoặc đường viền kim loại với bản "giáp thường") ───── */
-  const armorMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.28, flatShading: true });
+  const armorMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.28 });
   armorMat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uGraze, uT, uLavaD, uLavaM, uLavaH, uTrim, uFx });
     sh.vertexShader = "uniform float uGraze; attribute vec3 aBary, aEm, aRest; attribute float aLw, aSeed; varying vec3 vBary, vEm, vRest; varying float vLw, vSeed;\n" + sh.vertexShader.replace("#include <morphtarget_vertex>", GRAZE_VS + "\n vBary = aBary; vEm = aEm; vRest = aRest; vLw = aLw; vSeed = aSeed;");
-    sh.fragmentShader = "uniform float uT, uFx; uniform vec3 uLavaD, uLavaM, uLavaH, uTrim; varying vec3 vBary, vEm, vRest; varying float vLw, vSeed; float gLine = 0.0; vec3 gLava = vec3(0.0);\n" + sh.fragmentShader
+    sh.fragmentShader = "uniform float uT, uFx; uniform vec3 uLavaD, uLavaM, uLavaH, uTrim; varying vec3 vBary, vEm, vRest; varying float vLw, vSeed; float gLine = 0.0; vec3 gLava = vec3(0.0); float h3(vec3 p) { return fract(sin(dot(p, vec3(12.99, 78.23, 37.72))) * 43758.55); } float vnz(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(h3(i), h3(i + vec3(1, 0, 0)), f.x), mix(h3(i + vec3(0, 1, 0)), h3(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(h3(i + vec3(0, 0, 1)), h3(i + vec3(1, 0, 1)), f.x), mix(h3(i + vec3(0, 1, 1)), h3(i + vec3(1, 1, 1)), f.x), f.y), f.z); }\n" + sh.fragmentShader
       .replace("#include <color_fragment>", `#include <color_fragment>
       if (vLw > 0.0) {
         float q = 9.0; if (vEm.x > 0.5) q = min(q, vBary.x); if (vEm.y > 0.5) q = min(q, vBary.y); if (vEm.z > 0.5) q = min(q, vBary.z);
-        gLine = 1.0 - smoothstep(vLw, vLw + max(fwidth(q) * 1.4, 0.012), q);
+        q += (vnz(vRest * 0.11) - 0.5) * 0.24 + (vnz(vRest * 0.37) - 0.5) * 0.12;   // vết nứt gồ ghề
+        float wd = vLw * (0.25 + vnz(vRest * 0.06 + 7.0) * 1.1);
+        gLine = 1.0 - smoothstep(wd, wd + max(fwidth(q) * 1.4, 0.012), q);
+        float halo = exp(-max(q - wd, 0.0) * 13.0) * (1.0 - gLine);
+        diffuseColor.rgb *= 0.55 + vnz(vRest * 0.23) * 0.5 + vnz(vRest * 0.8) * 0.4;   // mặt đá / da cháy sần
         if (uFx > 0.5) {
           float ph = vRest.y * 0.055 + vRest.z * 0.021 + sin(vRest.x * 0.13 + vRest.z * 0.05) * 1.2 + uT * 0.9;
           float h = clamp((0.5 + 0.5 * sin(ph * 6.2831) * sin(ph * 3.1 + uT * 0.7 + 1.3)) * 1.25, 0.0, 1.0);
           gLava = (mix(uLavaD, uLavaM, h) + uLavaH * pow(h, 3.0) * 0.9) * 1.25 * gLine; diffuseColor.rgb *= 1.0 - gLine;
+          gLava += uLavaM * halo * 0.55 + uLavaH * pow(gLine, 4.0) * 0.6;
         } else diffuseColor.rgb = mix(diffuseColor.rgb, uTrim, gLine);
       }`)
       .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n totalEmissiveRadiance += gLava;");
   };
   armorMat.customProgramCacheKey = () => "horseArmorLava2"; disposables.push(armorMat);
-  const clothMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, flatShading: true }); disposables.push(clothMat);
+  const clothMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, flatShading: false }); disposables.push(clothMat);
   const LW = 0.07;   // độ dày đường viền (đơn vị toạ độ trọng tâm của tam giác)
   const addShell = (fs: number[], d: number | ((y: number) => number), col: THREE.Color, lw: number, mat: THREE.Material, jit?: number) => {
     if (!fs.length) return; const g = shell(fs, typeof d === "number" ? () => d : d, col, lw, jit), m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.castShadow = true; holder.add(m); shells.push(m); disposables.push(g);
@@ -184,8 +190,6 @@ export function buildGear(o: Opts): Gear {
   addShell(reg.neck, 2.8, PAL.armor, LW, armorMat);
   addShell(reg.chest, 3.4, PAL.armor, LW, armorMat);
   addShell(reg.barrelHi, 2.8, PAL.armor, LW, armorMat);
-  addShell(reg.barrelLo, 2.2, PAL.cloth, 0, clothMat, 0.1);      // vải phủ dưới bụng
-  addShell(reg.rump, 3.0, PAL.cloth, 0, clothMat, 0.1);          // vải phủ hông
   addShell(reg.legs, 2.6, PAL.armor2, LW * 1.1, armorMat);
 
   /* ───── điểm neo ───── */

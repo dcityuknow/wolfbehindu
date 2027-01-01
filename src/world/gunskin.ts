@@ -2,12 +2,13 @@ import * as THREE from "three";
 import type { GunSkin } from "../profile/types";
 import { applyGunSurface } from "./gunmat";
 import { SMAT } from "./gunsmooth";
+import { attachGunFx } from "./weaponFx";
 
 /**
  * Skin súng = ĐỔI MÀU đỉnh theo nhóm màu của gunsmooth.ts (ốp tay/báng ô-liu · điểm nhấn vàng · thân đen · thép). Không đổi hình, kích thước, nòng, chỗ nắm — nên
  * tư thế tay, nạp đạn, giật, camera không đổi. Giữ bản màu gốc trong mesh.userData.origCol nên áp lại nhiều lần / gỡ skin đều đúng.
  */
-const GROUPS: { key: Exclude<keyof GunSkin, "model">; refs: number[] }[] = [
+const GROUPS: { key: Exclude<keyof GunSkin, "model" | "fx">; refs: number[] }[] = [
   { key: "furniture", refs: [0x56663f, 0x46543a] },
   { key: "accent", refs: [0xffc933] },
   { key: "body", refs: [0x1c1d21, 0x2b2d33, 0x383b42, 0x121316] },
@@ -37,5 +38,6 @@ export function applyGunSkin(root: THREE.Object3D, skin: GunSkin | null | undefi
     }
     col.needsUpdate = true;
   });
+  attachGunFx(root, skin?.fx);
   applyGunSurface(root, SMAT);   // màu đổi thì chia lại vật liệu (gỗ / nhựa / mạ vàng)
 }

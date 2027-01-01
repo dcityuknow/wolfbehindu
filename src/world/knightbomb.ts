@@ -216,7 +216,7 @@ export function updateBomb(dt: number) {
   // 3) nổ
   if (t >= T_BOOM && r.st < 3) {
     r.st = 3; fx = boomFx(); bombSfx.nuke(); r.sx = 6; ui.count.style.opacity = "0"; ui.banner.style.opacity = "0"; ui.flash.style.transition = "none"; ui.flash.style.opacity = "1";
-    ui.barT.style.height = ui.barB.style.height = "11.5%"; (sun.shadow as any).intensity = 0;   // bóng đổ cũ (mặt đất chưa vỡ) sẽ sai chỗ khi mảnh đảo di chuyển
+    (sun.shadow as any).intensity = 0;   // bóng đổ cũ (mặt đất chưa vỡ) sẽ sai chỗ khi mảnh đảo di chuyển
     for (const [dl, f] of [[0.9, bombSfx.wave], [2.5, () => bombSfx.crumble(10)], [5, () => bombSfx.sink(16)]] as [number, () => void][]) setTimeout(f, dl * 1000);
   }
   if (r.st === 3) {

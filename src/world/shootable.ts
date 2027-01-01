@@ -31,7 +31,15 @@ function classify(c: number): number {
   if (r > g && g > b && r - b >= 44) return 1;                         // nâu ấm → gỗ
   return 0;
 }
+/** Cọc / cột gỗ đứng (cọc đèn, đuốc, cọc võng, bù nhìn…): làm mục tiêu cho LIÊN HOÀN TRẢM. y = chân cọc, r = nửa bề dày. */
+export const POSTS: { x: number; y: number; z: number; r: number }[] = [];
+function notePost(x: number, y: number, z: number, sx: number, sy: number, sz: number, color: number) {
+  const r = (color >> 16) & 255, g = (color >> 8) & 255, b = color & 255, w = Math.max(sx, sz);
+  if (!(r > g && g > b && r - b >= 20) || w > 1 || sy < 1.2 || sy < w * 2) return;   // chỉ khối nâu, mảnh và cao
+  if (!POSTS.some((p) => Math.hypot(p.x - x, p.z - z) < 0.8 && Math.abs(p.y - (y - sy / 2)) < 2)) POSTS.push({ x, y: y - sy / 2, z, r: w / 2 });
+}
 export function addStaticBox(x: number, y: number, z: number, sx: number, sy: number, sz: number, color: number) {
+  notePost(x, y, z, sx, sy, sz, color);   // trước bộ lọc "quá mảnh": phần lớn cọc mỏng hơn 0,3 m
   if (Math.min(sx, sy, sz) < 0.3 || Math.max(sx, sy, sz) < 0.6) return;
   const i = SB.length / 7; SB.push(x, y, z, sx / 2, sy / 2, sz / 2, classify(color));
   for (let a = Math.floor((x - sx / 2) / CELL); a <= Math.floor((x + sx / 2) / CELL); a++) for (let c = Math.floor((z - sz / 2) / CELL); c <= Math.floor((z + sz / 2) / CELL); c++) {

@@ -1,11 +1,13 @@
 import * as THREE from "three";
 import { scene, MOBILE_GFX } from "./scene";
+import { strike } from "./meleeMark";
+import { ghost, ghostMat } from "./meleeArray";
 
 /** HIỆU ỨNG CẬN CHIẾN: kiếm quang, kiếm ảnh, hào quang, tia lửa, vệt lưỡi. Chỉ là hình ảnh, không đụng sát thương. */
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rnd = (a: number) => (Math.random() - 0.5) * a;
 type Fx = { o: THREE.Object3D; t: number; life: number; delay: number; step: (k: number, dt: number) => void };
 const live: Fx[] = [];
-function add(o: THREE.Object3D, life: number, step: Fx["step"], delay = 0) {
+export function add(o: THREE.Object3D, life: number, step: Fx["step"], delay = 0) {
   o.visible = false; scene.add(o); live.push({ o, t: 0, life, delay, step });
 }
 
@@ -37,26 +39,34 @@ export function crescent(at: THREE.Vector3, yaw: number, r: number, angle: numbe
   const m = new THREE.Mesh(arcGeo(r, Math.min(angle, Math.PI * 2), o.width ?? r * 0.45), arcMat(color));
   m.position.copy(at); m.rotation.set(0, yaw, o.roll ?? 0, "YXZ"); if (o.flip) m.scale.x = -1;
   const f = V(Math.sin(yaw), 0, Math.cos(yaw));
+  const prev = at.clone(), front = V(), top = V();
+  let cut = false;
   add(m, o.life ?? 0.32, (k, dt) => {
     (m.material as THREE.ShaderMaterial).uniforms.k.value = k;
     m.position.addScaledVector(f, (o.speed ?? 0) * dt); m.rotation.y += (o.spin ?? 0) * dt;
+    if (!cut) {
+      front.copy(m.position).addScaledVector(f, r);
+      const tilt = o.roll ?? 0;
+      cut = strike(prev, front, color, 0, Math.min(3.5, r), tilt) || (Math.abs(tilt) > 1 && strike(top.copy(front).setY(at.y + 0.5), front.setY(at.y - 2), color, 0, r));
+      prev.copy(m.position).addScaledVector(f, r);
+    }
     const s = 1 + k * (o.grow ?? 0.15); m.scale.set(o.flip ? -s : s, 1, s);
   }, o.delay);
 }
 
-/* ── kiếm ảnh: bóng kiếm phát sáng (mũi hướng +z) ── */
-const shape = new THREE.Shape([[0, 0.75], [0.07, 0.5], [0.05, -0.3], [0.17, -0.36], [0.03, -0.4], [0.03, -0.62], [-0.03, -0.62], [-0.03, -0.4], [-0.17, -0.36], [-0.05, -0.3], [-0.07, 0.5]].map(([x, y]) => new THREE.Vector2(x, y)));
+/* ── kiếm ảnh: đúng hình vũ khí đang cầm (mũi hướng +z) ── */
 const glow = (color: number, opacity = 0.8) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
 export function phantom(color: number, life: number, size: number, path: (k: number, p: THREE.Vector3, look: THREE.Vector3) => void, delay = 0) {
-  const g = new THREE.Group(), geo = new THREE.ShapeGeometry(shape).rotateX(Math.PI / 2), look = V();
-  const body = new THREE.Mesh(geo, glow(color)), core = new THREE.Mesh(geo, glow(0xffffff));
-  core.scale.set(0.4, 1, 0.85); core.position.y = 0.005;
-  const cross = body.clone(); cross.rotation.z = Math.PI / 2;
-  g.add(body, core, cross); g.scale.setScalar(size);
+  const g = new THREE.Group(), m = ghostMat(color), look = V(), prev = V();
+  let stuck = false, started = false;
+  g.add(ghost(m)); g.scale.setScalar(size);
   add(g, life, (k) => {
-    path(k, g.position, look); g.lookAt(look);
-    const a = Math.min(1, k * 8, (1 - k) * 3);
-    g.traverse((c: any) => { if (c.material) c.material.opacity = a * 0.8; });
+    if (!stuck) {
+      path(k, g.position, look); g.lookAt(look);
+      if (started) stuck = strike(prev, g.position, color, size * 0.6, 0.6 + size * 0.6);
+      prev.copy(g.position); started = true;
+    }
+    m.uniforms.o.value = Math.min(1, k * 8, (1 - k) * 3);
   }, delay);
 }
 /** vòng sóng / trận đồ trên mặt đất */
@@ -106,7 +116,7 @@ function dotTex() {
   x.fillStyle = g; x.fillRect(0, 0, 64, 64); return (dot = new THREE.CanvasTexture(c));
 }
 /** [chân lưỡi, mũi lưỡi] theo trục y của mô hình, đúng thứ tự trong bảng MELEE */
-const SPAN = [[0.15, 1.05], [0.15, 1.05], [0.8, 1.3], [0.13, 0.62], [1.15, 1.65]];
+const SPAN = [[0.15, 1.05], [0.15, 1.05], [0.8, 1.3], [0.13, 0.62], [1.15, 1.65], [0.2, 1.45]];
 export function addAura(g: THREE.Group, i: number, color: number) {
   const [a, b] = SPAN[i];
   for (let j = 0; j < 7; j++) {
@@ -125,6 +135,7 @@ export function makeTrail(i: number, color: number) {
   const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
   m.frustumCulled = false; m.visible = false; scene.add(m);
   const hist: THREE.Vector3[][] = [], [lo, hi] = SPAN[i]; let clock = 0;
+  const base = V(), tipPos = V();
   return {
     update(w: THREE.Object3D, swing: number, dt: number, mask = 1) {
       clock += dt;
@@ -132,7 +143,18 @@ export function makeTrail(i: number, color: number) {
       w.updateWorldMatrix(true, false);
       const tip = w.localToWorld(V(0, hi, 0));
       if (Math.random() < dt * (swing > 0 ? 60 : 9)) spark(w.localToWorld(V(0, lo + Math.random() * (hi - lo), 0)), V(rnd(0.3), 0.5, rnd(0.3)), color, 0.45, 0.035, -0.5);
-      if (swing > 0) hist.unshift([w.localToWorld(V(0, lo, 0)), tip]); else hist.pop();
+      if (swing > 0) {   // chèn thêm mẫu giữa hai khung để vệt cong, không gãy góc khi vung nhanh
+        w.localToWorld(base.set(0, lo, 0)); tipPos.copy(tip);
+        const prev = hist[0];
+        if (prev) {
+          const len = base.distanceTo(tipPos);
+          for (const f of [1 / 3, 2 / 3]) {
+            const a = prev[0].clone().lerp(base, f), b = prev[1].clone().lerp(tipPos, f).sub(a).setLength(len).add(a);
+            hist.unshift([a, b]);
+          }
+        }
+        hist.unshift([base.clone(), tipPos.clone()]);
+      } else hist.splice(-2);
       if (hist.length > TN) hist.length = TN;
       m.visible = hist.length > 1; m.layers.mask = mask;
       for (let k = 0; k < TN; k++) {

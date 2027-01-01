@@ -9,8 +9,11 @@ export const renderer = new THREE.WebGLRenderer({ canvas: canvasEl, antialias: !
 /** iPhone / iPad: Safari TỰ ĐÓNG trang (tải lại rồi báo lỗi) khi dùng quá nhiều bộ nhớ. Game dựng trang rộng ~1600px (viewport meta) mà iOS luôn báo dpr = 2–3 → canvas ~3200×1450 (≈4,6 triệu điểm ảnh) + bóng đổ + render target kính ngắm = vượt ngưỡng.
  *  Chỉ iOS bị chặn ở ~1,4 triệu điểm ảnh (≈ ratio 1.1). Android và PC KHÔNG đổi. */
 const IOS = typeof navigator !== "undefined" && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
+/** F4: "Cân bằng" (mặc định, tỉ lệ điểm ảnh ≤ 1,5 · bóng cập nhật cách khung) ↔ "Cao nhất" (như cũ: ≤ 2 · bóng mỗi khung). */
+let HIGH = false;
+try { HIGH = localStorage.getItem("gfxHigh") === "1"; } catch { /* bị chặn lưu trữ */ }
 const pixelRatio = () => {
-  const base = Math.min(devicePixelRatio, 2);
+  const base = Math.min(devicePixelRatio, HIGH ? 2 : 1.5);
   return IOS ? Math.max(0.75, Math.min(base, Math.sqrt(1_400_000 / Math.max(1, innerWidth * innerHeight)))) : base;
 };
 renderer.setPixelRatio(pixelRatio());
@@ -89,8 +92,9 @@ sky.renderOrder = -10; scene.add(sky);
 const orb = (r: number, col: number, x: number, y: number, z: number) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), new THREE.MeshBasicMaterial({ color: col, fog: false })); m.position.set(x, y, z); scene.add(m); return m; };
 export const sunOrb = orb(14, 0xfff6c8, 230, 190, 150);
 
+const DYN = { scale: 1, frames: 0, t0: 0, last: 0, good: 0 };
 function resize() {
-  if (IOS) renderer.setPixelRatio(pixelRatio());   // iOS: tính lại sau khi viewport meta áp xong / xoay màn hình
+  if (IOS) renderer.setPixelRatio(pixelRatio() * DYN.scale);   // iOS: tính lại sau khi viewport meta áp xong / xoay màn hình
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
 }
@@ -118,7 +122,34 @@ function renderScope() {
   renderer.autoClear = ac; fg.density = den;
 }
 const skyU = sky.material.uniforms as Record<string, { value: any }>;
+/* ── Tự chỉnh độ phân giải theo FPS: máy đuối thì vẽ ít điểm ảnh hơn (HUD không đổi), dư sức thì tăng lại. ── */
+function autoResolution(now: number) {
+  if (now - DYN.last > 0.5) { DYN.frames = 0; DYN.t0 = now; DYN.good = 0; }   // vừa quay lại tab / vừa qua màn nạp: đo lại từ đầu
+  DYN.last = now; DYN.frames++;
+  if (now - DYN.t0 < 2) return;
+  const fps = DYN.frames / (now - DYN.t0); DYN.frames = 0; DYN.t0 = now;
+  let s = DYN.scale;
+  if (fps < 45) { s *= fps < 30 ? 0.8 : 0.9; DYN.good = 0; }
+  else if (fps > 57 && ++DYN.good >= 4) { s *= 1.08; DYN.good = 0; }
+  const base = pixelRatio(); s = Math.min(1, Math.max(Math.min(1, 0.7 / base), s));
+  if (Math.abs(s - DYN.scale) < 0.01) return;
+  DYN.scale = s; renderer.setPixelRatio(base * s);
+}
+addEventListener("keydown", (e) => {
+  if (e.code !== "F4" || e.repeat || e.altKey) return;
+  e.preventDefault(); HIGH = !HIGH;
+  try { localStorage.setItem("gfxHigh", HIGH ? "1" : "0"); } catch { /* bỏ qua */ }
+  renderer.setPixelRatio(pixelRatio() * DYN.scale);
+});
+/* Bóng đổ là một lượt vẽ lại cả cảnh: chỉ cập nhật cách khung. Cập nhật ngay nếu vùng bóng nhảy xa hoặc đã lâu chưa vẽ (ảnh nền menu). */
+renderer.shadowMap.autoUpdate = false;
+const SH = { n: 0, t: 0, at: new THREE.Vector3() };
+function shadowStep(now: number) {
+  if (!HIGH && SH.t && camera.position.y > 110) return;   // nhảy dù / nhìn từ rất cao: bóng gần như không thấy, khỏi vẽ lại
+  if (!HIGH && (++SH.n & 1) && now - SH.t < 0.05 && SH.at.distanceToSquared(sun.target.position) < 4) return;
+  renderer.shadowMap.needsUpdate = true; SH.t = now; SH.at.copy(sun.target.position);
+}
 export const render = () => {
-  const tt = performance.now() / 1000; skyU.uTime.value = tt; skyU.uCover.value = 0.62 + 0.1 * Math.sin(tt * 0.011);   // mây trôi + độ phủ đổi chậm
+  const tt = performance.now() / 1000; autoResolution(tt); shadowStep(tt); skyU.uTime.value = tt; skyU.uCover.value = 0.62 + 0.1 * Math.sin(tt * 0.011);   // mây trôi + độ phủ đổi chậm
   renderer.render(scene, camera); if (W.scoped) renderScope();
 };

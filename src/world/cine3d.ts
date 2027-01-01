@@ -833,25 +833,55 @@ const flashAt: Record<number, number[]> = { 1: [2.2, 4.9, 8.4, 10.6], 2: [0.8, 1
  * Là hàm thuần của (phân cảnh, t): hình dạng chọn theo chỉ số lần chớp nên bấm bỏ qua / nhảy cảnh vẫn đúng. Vị trí chốt vào thế giới ngay lúc đánh
  * (ở trước mặt máy quay, lệch trái/phải theo BOLT_ANCH) rồi đứng yên → máy quay xoay 360° thì tia sét trôi theo đúng hướng như thật. */
 const BOLT_H = 240, BOLT_D = 210;
-const BOLT_LAYERS: [number, number, number][] = [[14, 0x6f93ff, 0.16], [5, 0xb4cdff, 0.5], [1.5, 0xffffff, 1]];   // [bề rộng m, màu, độ sáng]
+const BOLT_LAYERS: [number, number, number][] = [[22, 0x6f8cff, 0.2], [4.2, 0xbcd0ff, 0.6], [0.9, 0xffffff, 1]];   // [bề rộng m, màu, độ sáng]
 const BOLT_ANCH = [-26, 22, -8, 34, -38, 14, -18, 28];   // lệch ngang (độ) so với hướng nhìn, theo thứ tự lần chớp
 const LN_CLOUD = new THREE.Color(0xcfdcff), LN_SKY = new THREE.Color(0x9db8f0);
 const boltGroup = new THREE.Group(); boltGroup.visible = false; root.add(boltGroup);
-const boltMats = BOLT_LAYERS.map(([, c, o]) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
-const boltShapes: THREE.Group[] = [11, 23, 37].map((seed) => {
+const boltMats = BOLT_LAYERS.map(([, c, o]) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false, vertexColors: true }));
+const boltShapes: THREE.Group[] = [11, 23, 37, 51, 67].map((seed) => {
   let sd = seed; const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
-  const polys: number[][][] = [], main: number[][] = []; let x = 0;
-  for (let i = 0; i <= 20; i++) { main.push([x, BOLT_H / 2 - (BOLT_H * i) / 20]); x += (rnd() - 0.5) * 22 - x * 0.12; }
-  polys.push(main);
-  for (let k = 0; k < 3; k++) { const st = main[3 + Math.floor(rnd() * 12)], dir = rnd() < 0.5 ? -1 : 1, br: number[][] = [[st[0], st[1]]]; let bx = st[0], by = st[1];
-    for (let i = 0; i < 6; i++) { bx += dir * (6 + rnd() * 10); by -= 10 + rnd() * 14; br.push([bx, by]); } polys.push(br); }   // 3 nhánh rẽ ra hai bên
+  /* Đường sét: chia đôi đoạn nhiều lần, mỗi lần lệch điểm giữa ít dần → gãy ở mọi cỡ như tia thật. */
+  const jag = (p0: number[], p1: number[], levels: number, rough: number): number[][] => {
+    let pts = [p0, p1];
+    for (let l = 0; l < levels; l++) {
+      const out = [pts[0]];
+      for (let i = 1; i < pts.length; i++) {
+        const [ax, ay] = pts[i - 1], [cx, cy] = pts[i], off = (rnd() - 0.5) * rough, t = 0.38 + rnd() * 0.24;
+        out.push([ax + (cx - ax) * t - (cy - ay) * off, ay + (cy - ay) * t + (cx - ax) * off], pts[i]);
+      }
+      pts = out; rough *= 0.86;
+    }
+    return pts;
+  };
+  const main = jag([(rnd() - 0.5) * 30, BOLT_H / 2], [(rnd() - 0.5) * 70, -BOLT_H / 2], 7, 0.46);
+  const polys: { pts: number[][]; w: number; glow: number }[] = [{ pts: main, w: 1, glow: 1 }];
+  const fork = (from: number[][], i: number, len: number, w: number) => {
+    const [x, y] = from[i], ang = -Math.PI / 2 + (rnd() < 0.5 ? -1 : 1) * (0.35 + rnd() * 0.75);
+    const br = jag([x, y], [x + Math.cos(ang) * len, y + Math.sin(ang) * len], 5, 0.55);
+    polys.push({ pts: br, w, glow: w * 0.6 }); return br;
+  };
+  for (let k = 0; k < 7; k++) {   // nhánh rẽ + vài nhánh con
+    const br = fork(main, 8 + Math.floor(rnd() * 90), 22 + rnd() * 55, 0.28 + rnd() * 0.2);
+    if (k % 2 === 0) fork(br, 6 + Math.floor(rnd() * 18), 10 + rnd() * 22, 0.16);
+  }
   const g = new THREE.Group(); g.visible = false;
   BOLT_LAYERS.forEach(([w], li) => {
-    const pos: number[] = [], idx: number[] = [];
-    polys.forEach((pl, pi) => { const hw = (pi === 0 ? w : w * 0.55) / 2, base = pos.length / 3;
-      pl.forEach(([px, py], i) => { const tk = pi === 0 ? 1 : 1 - i / (pl.length * 1.3); pos.push(px - hw * tk, py, 0, px + hw * tk, py, 0); });   // nhánh mảnh dần về đầu mút
-      for (let i = 0; i < pl.length - 1; i++) { const q = base + i * 2; idx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); } });
-    const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx);
+    const pos: number[] = [], col: number[] = [], idx: number[] = [];
+    for (const pl of polys) {
+      const base = pos.length / 3, n = pl.pts.length, main0 = pl.w === 1;
+      pl.pts.forEach(([px, py], i) => {
+        const u = i / (n - 1), q = pl.pts[Math.max(0, i - 1)], r = pl.pts[Math.min(n - 1, i + 1)];
+        const dx = r[0] - q[0], dy = r[1] - q[1], d = Math.hypot(dx, dy) || 1;
+        const hw = (w / 2) * (li === 2 ? pl.w : pl.glow) * (main0 ? 1 - 0.35 * u : 1 - 0.85 * u);
+        const lum = main0 ? Math.min(1, u * 7) : 1 - 0.8 * u;   // đầu trên tan vào mây · đầu nhánh tắt dần
+        const nx = (-dy / d) * hw, ny = (dx / d) * hw;
+        pos.push(px - nx, py - ny, 0, px, py, 0, px + nx, py + ny, 0);
+        const e = li === 2 ? lum : 0;   // quầng: sáng ở giữa, tan về 0 ở mép
+        col.push(e, e, e, lum, lum, lum, e, e, e);
+      });
+      for (let i = 0; i < n - 1; i++) for (let c = 0; c < 2; c++) { const q = base + i * 3 + c; idx.push(q, q + 1, q + 3, q + 1, q + 4, q + 3); }
+    }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); geo.setIndex(idx);
     const m = new THREE.Mesh(geo, boltMats[li]); m.frustumCulled = false; g.add(m);
   });
   boltGroup.add(g); return g;
@@ -864,7 +894,8 @@ function updateBolt(b: number, t: number): number {
   const fl = flashAt[b] ?? []; let k = -1;
   for (let i = 0; i < fl.length; i++) if (t >= fl[i] && (b !== 3 || fl[i] < EXT || CINE.hero)) k = i;   // phân cảnh 4: chỉ các cú chớp trước lúc dù bung
   if (k < 0) return 0;
-  const age = t - fl[k], I = Math.max(Math.exp(-age * 9), age > 0.11 ? 0.85 * Math.exp(-(age - 0.11) * 13) : 0);   // đánh · tắt · đánh lại
+  const age = t - fl[k], pulse = (at: number, amp: number, fall: number) => (age >= at ? amp * Math.exp(-(age - at) * fall) : 0);
+  const I = Math.max(pulse(0, 1, 22), pulse(0.08, 0.75, 26), pulse(0.15, 1, 9), pulse(0.31, 0.5, 14));   // sét thật giật nhiều nhịp trên cùng một đường
   if (I < 0.03) return I;
   if (BS.b !== b || BS.k !== k || age < 0.1) {   // chốt vị trí trong 0.1 s đầu: tia đánh đúng chỗ người xem đang nhìn, sau đó đứng yên trong thế giới
     camera.getWorldDirection(_bf);

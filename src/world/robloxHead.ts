@@ -7,6 +7,7 @@ import { HatFxBuilder } from "./hatFx";
 import type { HatFx } from "../items/types";
 import { buildEyeRig, type EyeRig } from "./eyeRig";
 import { addStrandHair, hairStyleOf } from "./hairStyles";
+import { addBeard } from "./beard";
 
 /**
  * ĐẦU KIỂU ROBLOX: đầu bo tròn mịn (siêu-elip-xoid) + mũ ACH rằn ri + kính bảo hộ trên mũ + kính râm ôm mặt + tai nghe có mic + dây quai cằm.
@@ -175,6 +176,17 @@ export function buildHairDisplay(def: any, mat: THREE.Material) {
   shell.add(M.mesh(mat), head.mesh(ghost, false));
   return { neck, mats: [ghost] as THREE.Material[] };
 }
+/** Ảnh item râu: CHỈ râu trên khối đầu trong mờ (như ảnh tóc). */
+export function buildBeardDisplay(def: any, mat: THREE.Material) {
+  const GHOST = 0xc4d0ee;
+  const shell = new THREE.Group(); shell.scale.setScalar(PX * HK);
+  const neck = new THREE.Group(); neck.position.set(0, 24 * PX, 0); neck.add(shell);
+  const head = new SB(); head.add(superRound(HEAD.W, HEAD.H, HEAD.D, HEAD.nxz, HEAD.ny), GHOST, T(0, HEAD.cy, 0));
+  const ghost = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, transparent: true, opacity: 0.3, depthWrite: false });
+  const M = new SB(); addBeard(M, def.beardStyle, def.hairColor ?? def.hair, GHOST, surf);
+  shell.add(M.mesh(mat), head.mesh(ghost, false));
+  return { neck, mats: [ghost] as THREE.Material[] };
+}
 /** `bare` (chỉ có nghĩa khi only = "eyes"): ảnh chợ của món MẮT — đầu là MỘT KHỐI trơn (không tóc), chỉ có đúng hai con mắt: không lông mày, không miệng. */
 export function buildRobloxHead(def: any, mat: THREE.Material, _U?: unknown, only?: "hat" | "face" | "eyes", bare = false) {
   const skin: number = def.headSkin ?? def.skin, pal: number[] = def.uni.pal;
@@ -256,6 +268,7 @@ export function buildRobloxHead(def: any, mat: THREE.Material, _U?: unknown, onl
   }
   if (!us) { if ((!only || only === "eyes") && !(only === "eyes" && bare) && !(def.hat?.nohair && !only)) addHair(M, def, skin, only !== "eyes" && !!def.hat && !def.hat.bare); if (only !== "face" && only !== "eyes") { if (helmet) addHelmetBadge(M, def.hat); else addHat(M, def, camo, E, GL, HFX); } }   // nước khác: tóc + mũ riêng · mũ có `nohair` (mũ trụ ôm đầu) thì ẩn tóc, vì mái / tóc hai bên nhô xuyên qua vỏ mũ
   if (!us && def.face && only !== "hat" && only !== "eyes") addGlasses(M, G, GL, E, def.face);   // kính ngoại hình (vật phẩm slot face): chỉ vùng mắt, mỏng
+  if (!only && def.beardStyle && !def.hat?.nohair) addBeard(M, def.beardStyle, Number.isInteger(def.hairColor) ? def.hairColor : def.hair, skin, surf);   // râu: ẩn khi đội mũ trụ kín
   shell.add(M.mesh(mat)); const gm = G.mesh(gloss); shell.add(gm);
   const extra: THREE.Material[] = [];
   if (!GL.empty) { const gl = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.06, metalness: 0.2, transparent: true, opacity: 0.4, side: THREE.DoubleSide, depthWrite: false }); shell.add(GL.mesh(gl, false)); extra.push(gl); }   // tròng kính trong suốt
