@@ -1,14 +1,15 @@
+import type { WeaponFxLook } from "./meleeShapes";
 /**
  * Hồ sơ ngoại hình theo ví. Riêng áo quần (outfit) có thêm chỉ số phòng thủ / máu theo độ hiếm (profile/stats.ts). Còn lại CHỈ NGOẠI HÌNH: mọi vật phẩm là DỮ LIỆU (màu / kiểu mũ), không có mã chạy,
  * không có trường nào đụng tới máu, sát thương, tốc độ, tầm bắn, băng đạn, hitbox hay tầm nhìn của Bot.
  */
-export const SLOTS = ["outfit", "hair", "head", "face", "eyes", "gloves", "back", "gunPistol", "gunRifle", "gunSniper", "horse", "trail", "mSword", "mDao", "mScythe", "mDagger", "mSpear", "emote"] as const;
+export const SLOTS = ["outfit", "hair", "beard", "head", "face", "eyes", "gloves", "back", "gunPistol", "gunRifle", "gunSniper", "horse", "trail", "mSword", "mDao", "mScythe", "mDagger", "mSpear", "mGreat", "emote"] as const;
 export type Slot = (typeof SLOTS)[number];
 export type Rarity = "common" | "uncommon" | "rare" | "epic" | "legendary";
 export type GunKind = "pistol" | "rifle" | "sniper";
 
 /** Skin súng: bảng MÀU (ốp tay/báng, điểm nhấn vàng, thân đen) + tuỳ chọn `model` = mẫu súng có HÌNH DÁNG riêng (world/gunvariants.ts). Chỉ ngoại hình — số liệu bắn vẫn theo loại súng gốc. */
-export interface GunSkin { furniture?: number; accent?: number; body?: number; steel?: number; model?: string }
+export interface GunSkin { furniture?: number; accent?: number; body?: number; steel?: number; model?: string; fx?: WeaponFxLook }
 export interface HorseCoatLook { body: number; mane: number; light: number; hoof: number; muzzle: number; legs?: number }
 export interface SaddleLook { pad: number; leather: number; dark: number }
 

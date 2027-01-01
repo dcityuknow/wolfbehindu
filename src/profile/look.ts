@@ -51,8 +51,10 @@ export function lookOf(equipped: Partial<Record<Slot, string>>, owns: (id: strin
 /** Bot dùng skin ngẫu nhiên từ danh mục MIỄN PHÍ (không cần sở hữu). `rnd` truyền vào để kiểm thử được. */
 export function botLook(freeIds: string[], rnd: () => number = Math.random): LookData {
   const bySlot = new Map<Slot, string[]>();
-  for (const id of freeIds) { const it = BY_ID[id]; if (it && it.slot !== "hair") { const a = bySlot.get(it.slot) ?? []; a.push(id); bySlot.set(it.slot, a); } }
+  for (const id of freeIds) { const it = BY_ID[id]; if (it && it.slot !== "hair" && it.slot !== "beard") { const a = bySlot.get(it.slot) ?? []; a.push(id); bySlot.set(it.slot, a); } }
   const eq: Partial<Record<Slot, string>> = {};
   for (const [slot, ids] of bySlot) if (rnd() < 0.6) eq[slot] = ids[Math.floor(rnd() * ids.length)];   // 40% giữ đồ mặc định của quốc gia
+  const beards = freeIds.filter((id) => BY_ID[id]?.slot === "beard");
+  if (beards.length && rnd() < 0.3) eq.beard = beards[Math.floor(rnd() * beards.length)];   // khoảng 30% bot để râu
   return lookOf(eq, () => true);
 }

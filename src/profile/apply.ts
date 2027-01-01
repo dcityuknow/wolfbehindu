@@ -33,7 +33,7 @@ export function cleanLook(raw: any): LookData {
   if (raw.def && typeof raw.def === "object") for (const k of DEF_KEYS) if (k in raw.def) out.def[k] = raw.def[k];
   if (raw.guns && typeof raw.guns === "object") for (const k of GUN_KINDS) if (raw.guns[k] && typeof raw.guns[k] === "object") (out.guns as any)[k] = raw.guns[k];
   for (const k of ["horse", "saddle", "horseSet"] as const) if (raw[k] && typeof raw[k] === "object") (out as any)[k] = raw[k];
-  if (raw.melee && typeof raw.melee === "object") for (let t = 0; t < 5; t++) { const k = raw.melee[t]; if (Number.isInteger(k) && k >= 0 && k < 8) (out.melee ??= {})[t] = k; }
+  if (raw.melee && typeof raw.melee === "object") for (let t = 0; t < 6; t++) { const k = raw.melee[t]; if (Number.isInteger(k) && k >= 0 && k < 8) (out.melee ??= {})[t] = k; }
   if (typeof raw.trail === "number") out.trail = raw.trail;
   return out;
 }

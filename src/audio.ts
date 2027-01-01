@@ -1,3 +1,4 @@
+import { meleeSnd } from "./world/meleeSounds";
 import { SCREAM_SND } from "./world/screamSounds";
 import { HORSE_SND } from "./world/horseSounds";
 /** Âm thanh tổng hợp bằng WebAudio (không cần file mp3). Mọi hàm bọc try/catch: không có âm thanh vẫn chơi được. */
@@ -182,22 +183,8 @@ export const sfx = {
   reload: safe((_dur: number) => snd(300, 0.15, "sine", 0.05)),
   swap: safe(() => hiss(3000, 0.05, 0.22, "bandpass")),
   /** chém / skill cận chiến: mỗi loại vũ khí một cao độ (kiếm, đao, lưỡi hái, dao găm, thương) */
-  melee: safe((i: number, skill: boolean, vol: number) => {
-    const f = [2600, 1500, 900, 4200, 2000][i] ?? 2000;
-    hiss(f, 0.12, 0.35 * vol, "bandpass");
-    if (skill) { setTimeout(() => hiss(f * 0.6, 0.35, 0.4 * vol, "bandpass"), 60); setTimeout(() => hiss(f * 1.5, 0.2, 0.25 * vol, "highpass"), 160); }
-  }),
-  meleeHit: safe((i: number, heavy: boolean, armor = false) => {
-    const v = heavy ? 1 : 0.65, ring = [2400, 1400, 900, 3600, 1900][i] ?? 2000;
-    if (armor) {   // giáp: "keng" chói, nhiều hoạ âm
-      noiseBurst("highpass", 3000, 6000, 0.07, 0.45 * v, 0.7, 0);
-      for (const h of [1, 1.51, 2.27]) tone2("square", ring * h, ring * h * 0.97, heavy ? 0.3 : 0.18, 0.05 * v, 0);
-      return;
-    }
-    thump(heavy ? 130 : 190, 45, heavy ? 0.18 : 0.1, 0.45 * v);            // thịt
-    noiseBurst("lowpass", 1400, 250, 0.14, 0.4 * v, 0.8, 0);
-    tone2("triangle", ring, ring * 0.92, heavy ? 0.22 : 0.1, 0.05 * v, 0.01);
-  }),
+  melee: (i: number, skill: boolean, vol: number) => meleeSnd.swing(i, skill, vol),
+  meleeHit: (i: number, heavy: boolean, armor = false) => meleeSnd.hit(i, heavy, armor),
   roll: safe(() => { hiss(700, 0.22, 0.35, "lowpass"); thump(160, 70, 0.12, 0.3, 0.3); }),   // vút gió + tiếp đất
   pin: safe(() => snd(240, 0.08, "sine", 0.03)),            // giật chốt lựu đạn (game tham khảo)
   /** Kính vỡ: "xoảng" chói rồi loạt mảnh kính rơi leng keng. v = hệ số to nhỏ (xa thì nhỏ). */

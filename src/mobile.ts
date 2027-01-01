@@ -2,6 +2,8 @@
 import { G } from "./state";
 import { locale, type Lang } from "./i18n";
 import { W } from "./weaponState";
+import { LOADOUT } from "./gameplay/loadout";
+import { MEL } from "./gameplay/melee";
 import { rig } from "./world/camera";
 import { canvasEl } from "./world/scene";
 
@@ -109,7 +111,7 @@ html.touch .rpg{display:flex}
   btn("E", 97, 179, hold("KeyE"), 53);
   btn("SLIDE", 19, 142, hold("ShiftLeft"), 61);
   // ⇄ đổi vũ khí theo vòng: súng 1 → 2 → 3 → lựu đạn (phím 4) → súng 1 …  (chọn lựu đạn rồi giữ FIRE = giật chốt, thả = ném)
-  btn("⇄", 19, 213, (d) => { if (d) key(`Digit${((W.nade ? 3 : W.cur) + 1) % 4 + 1}`, true); }, 53);
+  btn("⇄", 19, 213, (d) => { if (d) key(`Digit${((LOADOUT.melee ? LOADOUT.slots.indexOf(MEL.i) : W.nade ? 3 : W.cur) + 1) % 4 + 1}`, true); }, 53);   // cận chiến: xoay vòng 4 vũ khí
   btn("C", 19, 273, hold("KeyV"), 46);                  // đổi góc nhìn: ngôi thứ ba ↔ thứ nhất
   btn("🗡", 216, 40, hold("KeyQ"), 46);                 // ám sát (chỉ gián điệp mới có tác dụng — nút hiện cho mọi người để không lộ vai)
 

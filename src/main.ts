@@ -228,7 +228,7 @@ let idle = false;   // đang ở màn chờ (không phải cảnh phim): phông 
     if (!bgShown) bgShot(undefined, false); else if (now >= bgDue) bgShot();
     last = now; fpsTick(now); requestAnimationFrame(loop); return;
   }
-  fpsTick(now);
+  fpsTick(now, renderer.info.render);
   update(Math.min(0.05, (now - last) / 1e3)); last = now;
   render(); requestAnimationFrame(loop);
 })(last);
