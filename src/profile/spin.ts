@@ -3,11 +3,13 @@ import { profile, grant, setStat } from "./store";
 import { on } from "../events";
 import type { Item, Rarity, Slot } from "./types";
 
-/** Máy quay: mỗi lượt cho 16 món (mỗi ô 1 món). Trọng số THEO TỪNG MÓN: càng hiếm càng khó ra. */
-export const SPIN_SLOTS: Slot[] = ["outfit", "head", "face", "eyes", "gloves", "back", "gunPistol", "gunRifle", "gunSniper", "horse", "trail", "mSword", "mDao", "mScythe", "mDagger", "mSpear"];
+/** Máy quay: mỗi lượt cho 11 món (mỗi ô 1 món). 3 ô vũ khí quay chung súng + cận chiến. Trọng số THEO TỪNG MÓN: càng hiếm càng khó ra. */
+export const SPIN_SLOTS: Slot[] = ["outfit", "head", "face", "eyes", "gloves", "back", "gunPistol", "gunRifle", "gunSniper", "horse", "trail"]; 
+/** Đồ cận chiến không có ô riêng: chia vào 3 ô vũ khí, mỗi loại chỉ nằm ở một ô. */
+const MIXED: Partial<Record<Slot, Slot[]>> = { gunPistol: ["mSword", "mDagger"], gunRifle: ["mDao", "mScythe"], gunSniper: ["mSpear"] };
 export const WEIGHT: Record<Rarity, number> = { common: 100, uncommon: 55, rare: 22, epic: 7, legendary: 2 };
 export const NEW_SPINS = 5, WIN_SPINS = 5;
-export const poolOf = (slot: Slot) => ITEMS.filter((i) => i.slot === slot && !i.free);
+export const poolOf = (slot: Slot) => ITEMS.filter((i) => (i.slot === slot || MIXED[slot]?.includes(i.slot)) && !i.free);
 export function roll(pool: Item[]): Item {
   let r = Math.random() * pool.reduce((s, i) => s + WEIGHT[i.rarity], 0);
   for (const i of pool) if ((r -= WEIGHT[i.rarity]) < 0) return i;
