@@ -3,7 +3,11 @@ import { G } from "../state";
 import { netSyncSky, netSkyNow } from "../world/daycycle";
 import { horseApply, horseOwn, horseHurt, horseSnap, horseSkin, horseSkinsMine, horseBusy, HNET, HOWN } from "../world/horses";
 import { entities, reviveEntity, markDead, rebuildOne } from "../world/characters";
-import { myLookData, setPeerLook } from "../profile/apply";
+import { applyCc } from "../world/meleeCc";
+import { MEL, MELEE } from "../gameplay/melee";
+import { meleeFx, peerMelee } from "../gameplay/meleeView";
+import { walkable } from "../world/island";
+import { myLookData, setPeerLook, lookOfEntity } from "../profile/apply";
 import { seatOwner } from "../gameplay/seats";
 import { W, MV } from "../weaponState";
 import { GUNS, COMBAT, GRENADE } from "../config";
@@ -11,6 +15,7 @@ import { equipGun, type GunRig } from "../world/guns";
 import { tracer, impact, splash } from "../world/fx";
 import { shootTree } from "../world/debris";
 import { replayBreak } from "../world/ndBreak";
+import { playFlurry, type FlurryMsg } from "../world/flurryFx";
 import { TREES, type TreeRec, type TreeBox } from "../world/shootable";
 import { sfx } from "../audio";
 import { openLink, type Msg } from "./relay";
@@ -74,7 +79,7 @@ function electMaster() {
 
 function sendState() {
   const m = entities[G.slot];
-  netSend({ t: "s", x: r2(m.x), y: r2(m.y), z: r2(m.z), r: r2(m.rot), l: r2(m.legRot ?? m.rot), b: m.legBack ? 1 : 0, p: r2(m.pitch), a: r2(m.aim), k: r2(m.kick), e: r2(m.rel), h: Math.round(W.hp), g: W.nade ? 3 : W.cur, nq: W.nade ? (W.gThrowT > 0 ? 3 : W.gHold || W.gAuto ? 2 : W.gDrawT < GRENADE.draw ? 1 : 2) : 0, nu: W.nade ? (W.gThrowT > 0 ? r2(W.gThrowT) : W.gHold || W.gAuto ? r2(W.gHoldT) : W.gDrawT < GRENADE.draw ? r2(Math.max(0, W.gDrawT)) : 0) : 0, q: m.seat, u: r2(m.stun), d: G.ghost ? 1 : 0, w: MV.swimming ? 1 : 0 });
+  netSend({ t: "s", ml: MEL.on ? MEL.i : -1, x: r2(m.x), y: r2(m.y), z: r2(m.z), r: r2(m.rot), l: r2(m.legRot ?? m.rot), b: m.legBack ? 1 : 0, p: r2(m.pitch), a: r2(m.aim), k: r2(m.kick), e: r2(m.rel), h: Math.round(W.hp), g: W.nade ? 3 : W.cur, nq: W.nade ? (W.gThrowT > 0 ? 3 : W.gHold || W.gAuto ? 2 : W.gDrawT < GRENADE.draw ? 1 : 2) : 0, nu: W.nade ? (W.gThrowT > 0 ? r2(W.gThrowT) : W.gHold || W.gAuto ? r2(W.gHoldT) : W.gDrawT < GRENADE.draw ? r2(Math.max(0, W.gDrawT)) : 0) : 0, q: m.seat, u: r2(m.stun), d: G.ghost ? 1 : 0, w: MV.swimming ? 1 : 0 });
 }
 function sendBots() {
   const n: number[][] = [];
@@ -94,7 +99,7 @@ function onMsg(m: Msg) {
       const t = m as unknown as Tgt, prev = rx.get(s);
       t.at = NET.t;   // arrival time → velocity from the last two packets → dead-reckoning between packets (see applyTgt)
       if (prev && prev.at !== undefined && NET.t - prev.at > 0.01 && NET.t - prev.at < 0.5) { const dtp = NET.t - prev.at; const vx = (t.x - prev.x) / dtp, vz = (t.z - prev.z) / dtp; t.vx = Math.abs(vx) < 14 ? vx : 0; t.vz = Math.abs(vz) < 14 ? vz : 0; } else { t.vx = 0; t.vz = 0; }
-      rx.set(s, t);
+      rx.set(s, t); peerMelee(s, Number(m.ml ?? -1));
     } break;
     case "b": if (NET.master !== G.slot) for (const a of m.n as number[][]) { const i = a[0]; if (i === G.slot || isHuman(i)) continue; rx.set(i, { x: a[1], y: a[2], z: a[3], r: a[4], l: a[4], b: 0, a: a[5], p: a[6], h: a[7], u: a[8], q: a[9], d: a[10], k: a[11], e: 0, g: a[12] } as Tgt); } break;
     case "look": if (typeof s === "number" && s !== G.slot && s < NET.humanCount && setPeerLook(s, m.l)) { const e = entities[s]; if (e && !e.dead && !e.out) rebuildOne(e); } break;
@@ -103,6 +108,14 @@ function onMsg(m: Msg) {
     case "say": if (s === NET.master && s !== G.slot) NETH.onSay(m); break;
     case "wx": if (s === NET.master && Number(m.v) === G.slot) NETH.onWanted(!!m.on); break;
     case "h": NETH.onHit(m); break;
+    case "ml": { const i = Number(m.i), x = Number(m.x), y = Number(m.y), z = Number(m.z), yw = Number(m.yw);
+      if (s !== G.slot && s < NET.humanCount && MELEE[i] && [x, y, z, yw].every(Number.isFinite)) { peerMelee(s, i, true, Number(m.k) || 0); meleeFx(i, Number(m.k) || 0, x, y, z, yw, s); } break; }
+    case "fl": if (typeof s === "number" && s !== G.slot && s < NET.humanCount) playFlurry(m as unknown as FlurryMsg); break;   // vệt lướt / sao chớp liên hoàn của người khác
+    case "cc": { const v = Number(m.v), a = entities[s], e = entities[v];
+      if (s !== G.slot && a && e && Math.hypot(a.x - e.x, a.z - e.z) < 16) applyCc(v, Number(m.s), Number(m.u)); break; }
+    case "mp": {   // bị lưỡi hái kéo: máy của nạn nhân (hoặc máy chạy bot) tự dời
+      const v = Number(m.v), e = entities[v], x = Number(m.x), z = Number(m.z);
+      if (e && (v === G.slot || (v >= NET.humanCount && NET.master === G.slot)) && Math.hypot(x - e.x, z - e.z) < 8 && walkable(x, z)) { e.x = x; e.z = z; e.px = NaN; } break; }
     case "n": NETH.onGrenade(m); break;
     case "bg": if (s === NET.master && s !== G.slot) NETH.onBotNade(m); break;
     case "pg": if (typeof s === "number" && s !== G.slot && s < NET.humanCount) NETH.onBotNade(m); break;   // a human threw a grenade: draw it flying
@@ -133,7 +146,7 @@ function onFire(m: Msg) {
   const o = m.o as number[], p = m.e as number[]; V0.set(o[0], o[1], o[2]); V1.set(p[0], p[1], p[2]);
   const me = entities[G.slot], d = Math.hypot(me.x - V0.x, me.z - V0.z), id = GUN_ID[m.g] ?? "rifle";
   sfx.shot(id, id === "sniper" ? Math.max(0.3, 1 - d / 220) : Math.max(0.12, 0.8 - d / 70));
-  tracer(V0, V1); e.kick = 1; e.aim = 1;
+  tracer(V0, V1, lookOfEntity(m.s).trail); e.kick = 1; e.aim = 1;
   if (isMaster()) NETH.onShot(m.s, V0, V1);   // I run the bots: they hear / see this shot
   const tr = m.tr as number[] | undefined;   // bullet hit a tree: replay the SAME damage (leaves fall / trunk breaks) so every machine sees the same forest
   if (tr) { const t = TREES[tr[0]], tb = t?.boxes[tr[1]]; if (tb) shootTree(t, tb, new THREE.Vector3(p[0], p[1], p[2]), new THREE.Vector3(tr[3], tr[4], tr[5]), new THREE.Vector3(tr[6], tr[7], tr[8]), tr[2]); }

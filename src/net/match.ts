@@ -17,6 +17,8 @@ import { setRoleDealing, retryButton } from "../gameplay/session";
 import { resetHorses } from "../world/horses";
 import { seedSquad, NAMES } from "../config";
 import { startNet, NETH, netSend } from "./net";
+import { beginMatch, botDown, onFightNet, sync } from "../gameplay/awakening";
+import { awakening } from "../gameplay/awakeState";
 import { NET, isMaster, isHuman } from "./state";
 import { openCall, pvpChatLine, remoteCallCancel, cancelCallByShot, onMeetMsg, verdictWait, meetingDriver, keptOut } from "../gameplay/meeting";
 import { debateRemote } from "../gameplay/debate";
@@ -36,7 +38,7 @@ let meetBlock = 0, pollTimer = 0;
 
 NETH.onCall = (why, caller) => openCall(why, caller, true);
 NETH.onChat = (slot, text) => pvpChatLine(slot, text);
-NETH.onKillNotice = (v) => { if (entities[v] && !G.dead.has(v)) markDead(v, toast); };
+NETH.onKillNotice = (v) => { if (!entities[v] || awakening()) return; if (!G.dead.has(v)) markDead(v, toast); botDown(v); };
 NETH.onHit = (m) => {
   const v = Number(m.v), d = Number(m.d) || 0;
   if (v === G.slot) { if (!G.ghost) hurtPlayer(d, { x: Number(m.fx), z: Number(m.fz) }); }
@@ -53,7 +55,7 @@ NETH.onMaster = () => resumeSweep();
 NETH.onGrenade = (m) => netExplode(Number(m.x), Number(m.y), Number(m.z), !!m.w, !!m.b);
 NETH.onBotNade = (m) => netBotGrenade(m);
 NETH.onPeer = (slot, up) => { if (!up && slot < NET.humanCount && slot !== G.slot && G.phase !== "end") toast("⚠ Player " + (slot + 1) + " left — the AI takes over their soldier"); };
-NETH.onExtra = (m) => { if (m.t === "wp") { const e = entities[Number(m.s)]; if (e && e.i !== G.slot && G.phase === "play") warp(e); } else if (m.t === "mver" || m.t === "mend") onMeetMsg(m); else if (m.t === "acted" && typeof m.s === "number") acted.add(m.s); else if (m.t === "brand" && m.s === NET.master && Number(m.v) === G.slot) brandHuman(G.slot); else if (m.t === "cshot" && isMaster() && typeof m.s === "number" && entities[Number(m.v)] && entities[m.s]) cancelCallByShot(entities[Number(m.v)], entities[m.s]); else if (m.t === "ccancel" && m.s === NET.master && m.s !== G.slot) remoteCallCancel(Number(m.v), Number(m.by)); else if (m.t === "cend" && m.s === NET.master) clearSweep(); else if ((m.t === "ds" || m.t === "dsc") && m.s === NET.master) debateRemote(m); };   // the master directs the meeting argument; everybody else performs it
+NETH.onExtra = (m) => { if (m.t === "bx") onFightNet(m); else if (m.t === "wp") { const e = entities[Number(m.s)]; if (e && e.i !== G.slot && G.phase === "play") warp(e); } else if (m.t === "mver" || m.t === "mend") onMeetMsg(m); else if (m.t === "acted" && typeof m.s === "number") acted.add(m.s); else if (m.t === "brand" && m.s === NET.master && Number(m.v) === G.slot) brandHuman(G.slot); else if (m.t === "cshot" && isMaster() && typeof m.s === "number" && entities[Number(m.v)] && entities[m.s]) cancelCallByShot(entities[Number(m.v)], entities[m.s]); else if (m.t === "ccancel" && m.s === NET.master && m.s !== G.slot) remoteCallCancel(Number(m.v), Number(m.by)); else if (m.t === "cend" && m.s === NET.master) clearSweep(); else if ((m.t === "ds" || m.t === "dsc") && m.s === NET.master) debateRemote(m); };   // the master directs the meeting argument; everybody else performs it
 
 export interface MatchOpts { roomId: bigint; slot: number; humanCount: number; offline?: boolean; role?: 0 | 1; names?: string[] }
 export async function startPvpMatch(o: MatchOpts) {
@@ -80,7 +82,7 @@ export async function startPvpMatch(o: MatchOpts) {
     rebuildForMatch(); clearBlood(); resetHorses(); spawnAll();
     entities.forEach((e, i) => { const l = LAND[i]; if (l) { e.x = l.x; e.z = l.z; e.y = groundAt(l.x, l.z); e.px = NaN; e.tx = e.x; e.tz = e.z; } });
     G.phase = "play"; if (o.offline) scheduleDummyAct();
-    resetBrands(); startNet(String(o.roomId), o.humanCount, !!o.offline);
+    resetBrands(); startNet(String(o.roomId), o.humanCount, !!o.offline); G.callUsed = false; beginMatch();
     requestAnimationFrame(() => window.bootLoad?.(false));
     if (!o.offline) pollTimer = window.setInterval(poll, 6000);
     $("#bChk").onclick = () => checkpoint(true);
@@ -101,7 +103,7 @@ async function poll() {
   try {
     await endIfNoHumans();
     if (G.phase === "end") { if (Number((await getRoom()).phase) === 4) clearInterval(pollTimer); return; }
-    if (!G.ghost && G.phase !== "meet") { const [s] = await fetchStatuses([G.slot]); if (s === 0) markDead(G.slot, toast); }
+    if (!G.ghost && G.phase !== "meet" && !awakening()) { const [s] = await fetchStatuses([G.slot]); if (s === 0) markDead(G.slot, toast); }
     const r = await getRoom();
     if (Number(r.phase) === 4 && G.phase === "play") finish(Number(r.winner));
   } catch { /* ignore */ }
@@ -130,7 +132,7 @@ export function pvpSelfKilled() {
   document.exitPointerLock?.();
   if (NET.offline) return;
   // Both kinds of death go on-chain, otherwise the contract never learns that no real player is left.
-  void (async () => { for (let k = 0; k < 3; k++) { try { await (shot ? reportExecution() : proveDeath()); return; } catch { await sleep(4000); } } })();
+  void (async () => { for (let k = 0; k < 3; k++) { try { await (shot ? reportExecution() : proveDeath()); await checkpointOnChain().catch(() => {}); void sync(); return; } catch { await sleep(4000); } } })();
 }
 
 /** PvP: open the meeting on-chain. Only the master sends callMeeting, after every living human has made their act; the others wait for the Voting phase. */
