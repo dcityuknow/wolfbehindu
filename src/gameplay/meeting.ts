@@ -16,7 +16,7 @@ import { beginTribunal } from "./tribunal";
 import { locale } from "../i18n";
 import { clearCombat } from "./combat";
 import { ctx } from "../web3/context";
-import { declareMeeting, openMeetingFast, castVote, fetchStatuses, getRoom, parseEvents, tallyAndFinalize, reportFriendlyKill, setBotPlan, botsCatchUp, asBackupMaster, botsVote } from "../web3/chain";
+import { declareMeeting, openMeetingFast, castVote, fetchStatuses, getRoom, parseEvents, tallyAndFinalize, finalizeTallyOnly, reportFriendlyKill, setBotPlan, botsCatchUp, asBackupMaster, botsVote } from "../web3/chain";
 import { ensureActed, finish, nextRound, checkpoint, scheduleDummyAct } from "./round";
 import { endBecauseVotedOut } from "./gameover";
 import { splash, hideSplash } from "../ui/hud";
@@ -200,7 +200,7 @@ async function openOnChain(): Promise<boolean> {
 
 export async function startMeeting(why: string) {
   if (G.phase !== "play") return;
-  G.phase = "meet"; G.voted = false; G.reporting = true; clearCombat(); clearTimeout(G.scheduleTimer); hide("#mini"); G.mini = false;
+  G.phase = "meet"; G.voted = false; voteFailed = false; voteTries = 0; G.reporting = true; clearCombat(); clearTimeout(G.scheduleTimer); hide("#mini"); G.mini = false;
   // Cuộc họp mở NGAY (không chờ chuỗi): giao dịch callMeeting chạy nền, chỉ khâu bỏ phiếu / kiểm phiếu đợi nó.
   meetEnd = Date.now() / 1e3 + MEET_SECONDS;   // đồng hồ họp: 30 s (khi chuỗi báo hạn thì mới kẹp lại)
   meetReady = openOnChain();
@@ -234,6 +234,8 @@ export async function startMeeting(why: string) {
   if (G.ghost) vote(abstain()); // a dead player has nothing to vote: with the session wallet we just close the vote, otherwise a zero-weight vote is sent
 }
 
+let voteTries = 0;   // số lần đã tự thử lại trong cuộc họp này
+let voteFailed = false;   // lần bỏ phiếu trước lỗi → lần sau hỏi chuỗi đang ở pha nào rồi mới gửi
 let autoVote = true, lastChoice: number | null = null, meetEnd = 0;
 /** Abstain: with the session wallet nothing is signed (the operator just closes the vote); without it a "skip" vote is cast. */
 const abstain = () => (ctx.opGame ? null : NO_TARGET);
@@ -260,7 +262,7 @@ async function waitVoteDeadline() {
 }
 async function tallyRetry() {
   for (let k = 0; k < 120; k++) {   // fallback loop: 1 s per try (was 4 s x 30)
-    try { return await tallyAndFinalize(); }   // first try is immediate: it succeeds at once when everybody already voted (or solo operator)
+    try { return Number((await getRoom()).phase) === 3 ? await finalizeTallyOnly() : await tallyAndFinalize(); }   // 3 = Tallying: đã đếm rồi, chỉ còn nộp bằng chứng giải mã   // first try is immediate: it succeeds at once when everybody already voted (or solo operator)
     catch (e: any) { if (!/still open/i.test(String(e.reason || e.shortMessage || e.message))) throw e; if (!k) await waitVoteDeadline(); else await sleep(1000); }
   }
   throw new Error("The vote is still open on-chain — try again in a moment.");
@@ -278,9 +280,11 @@ async function vote(t: number | null) {
     let endNow = false;
     const ready = (async () => {
       if (!(await meetReady)) return false;   // lỗi -> abortMeeting đã đưa ván về trạng thái chơi
-      if (t !== null) {
+      const phase = voteFailed ? Number((await getRoom()).phase) : 2;   // 2 = Voting, 3 = Tallying
+      if (phase !== 2 && phase !== 3) { interruptMeeting(); void sync(); return false; }   // chuỗi đã rời cuộc họp: gửi lại chỉ bị từ chối "Wrong phase"
+      if (t !== null && phase === 2) {
         try { await castVote(t); chat(UI.sysName, UI.sysVote); }
-        catch (e: any) { if (!/Voting closed/i.test(String(e.reason || e.shortMessage || e.message))) throw e; chat(UI.sysName, UI.timesUp); }   // the deadline passed while signing: not an error, just abstain
+        catch (e: any) { if (!/Voting closed|Already voted/i.test(String(e.reason || e.shortMessage || e.message))) throw e; chat(UI.sysName, UI.timesUp); }   // the deadline passed while signing: not an error, just abstain
       }
       return true;
     })();
@@ -315,12 +319,16 @@ async function vote(t: number | null) {
     if (slot !== null) { const e = entities[slot]; G.dead.add(slot); e.out = true; e.g.visible = false; }
     if (end) finish(Number(end.args.winner)); else nextRound();
   } catch (e: any) {
-    stopCount();
+    stopCount(); voteFailed = true;
     // Never loop: stop auto-voting and offer a manual retry button. Giao dịch lỗi -> dừng phiên tòa, mở lại màn họp.
     if (trib) { trib.abort(); mountStage($("#meet"), $("#mrow"), $<HTMLCanvasElement>("#mcv"), (i) => entities[i].dead || entities[i].out || (entities[i].i === G.slot && G.ghost)); show("#meet"); }
     autoVote = false; G.voted = false; toast("✗ " + String(e.reason || e.shortMessage || e.message || e).slice(0, 120));
     $("#mstat").innerHTML = `${UI.voteFail} <button id="rt">${UI.retryVote}</button>`;
-    $("#rt").onclick = () => { $("#mstat").textContent = ""; void vote(lastChoice); };
+    let timer = 0;
+    const again = () => { clearTimeout(timer); if (G.phase !== "meet" || G.voted) return; $("#mstat").textContent = ""; void vote(lastChoice); };
+    $("#rt").onclick = again;
+    // tự thử lại tối đa 5 lần (giãn dần); bạn từ chối trong ví thì không tự gửi lại
+    if (voteTries < 5 && !/reject|denied|4001/i.test(String(e.reason || e.shortMessage || e.message || e))) timer = window.setTimeout(again, [3, 6, 10, 15, 20][voteTries++] * 1000);
   }
 }
 

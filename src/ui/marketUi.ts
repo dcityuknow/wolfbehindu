@@ -8,7 +8,7 @@ import { thumb, hasThumb, peekThumb, disposeThumbs } from "./itemThumb";
 import { pauseWorld } from "./bgPause";
 import { confetti } from "./confetti";
 
-/** CHỢ = MÁY QUAY SỐ 16 ô (2 hàng). Miễn phí: chỉ tốn lượt quay (tặng khi mới vào + thắng ván). */
+/** CHỢ = MÁY QUAY SỐ: mọi ô nằm trên một hàng (màn hình hẹp ≤ 900px thì xuống hàng). Miễn phí: chỉ tốn lượt quay (tặng khi mới vào + thắng ván). */
 const L = (vi: string, en: string) => (locale.lang === "vi" ? vi : en);
 const RC: Record<Rarity, string> = { common: "#8b98b8", uncommon: "#3fd18b", rare: "#4d9bff", epic: "#b86bff", legendary: "#ffb52e" };
 const RN: Record<Rarity, [string, string]> = { common: ["Thường", "Common"], uncommon: ["Khá", "Uncommon"], rare: ["Hiếm", "Rare"], epic: ["Sử thi", "Epic"], legendary: ["Huyền thoại", "Legendary"] };
@@ -23,7 +23,7 @@ const CSS = `#mk{position:fixed;inset:0;z-index:100000;overflow:auto;box-sizing:
 #mk .x{position:fixed;top:12px;right:14px;z-index:5;width:40px;height:36px;border-radius:8px;border:1px solid #8a7656;background:#22222a;color:#f6dfb4}
 #mk .av{position:relative;min-height:0;height:100%}
 #mk .main{display:flex;flex-direction:column;align-items:center;justify-content:safe center;min-width:0;min-height:0}
-#mk .machine{position:relative;width:calc(100% - 46px);margin-right:46px;max-width:1180px;flex:none}
+#mk .machine{position:relative;width:calc(100% - 46px);margin-right:46px;max-width:1520px;flex:none}
 /* bảng hiệu */
 #mk .top{position:relative;z-index:1;margin:0 auto;width:74%;padding:14px 8px 0}
 #mk .top:before{content:"";position:absolute;inset:34px -4% 0;border-radius:30px 30px 0 0;border:5px solid;border-bottom:0;border-color:#9fe8f5 #ffc978 #ffc978 #9fe8f5;box-shadow:0 0 14px #5fc8e866,inset 0 0 14px #ffb45a55;background:linear-gradient(#4a4a50,#2a2a30)}
@@ -35,11 +35,11 @@ const CSS = `#mk{position:fixed;inset:0;z-index:100000;overflow:auto;box-sizing:
 #mk .body:before,#mk .body:after{content:"";position:absolute;top:22px;bottom:22px;width:5px;border-radius:5px;background:#ffd9a0;box-shadow:0 0 12px 3px #ff9d3a99}
 #mk .body:before{left:10px}
 #mk .body:after{right:10px}
-#mk .screen{position:relative;padding:8px 20px 10px;border-radius:12px;background:linear-gradient(#232228,#121116);box-shadow:inset 0 0 0 2px #77716a,inset 0 6px 16px #000,0 2px 0 #fff3}
+#mk .screen{position:relative;padding:8px 18px 10px;border-radius:12px;background:linear-gradient(#232228,#121116);box-shadow:inset 0 0 0 2px #77716a,inset 0 6px 16px #000,0 2px 0 #fff3}
 #mk .screen:before,#mk .screen:after{content:"";position:absolute;top:calc(50px + var(--h) * 1.5);border:13px solid transparent;transform:translateY(-50%);z-index:3}
 #mk .screen:before{left:5px;border-left:18px solid #7fe6f2;filter:drop-shadow(0 0 6px #4fd8ee)}
 #mk .screen:after{right:5px;border-right:18px solid #ff9c9c;filter:drop-shadow(0 0 6px #ff6b7a)}
-#mk .reels{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));row-gap:10px;gap:5px}
+#mk .reels{display:grid;grid-template-columns:repeat(${SPIN_SLOTS.length},minmax(0,1fr));gap:5px}
 #mk .col{position:relative;min-width:0}
 #mk .no{height:34px;margin:0 auto 8px;max-width:52px;display:flex;align-items:center;justify-content:center;border-radius:9px;border:2px solid #d3a766;background:linear-gradient(#3b3128,#1c1713);color:#ffe4b0;font-size:24px;font-weight:900;box-shadow:0 0 9px #ffab4466,inset 0 0 8px #ffab4433}
 #mk .win{position:relative;height:calc(var(--h) * 3);overflow:hidden;background:#f3ead7;clip-path:polygon(11% 0,89% 0,94% 7%,98% 18%,100% 34%,100% 66%,98% 82%,94% 93%,89% 100%,11% 100%,6% 93%,2% 82%,0 66%,0 34%,2% 18%,6% 7%)}
@@ -52,7 +52,7 @@ const CSS = `#mk{position:fixed;inset:0;z-index:100000;overflow:auto;box-sizing:
 #mk .c img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 2px 2px #0007)}
 #mk .c i.wait:after{content:"";width:18px;height:18px;border-radius:50%;border:2px solid #b3a58c55;border-top-color:#8c7b5c;animation:mkspin .8s linear infinite}
 @keyframes mkspin{to{transform:rotate(1turn)}}
-#mk .c em{display:none;overflow-wrap:anywhere;max-width:100%;overflow:hidden;text-align:center;font-style:normal;text-transform:uppercase;font-size:11px;line-height:13px;font-weight:800;color:#2a2620;border-bottom:3px solid var(--r);padding-bottom:1px}
+#mk .c em{display:none;overflow-wrap:anywhere;max-width:100%;overflow:hidden;text-align:center;font-style:normal;text-transform:uppercase;font-size:clamp(8px,.62vw,11px);line-height:1.18;font-weight:800;color:#2a2620;border-bottom:3px solid var(--r);padding-bottom:1px}
 #mk .c.mid em{display:block}
 #mk .fast .c i{filter:blur(2.5px)}
 #mk .fast .c em{visibility:hidden}
@@ -155,7 +155,7 @@ export async function openMarket() {
     return { col, win: col.querySelector<HTMLElement>(".win")!, cells: [...col.querySelectorAll<HTMLElement>(".c")], pool, filler: sample(pool, 8), at: new Map<number, Item>(), pos: 0 };
   });
   /** Chiều cao một ô theo cỡ cửa sổ, để cả máy vừa màn hình. */
-  const resize = () => { h = Math.round(Math.max(62, Math.min(120, (innerHeight - 430) / 6))); cab.style.setProperty("--h", h + "px"); reels.forEach((r) => draw(r, h)); };
+  const resize = () => { h = Math.round(Math.max(62, Math.min(120, (innerHeight - 470) / 3))); cab.style.setProperty("--h", h + "px"); reels.forEach((r) => draw(r, h)); };
   resize(); reels.forEach((r) => preload(r.filler)); addEventListener("resize", resize);
 
   const history: string[] = [];

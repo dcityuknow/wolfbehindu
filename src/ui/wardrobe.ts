@@ -71,7 +71,7 @@ export function openWardrobe() {
         LOADOUT.slots[k] = n; saveLoadout(); go(MELEE_SLOTS[n]);
       })));
       else keys.append(...GUN_SLOTS.map((s, k) => el("span", "", `${k + 1} - ${t("wd.s." + s)}`)));
-      keys.append(el("span", "", vi ? "4 - Lựu đạn" : "4 - Grenade"));
+      if (!melee) keys.append(el("span", "", vi ? "4 - Lựu đạn" : "4 - Grenade"));
       c.append(head, el("small", "", vi ? "Phím trong trận" : "Match keys"), keys, el("small", "", vi ? "Ngoại hình vũ khí" : "Weapon skins"), subs);
       if (viewing) c.append(grid, info);
       return c;

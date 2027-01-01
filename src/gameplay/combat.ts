@@ -31,7 +31,10 @@ import { LOADOUT, onLoadout } from "./loadout";
 import { MEL, MELEE, COMBO, SKILL2 } from "./melee";
 import { sparks } from "../world/meleeVfx";
 import { hitFx } from "../world/meleeSkills";
+import { playFlurry, type FlurryMsg } from "../world/flurryFx";
+import { flurryProps } from "../world/flurryTargets";
 import { meleeFx, setMyMove } from "./meleeView";
+import { meleeHitTime } from "../world/meleePose";
 import { toast } from "../ui/dom";
 import { hitMark } from "../ui/weaponHud";
 import { keys } from "../input";
@@ -219,12 +222,12 @@ function drawMelee(k: number) {
   MEL.i = LOADOUT.slots[k]; MEL.on = true; MEL.hit = MEL.skill = MEL.skill2 = false; MEL.charge = 0;
   resetNade(); W.reload = 0; W.ads = false; M.left = M.right = false; sfx.swap();
 }
-function applyLoadout() { meleeMode = LOADOUT.melee; MEL.on = meleeMode; MEL.i = LOADOUT.slots[0]; MEL.charge = 0; }
+function applyLoadout() { meleeMode = LOADOUT.melee; if (meleeMode && W.nade) resetNade(); MEL.on = meleeMode; MEL.i = LOADOUT.slots[0]; MEL.charge = 0; }
 onLoadout(applyLoadout); applyLoadout();
 export function selectWeapon(i: number) {
   if (!playing()) return;
   if (i > GUNS.length) return;
-  if (meleeMode && i >= 0 && i < 3) return drawMelee(i);
+  if (meleeMode) { if (i >= 0 && i < LOADOUT.slots.length) drawMelee(i); return; }   // bộ cận chiến: phím 1-4 đều là vũ khí, không có lựu đạn
   MEL.on = false;
   if (i === GUNS.length) return void equipNade(false);
   if (i < 0 || i >= GUNS.length) return;
@@ -236,7 +239,7 @@ export function selectWeapon(i: number) {
   W.cur = i; W.reload = 0; W.swapT = 1; W.ads = false; W.lock = SWAP.stow + SWAP.reach + SWAP.draw * 0.55; sfx.swap();
   equipGun(gunRig(), GUNS[i].id as GunId);
 }
-export const cycleWeapon = (d: number) => selectWeapon(((meleeMode ? Math.max(0, LOADOUT.slots.indexOf(MEL.i)) : W.cur) + d + 3) % 3);
+export const cycleWeapon = (d: number) => { const n = meleeMode ? LOADOUT.slots.length : GUNS.length; selectWeapon(((meleeMode ? Math.max(0, LOADOUT.slots.indexOf(MEL.i)) : W.cur) + d + n) % n); };
 
 /* ───────────── Lựu đạn ─────────────
  * Phím 4: tay phải móc túi hông trái lấy lựu đạn → GIỮ chuột trái: giật chốt (chốt bay ra), người ngả ra sau → THẢ chuột: vung tay ném (giữ lâu sau khi rút chốt = ném xa hơn).
@@ -255,7 +258,8 @@ function equipNade(quick: boolean) {
 /** Về lại súng (xong ném / hết lựu đạn / bị gián đoạn): rút súng từ dây đeo. */
 function leaveNade() { resetNade(); W.lock = SWAP.reach + SWAP.draw * 0.55; W.swapT = 1; }
 export function throwGrenade() {
-  MEL.on = false; equipNade(true); }   // phím G
+  if (meleeMode) return;
+  MEL.on = false; equipNade(true); }   // phím G (bộ cận chiến không ném được)
 
 /** Câu thoại khi ném lựu đạn: hiện chữ + đọc thành tiếng (Web Speech API, giọng tiếng Anh) — cách làm của game tham khảo. */
 const GREN_LINE = "Zama fire in the hole";
@@ -422,8 +426,9 @@ function bleed(yaw: number, r: number, ticks: number, dmg: number) {
 }
 function meleeSkill2(yaw: number) {
   const id = MELEE[MEL.i].id;
-  if (id === "sword") [0.2, 0.45, 0.7].forEach((t, k) => after(t, () => withCc(k === 2 ? 1 : 0, 0, () => strike(yaw, 5, -1, 22, false, k === 2 ? 1.5 : 0))));
-  else if (id === "dao") after(0.15, () => withCc(1, 1, () => strike(yaw, 6, 0.7, 70, false, 2.5)));
+  if (id === "sword") [0, 0.25, 0.5].forEach((t, k) => after(t, () => withCc(k === 2 ? 1 : 0, 0, () => strike(yaw, 5, -1, 22, false, k === 2 ? 1.5 : 0))));
+  else if (id === "dao") withCc(1, 1, () => strike(yaw, 6, 0.7, 70, false, 2.5));
+  else if (id === "great") withCc(1, 1, () => strike(yaw, 6.5, 0.6, 85, false, 2.5));
   else if (id === "scythe") { bleed(yaw, 4.5, 4, 8); strike(yaw, 4.5, -1, 35); }
   else if (id === "dagger") { bleed(yaw, 2.8, 3, 6); for (let k = 0; k < 6; k++) after(k * 0.1, () => strike(yaw, 2.8, -1, 14)); }
   else withCc(1, 1, () => strike(yaw, 4, -1, 40, false, 3));
@@ -432,6 +437,7 @@ function meleeSkill(yaw: number) {
   const w = MELEE[MEL.i], m = me(), y = m.y + 1.1, fx = Math.sin(yaw), fz = Math.cos(yaw);
   if (w.id === "sword") { strike(yaw, 13, 0.93, 60); }
   else if (w.id === "dao") { strike(yaw, 4.2, -1, 75); }
+  else if (w.id === "great") { strike(yaw, 4.8, -1, 88, false, 1.5); }
   else if (w.id === "scythe") {
     const got = strike(yaw, 6, 0, 55, true);
     W.hp = Math.min(W.maxHp, W.hp + got * 0.35);   // hút máu
@@ -451,10 +457,55 @@ function meleeSkill(yaw: number) {
    
   }
 }
+/** LIÊN HOÀN TRẢM (tụ đủ lực): lướt "xoẹt" tới từng mục tiêu, chém, rồi kết liễu. Người và bot được ưu tiên, còn lượt thì lướt tới cây / cọc gỗ. Không có gì gần thì chém theo hình zigzag phía trước. */
+function flurry(yaw: number) {
+  const w = MELEE[MEL.i], i = MEL.i, start = me(), color = w.color;
+  const foes = entities.filter((e) => e.i !== G.slot && !e.dead && !e.out && e.stun <= 0 && Math.abs(e.y - start.y) <= 2.2 && Math.hypot(e.x - start.x, e.z - start.z) <= 14)
+    .sort((a, b) => Math.hypot(a.x - start.x, a.z - start.z) - Math.hypot(b.x - start.x, b.z - start.z)).slice(0, 5);
+  const targets = [...foes.map((e) => ({ e, x: e.x, y: e.y, z: e.z, r: 0, post: false })), ...flurryProps(start.x, start.y, start.z, 14, 5 - foes.length).map((p) => ({ e: null, ...p }))];
+  const show = (msg: FlurryMsg) => { playFlurry(msg); if (NET.on) netSend(msg); };   // mình thấy + gửi cho người chơi khác
+  const N = Math.max(5, targets.length), STEP = 0.3, x0 = start.x, z0 = start.z, fx = Math.sin(yaw), fz = Math.cos(yaw);
+  const clear = (x: number, z: number) => {   // không lướt xuyên tường / xuống nước
+    const m = me(), dx = x - m.x, dz = z - m.z, d = Math.hypot(dx, dz); if (d < 0.1 || !walkable(x, z)) return false;
+    T.set(m.x, m.y + 1, m.z); U.set(dx / d, 0, dz / d); rc.set(T, U); rc.far = d; return !intersectWalls(rc).length;
+  };
+  const moveTo = (x: number, z: number) => { const m = me(); m.x = x; m.z = z; m.y = groundAt(x, z); m.px = NaN; };
+  const hitWith = (a: number, reach: number, dmg: number) => { const keep = MEL.i; MEL.i = i; const got = strike(a, reach, -1, dmg); MEL.i = keep; if (w.id === "scythe") W.hp = Math.min(W.maxHp, W.hp + got * 0.35); };
+  MEL.cd = N * STEP + 0.6;
+  for (let n = 0; n < N; n++) after(n * STEP, () => {
+    const m = me(), g = targets.length ? targets[n % targets.length] : null, e = g?.e ?? null, side = n % 2 ? 1 : -1;
+    const tx = g ? (e ?? g).x : x0 + fx * (2 + n * 1.5) + fz * side * 2, tz = g ? (e ?? g).z : z0 + fz * (2 + n * 1.5) - fx * side * 2;
+    const a = Math.atan2(tx - m.x, tz - m.z), reach = 1.3 + (g?.r ?? 0);
+    let px = tx, pz = tz;
+    for (const off of [side * 0.7, -side * 0.7, 0]) { px = tx - Math.sin(a + off) * reach; pz = tz - Math.cos(a + off) * reach; if (clear(px, pz)) break; }   // một bên bị chắn thì thử bên kia
+    const from = new THREE.Vector3(m.x, m.y + 1, m.z), sx = m.x, sz = m.z;
+    if (clear(px, pz)) {
+      show({ t: "fl", p: "d", i, v: [from.x, from.y, from.z, px, groundAt(px, pz) + 1, pz] });
+      for (let k = 1; k <= 5; k++) after(k * 0.016, () => moveTo(sx + ((px - sx) * k) / 5, sz + ((pz - sz) * k) / 5));
+    }
+    after(0.1, () => {
+      const p = me(), face = Math.atan2(tx - p.x, tz - p.z);
+      setMyMove(i, -(n % 2)); meleeFx(i, -(n % 2), p.x, p.y + 1.1, p.z, face);
+      if (NET.on) netSend({ t: "ml", i, k: -(n % 2), x: p.x, y: p.y + 1.1, z: p.z, yw: face });
+      show({ t: "fl", p: "s", i, n, w: g?.post ? 1 : 0, v: [tx, (e ? e.y : groundAt(tx, tz)) + 1.1, tz, face] });
+      if (e && n < foes.length) hitWith(face, 2.4, Math.round(w.dmg * 0.8));
+      hooks.shake(0.2);
+    });
+  });
+  after(N * STEP + 0.15, () => { setMyMove(i, -2); });
+  after(N * STEP + 0.45, () => {   // cú kết: bổ xuống, nổ cột sáng
+    const m = me(); show({ t: "fl", p: "f", i, v: [m.x, groundAt(m.x, m.z), m.z] });
+    sfx.melee(i, true, 1); withCc(1.2, 0, () => hitWith(yaw, 4.5, Math.round(w.dmg * 0.8))); hooks.shake(0.6);
+  });
+}
+/** Gây sát thương đúng khung va chạm của hoạt ảnh (giữ đúng loại vũ khí lúc ra đòn, kể cả khi đã đổi). */
+function atImpact(k: number, fn: () => void) {
+  const i = MEL.i;
+  after(meleeHitTime(i, k), () => { const keep = MEL.i; MEL.i = i; fn(); MEL.i = keep; });
+}
 function showMelee(k: number, yaw: number) {
   const m = me(), y = m.y + 1.1;
   setMyMove(MEL.i, k); meleeFx(MEL.i, k, m.x, y, m.z, yaw);
-  if (k > 0) hooks.shake(0.45);
   if (NET.on) netSend({ t: "ml", i: MEL.i, k, x: m.x, y, z: m.z, yw: yaw });
 }
 function updateMeleeAttack(dt: number, ok: boolean) {
@@ -469,16 +520,17 @@ function updateMeleeAttack(dt: number, ok: boolean) {
   }
   for (let i = later.length - 1; i >= 0; i--) if ((later[i].t -= dt) <= 0) later.splice(i, 1)[0].fn();
   MEL.skillCd.forEach((c, i) => (MEL.skillCd[i] = Math.max(0, c - dt)));
-  const { hit, skill, skill2 } = MEL; MEL.hit = MEL.skill = MEL.skill2 = false;
+  const hit = MEL.hit || (M.left && MEL.charge <= 0), { skill, skill2 } = MEL; MEL.hit = MEL.skill = MEL.skill2 = false;
   if (!MEL.on || !ok || busy() || (!hit && !skill && !skill2) || disarmed()) return;
   const w = MELEE[MEL.i], d = camera.getWorldDirection(U), yaw = Math.atan2(d.x, d.z), m = me();
-  if (skill && MEL.skillCd[MEL.i] <= 0) { MEL.skillCd[MEL.i] = w.cd; MEL.swing = 1; W.aimT = 0.6; MEL.power = Math.min(1, MEL.charge / 1.2); MEL.charge = 0; const full = MEL.power >= 1;
-    withCc(full ? 1.2 : 0, 0, () => meleeSkill(yaw)); MEL.power = 0; showMelee(full ? 3 : 1, yaw); }
-  else if (skill2 && MEL.cd2[MEL.i] <= 0) { MEL.cd2[MEL.i] = SKILL2[MEL.i].cd; MEL.swing = 1; W.aimT = 0.6; showMelee(2, yaw); meleeSkill2(yaw); }
+  if (skill && MEL.skillCd[MEL.i] <= 0) { MEL.skillCd[MEL.i] = w.cd; MEL.swing = 1; W.aimT = 0.6; const power = Math.min(1, MEL.charge / 1.2); MEL.charge = 0; const full = power >= 1, k = full ? 3 : 1;
+    atImpact(k, () => { MEL.power = power; withCc(full ? 1.2 : 0, 0, () => (full && !MV.riding ? flurry(yaw) : meleeSkill(yaw))); MEL.power = 0; hooks.shake(0.45); }); showMelee(k, yaw); }
+  else if (skill2 && MEL.cd2[MEL.i] <= 0) { MEL.cd2[MEL.i] = SKILL2[MEL.i].cd; MEL.swing = 1; W.aimT = 0.6; showMelee(2, yaw); atImpact(2, () => { meleeSkill2(yaw); hooks.shake(0.45); }); }
   else if (hit && MEL.cd <= 0) {
     MEL.step = MEL.chain > 0 ? (MEL.step + 1) % COMBO[MEL.i].length : 0;
     const [, , , dm, rm, cm, push] = COMBO[MEL.i][MEL.step];
-    MEL.cd = cm / w.rate; MEL.chain = MEL.cd + 0.5; MEL.swing = 1; showMelee(-MEL.step, yaw); strike(yaw, w.reach * rm, w.arc, Math.round(w.dmg * dm), false, push);
+    MEL.cd = cm / w.rate; MEL.chain = MEL.cd + 0.5; MEL.swing = 1; showMelee(-MEL.step, yaw);
+    atImpact(-MEL.step, () => strike(yaw, w.reach * rm, w.arc, Math.round(w.dmg * dm), false, push));
   }
 }
 
@@ -552,7 +604,7 @@ export function resetRound() {
 export function initCombat() {
   addEventListener("keydown", (e) => { if (e.code === "KeyT" && !e.repeat && MEL.on && !(e.target instanceof HTMLInputElement)) MEL.skill2 = true; });
   addEventListener("mouseup", (e) => { if (e.button === 2 && MEL.charge > 0) MEL.skill = true; });
-  canvasEl.addEventListener("mousedown", (e) => { if (BOMB.active) return; if (MEL.on) { if (e.button === 0) MEL.hit = true; if (e.button === 2 && MEL.skillCd[MEL.i] <= 0) MEL.charge = 0.001; return; } if (e.button === 0) { M.left = true; M.pressed = true; } if (e.button === 2) M.right = true; });
+  canvasEl.addEventListener("mousedown", (e) => { if (BOMB.active) return; if (MEL.on) { if (e.button === 0) { MEL.hit = true; M.left = true; } if (e.button === 2 && MEL.skillCd[MEL.i] <= 0) MEL.charge = 0.001; return; } if (e.button === 0) { M.left = true; M.pressed = true; } if (e.button === 2) M.right = true; });
   addEventListener("mouseup", (e) => { if (e.button === 0) M.left = false; if (e.button === 2) M.right = false; });
   canvasEl.addEventListener("contextmenu", (e) => e.preventDefault());
   addEventListener("mousemove", (e) => { M.x = e.clientX; M.y = e.clientY; });

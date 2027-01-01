@@ -20,6 +20,10 @@ const errMsg = (e: any) => errDetail(e) || String(e?.shortMessage || e?.reason |
 /** Chuỗi cảnh khi NGƯỜI CHƠI chết (bị ám sát / bị cả đội xử bắn):
  *  ngã gần 90° → màn hình tối dần đều → (2 s sau lúc chết: chụp ảnh cả đội) → các thẻ ảnh hiện ra chờ đóng dấu → text chạy như radio ở dưới →
  *  ghi cái chết on-chain + mở khoá vai trò (làm song song ngay từ lúc chết) → đóng dấu GIÁN ĐIỆP → Tiếp tục → bảng kết quả. */
+/** Tự thử lại tối đa 5 lần (giãn dần 3→20 giây). Hết lượt, hoặc bạn bấm Từ chối trong ví, mới hiện nút bấm tay. */
+const AUTO_WAIT = [3, 6, 10, 15, 20];
+const canAuto = (n: number, e: unknown) => n < AUTO_WAIT.length && !/reject|denied|4001/i.test(String(errMsg(e as any)));
+const wait = (n: number) => new Promise((r) => setTimeout(r, AUTO_WAIT[n] * 1000));
 export async function deathFlow(o: { title: string; desc: string; fall?: boolean; record: () => Promise<string>; recording: string; done: (r: string) => string; doneRadio?: boolean; fail: string; retry: string }) {
   if (!NET.on) haltForDeath();   // solo: HỄ CHẾT là dừng mọi lệnh ngầm, ưu tiên lộ gián điệp
   const dark = beginDeath(o.fall !== false);
@@ -34,10 +38,10 @@ export async function deathFlow(o: { title: string; desc: string; fall?: boolean
     void st.say((e.phase === "ok" ? "✅ " : e.kind === "kms" ? "🔑 " : "⏳ ") + t(k), e.hash ? { text: shortHash(e.hash), href: txUrl(e.hash) } : undefined);
   };
   let rcpt = "";
-  for (;;) { try { rcpt = await rec; break; } catch (e) { void st.say("✗ " + o.fail + " — " + errMsg(e)); await st.ask(o.retry); void st.say(o.recording); rec = o.record(); rec.catch(() => {}); } }
+  for (let n = 0; ; n++) { try { rcpt = await rec; break; } catch (e) { void st.say("✗ " + o.fail + " — " + errMsg(e)); if (canAuto(n, e)) await wait(n); else await st.ask(o.retry); void st.say(o.recording); rec = o.record(); rec.catch(() => {}); } }
   if (o.doneRadio !== false) void st.say(o.done(rcpt)); void st.say(t("end.unlocking"));
   let roles: number[];
-  for (;;) { try { roles = await revealAllRoles(entities.length); break; } catch (e) { void st.say("✗ " + plain(t("end.cantUnlock", errMsg(e)))); await st.ask(t("end.retry")); void st.say(t("end.unlocking")); } }
+  for (let n = 0; ; n++) { try { roles = await revealAllRoles(entities.length); break; } catch (e) { void st.say("✗ " + plain(t("end.cantUnlock", errMsg(e)))); if (canAuto(n, e)) await wait(n); else await st.ask(t("end.retry")); void st.say(t("end.unlocking")); } }
   chainEv.fn = null;
   await st.stamp(roles);
   await st.finish();
@@ -97,7 +101,7 @@ function renderRoles(roles: number[]) {
 }
 
 /** Mở khoá + hiện vai trò của cả 11 slot vào #reveal (dùng cho mọi kết cục; chỉ chạy được khi phòng đã Finished). */
-export async function revealPanel() {
+export async function revealPanel(n = 0) {
   const box = $("#reveal"); if (!box) return;
   box.innerHTML = `<div id="rvst">${t("end.unlocking")}</div>`;
   try {
@@ -107,6 +111,8 @@ export async function revealPanel() {
     renderRoles(roles);
   } catch (e: any) {
     box.innerHTML = `<span style="color:#ff6b7d">✗ ${t("end.cantUnlock", errMsg(e))}</span> <button id="rvRetry" class="g">${t("end.retry")}</button>`;
-    $("#rvRetry").onclick = () => void revealPanel();
+    const btn = $("#rvRetry"), again = () => { if (btn.isConnected) void revealPanel(n + 1); };
+    const timer = canAuto(n, e) ? window.setTimeout(again, AUTO_WAIT[n] * 1000) : 0;
+    btn.onclick = () => { clearTimeout(timer); again(); };
   }
 }

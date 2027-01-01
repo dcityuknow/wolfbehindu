@@ -20,7 +20,7 @@ const colorOf = (f: number) => (f >= FPS_GOOD ? COL_GOOD : f >= FPS_OK ? COL_OK 
 let frames = 0, t0 = 0, last = 0;
 const worst: number[] = [];   // khung chậm nhất của mỗi nửa giây, giữ 4 mốc (≈ 2 s)
 
-export function fpsTick(now: number) {
+export function fpsTick(now: number, info?: { calls: number; triangles: number }) {
   if (!t0) { t0 = last = now; return; }
   const ft = now - last; last = now; frames++;
   if (ft > (worst[worst.length - 1] ?? 0) && worst.length) worst[worst.length - 1] = ft;
@@ -29,6 +29,6 @@ export function fpsTick(now: number) {
     worst.push(0); if (worst.length > 4) worst.shift();
     const low = Math.round(1000 / Math.max(16.7, ...worst));
     el.style.color = colorOf(fps);
-    el.textContent = `${fps} FPS · min ${low}`;
+    el.textContent = `${fps} FPS · min ${low}` + (info ? ` · ${info.calls} lệnh vẽ · ${Math.round(info.triangles / 1000)}k tam giác` : "");
   }
 }

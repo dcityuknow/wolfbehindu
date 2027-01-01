@@ -1,5 +1,6 @@
 import { PX } from "../world/vxutil";
 import { buildMelee } from "../world/meleeModel";
+import { MeleeAnimator } from "../world/meleePose";
 import { MELEE_SLOTS } from "../profile/meleeShapes";
 import * as THREE from "three";
 import { BARE_HAT, lookOf } from "../profile/look";
@@ -40,9 +41,9 @@ export function makeAvatar(L: ReturnType<typeof lookOf>, gid: "pistol" | "rifle"
 
 /* ───── NHÂN VẬT SỐNG: dùng đúng bộ tư thế góc thứ ba của game (giá súng đầy đủ + poseFull trong gunpose.ts) ─────
  * Tự diễn ngẫu nhiên: đứng cầm súng · chạy · chạy + bắn · bắn · nhảy · nạp đạn · lăn. Click vào nhân vật → dừng (về dáng đứng cầm súng); rê chuột ra khỏi → tiếp tục. */
-type K = "idle" | "run" | "shoot" | "runshoot" | "reload" | "roll" | "jump" | "runjump";
+type K = "slash" | "idle" | "run" | "shoot" | "runshoot" | "reload" | "roll" | "jump" | "runjump";
 interface Act { k: K; t: number; dur: number }
-interface Live { melee?: boolean; trail?: number; shot: boolean; g: THREE.Group; s: ReturnType<typeof buildSoldier>; rig: GunRig; gid: GunId; act: Act; last: K; ph: number; spd: number; aim: number; kick: number; cd: number; flash: number; e: Entity; mounted: boolean; vy: number; jumping: boolean }
+interface Live { melee?: { w: THREE.Group; anim: MeleeAnimator; step: number }; trail?: number; shot: boolean; g: THREE.Group; s: ReturnType<typeof buildSoldier>; rig: GunRig; gid: GunId; act: Act; last: K; ph: number; spd: number; aim: number; kick: number; cd: number; flash: number; e: Entity; mounted: boolean; vy: number; jumping: boolean }
 const HIP = 0.75, JUMP_SCALE = 0.6, REST: Act = { k: "idle", t: 0, dur: 1e9 };   // JUMP_SCALE: nhảy thấp hơn trong ván để đầu không vượt khung hình
 const LOWPTS: [number, number, number][] = [[0, 1.7, 0.1], [0, 0.75, -0.25], [0, 1.3, -0.25]];
 const _v = new THREE.Vector3();
@@ -61,7 +62,11 @@ export function makeLive(L: ReturnType<typeof lookOf>, gid: GunId, mounted = fal
 function pickAct(v: Live): Act {
   const after = v.last === "shoot" || v.last === "runshoot";
   let k: K;
-  if (v.melee) { k = v.last === "idle" ? "run" : "idle"; return { k, t: 0, dur: rnd(1.5, 2.5) }; }
+  if (v.melee) {   // cận chiến: đứng → chém (lần lượt các nhát combo) → chạy
+    k = v.last === "idle" ? "slash" : v.last === "slash" ? "run" : "idle"; v.last = k;
+    if (k === "slash") { v.melee.anim.play(-(v.melee.step++ % 3)); return { k, t: 0, dur: 1.7 }; }
+    return { k, t: 0, dur: rnd(1.5, 2.5) };
+  }
   if (after && Math.random() < 0.45) k = "reload";
   else { const pool: K[] = v.trail != null ? ["shoot", "shoot", "shoot", "runshoot", "runshoot", "run", ...(v.mounted ? [] : ["roll" as K]), "idle"] : ["run", "run", "runshoot", "shoot", "shoot", "jump", "runjump", ...(v.mounted ? [] : ["roll" as K]), "idle"]; do k = pool[Math.floor(Math.random() * pool.length)]; while (k === v.last); }   // có vệt đạn: bắn nhiều hơn để thấy rõ vệt + tia lửa
   v.last = k;
@@ -71,11 +76,9 @@ function pickAct(v: Live): Act {
 }
 /** Cho nhân vật cầm vũ khí cận chiến (cùng cách gắn như trong ván — gameplay/meleeView.ts). */
 function holdMelee(v: Live, type: number, k: number) {
-  const elbow = v.s.armR.userData.elbow as THREE.Object3D | undefined; if (!elbow) return;
-  v.g.updateMatrixWorld(true);
-  const w = buildMelee(type, k), sc = elbow.getWorldScale(new THREE.Vector3()).x;
-  w.scale.setScalar(1 / sc); w.position.set(0, -5.5 * PX, 0); w.rotation.set(Math.PI / 2, 0, 0); elbow.add(w);
-  v.rig.holder.visible = false; v.melee = true; for (const s of Object.values(v.rig.slung)) s!.visible = false; v.trail = undefined;   // không bắn vệt đạn khi cầm vũ khí cận chiến
+  const w = buildMelee(type, k); v.g.add(w);
+  const { armL, armR, legL, legR, hip, head } = v.s; Object.assign(v.g.userData, { armL, armR, legL, legR, hip, head });   // MeleeAnimator tìm khớp tay / chân ở đây (như characters.ts) — thiếu là lỗi, khung hình đứng im
+  v.rig.holder.visible = false; v.melee = { w, anim: new MeleeAnimator(type), step: 0 }; for (const s of Object.values(v.rig.slung)) s!.visible = false; v.trail = undefined;   // không bắn vệt đạn khi cầm vũ khí cận chiến
 }
 /** Một khung hình: chọn / kết thúc hành động, đặt chân + thân + tay giống animateCrew / poseMe (characters.ts), tay cầm súng qua poseFull. Trả về độ cao nhảy (cho bóng dưới chân). */
 function stepLive(v: Live, dt: number, t: number, paused: boolean): number {
@@ -124,6 +127,10 @@ function stepLive(v: Live, dt: number, t: number, paused: boolean): number {
     const al = s.legL.rotation.x, fy = HIP - HIP * Math.cos(al), fz = -HIP * Math.sin(al); let mn = 1e9;
     for (const [x, y, z] of [...LOWPTS, [0.14, fy, fz], [-0.14, fy, fz]] as [number, number, number][]) { _v.set(x, y, z).applyMatrix4(g.matrixWorld); if (_v.y < mn) mn = _v.y; }
     g.position.y += 0.04 - mn;   // điểm thấp nhất (đầu / lưng / chân) vừa chạm sàn
+  }
+  if (v.melee) {   // cầm vũ khí cận chiến đúng dáng như trong ván
+    v.melee.anim.apply(g, v.melee.w, { dt, speed: v.spd, legs: !v.mounted, stowed: rolling });
+    v.rig.holder.visible = false;
   }
   return jy;
 }
@@ -311,8 +318,8 @@ export function createAvatarView(view: HTMLElement, cv: HTMLCanvasElement, opts:
   cv.addEventListener("pointerleave", (e) => { if (e.pointerType !== "touch" && drag < 0) resume(); });   // rê chuột ra khỏi nhân vật → tiếp tục chạy / nhảy / bắn
   let raf = 0, last = performance.now();
   const loop = (now: number) => { raf = requestAnimationFrame(loop); const dt = Math.min(0.05, (now - last) / 1e3); last = now; idle += dt; if (live) {
-      const jy = stepLive(live, dt, now / 1e3, paused || closeUp || !acting), k = 1 - Math.min(0.45, jy * 0.7); if (live.melee) { for (const s of Object.values(live.rig.slung)) s!.visible = false; live.s.armR.rotation.set(-0.5, 0, -0.1); live.s.armL.rotation.set(0, 0, 0.08); for (const [a, x] of [[live.s.armR, -0.5], [live.s.armL, -0.15]] as const) (a.userData.elbow as THREE.Object3D | undefined)?.rotation.set(x, 0, 0); }
-      if (stage && live.act.k === "idle") presentPose(live.rig, live.gid, live.s.armL, live.s.armR);
+      const jy = stepLive(live, dt, now / 1e3, paused || closeUp || !acting), k = 1 - Math.min(0.45, jy * 0.7); 
+      if (stage && !live.melee && live.act.k === "idle") presentPose(live.rig, live.gid, live.s.armL, live.s.armR);
       if (horse && avatar) { live.g.position.y += horse.step(dt, now / 1e3, live.spd, live.jumping, live.vy); avatar.position.y = jy; shadow.scale.set(1.7 * k, 3.6 * k, 1); }   // ngựa theo nhịp phi / nhảy; người ngồi đúng yên
       else shadow.scale.setScalar(k);
       if (faceAnim && closeUp) stepFace(faceAnim, live.s, dt);   // xem mắt: chớp mắt + đảo mắt + đổi cảm xúc

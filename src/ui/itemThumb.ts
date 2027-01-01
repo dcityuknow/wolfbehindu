@@ -1,3 +1,4 @@
+import { LONG_STYLES } from "../world/longHair";
 import { meleeImage } from "./meleeThumb";
 import { BY_ID } from "../profile/catalog";
 import * as THREE from "three";
@@ -5,7 +6,7 @@ import { lookOf } from "../profile/look";
 import type { Item, Slot } from "../profile/types";
 import { GUN_OF, disposeGroup } from "./avatarView";
 import { buildGun } from "../world/guns";
-import { buildHairDisplay, buildRobloxHead } from "../world/robloxHead";
+import { buildHairDisplay, buildBeardDisplay, buildRobloxHead } from "../world/robloxHead";
 import { buildPackMesh, buildSoldier, mergeDef, nativeDef } from "../world/soldier";
 import { COLORS, SQUAD } from "../config";
 import { buildHorsePreview, horseRigReady } from "../world/horses";
@@ -16,7 +17,7 @@ import { buildHorsePreview, horseRigReady } from "../world/horses";
  * Chụp một lần bằng một renderer nhỏ dùng chung, lần lượt từng món (không giật), lưu thành dataURL trong bộ nhớ nên mở lại chợ là có ngay.
  * Món ngựa → ngựa 3D thật (cùng Horse.glb như trong ván). Vệt đạn không có mô hình xem trước → giao diện vẽ ô màu thay thế.
  */
-const THUMB_SLOTS: Slot[] = ["outfit", "hair", "head", "face", "eyes", "gloves", "back", "gunPistol", "gunRifle", "gunSniper", "horse", "trail", "mSword", "mDao", "mScythe", "mDagger", "mSpear"];
+const THUMB_SLOTS: Slot[] = ["outfit", "hair", "beard", "head", "face", "eyes", "gloves", "back", "gunPistol", "gunRifle", "gunSniper", "horse", "trail", "mSword", "mDao", "mScythe", "mDagger", "mSpear", "mGreat"];
 export const hasThumb = (slot: Slot) => THUMB_SLOTS.includes(slot);
 
 const cache = new Map<string, string>(), waiting = new Map<string, Array<(u: string) => void>>(), queue: Item[] = [], hi: Item[] = [];   // hi = món đang nằm trong khung nhìn: chụp trước
@@ -59,8 +60,10 @@ function buildItem(it: Item): { g: THREE.Object3D; yaw: number; k: number; frame
   }
   if (it.slot === "hair") {   // chỉ tóc + khối đầu trong mờ, khung rộng để thấy đủ kiểu tóc
     const rh = buildHairDisplay(def, vmat());
-    return { g: rh.neck, yaw: 0.55, k: 1, frame: { c: new THREE.Vector3(0, 1.55, 0), size: 0.48 } };
+    const long = (LONG_STYLES as string[]).includes(def.hairStyle as string);   // tóc dài: khung thấp và rộng hơn
+    return { g: rh.neck, yaw: long ? 2.4 : 0.55, k: 1, frame: { c: new THREE.Vector3(0, long ? 1.46 : 1.55, 0), size: long ? 0.68 : 0.48 } };
   }
+  if (it.slot === "beard") { const rh = buildBeardDisplay(def, vmat()); return { g: rh.neck, yaw: 0.45, k: 1, frame: { c: new THREE.Vector3(0, 1.43, 0.05), size: 0.5 } }; }
   if (it.slot === "head" || it.slot === "face") { const rh = buildRobloxHead(def, vmat(), undefined, it.slot === "head" ? "hat" : "face"); return { g: rh.neck, yaw: it.slot === "head" ? 0.55 : 0.35, k: rh.neck.userData.hatFx ? 1.0 : 0.6 }; }   // nón có hiệu ứng (hào quang, lửa, tia điện…): lùi camera cho vừa khung
   if (it.slot === "back") return { g: packModel(def.pack ?? 0x5a6a3a), yaw: Math.PI - 0.55, k: 0.62 };
   const s = buildSoldier(def, vmat(), COLORS[0]);
@@ -118,7 +121,7 @@ async function pump() {
 /** Ảnh đã chụp (hoặc đã nhớ từ lần chơi trước) → trả về ngay, không thì undefined. */
 export const peekThumb = (id: string): string | undefined => { const l = BY_ID[id]?.look; return l?.t === "melee" ? meleeImage(l.type, l.k) : cache.get(id); };
 /** Ảnh chụp được nhớ lại trong IndexedDB: lần mở chợ sau (kể cả tải lại trang) có ảnh ngay, không phải chụp lại cả trăm món. Đổi VER khi đổi kiểu chụp / mô hình. */
-const VER = "v6", IDB = "li-thumbs";
+const VER = "v8", IDB = "li-thumbs";
 let idbDone = false, idbLoad: Promise<void> | null = null;
 const idbOpen = () => new Promise<IDBDatabase>((res, rej) => { const r = indexedDB.open(IDB, 1); r.onupgradeneeded = () => r.result.createObjectStore("t"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 function loadIdb(): Promise<void> {
