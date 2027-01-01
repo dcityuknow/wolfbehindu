@@ -27,10 +27,11 @@ import { igniteBlast } from "../world/fire";
 import { buildGrenade } from "../world/guns";
 import { sfx } from "../audio";
 import { applyCc, ccStunned, resetCc } from "../world/meleeCc";
+import { LOADOUT, onLoadout } from "./loadout";
 import { MEL, MELEE, COMBO, SKILL2 } from "./melee";
 import { sparks } from "../world/meleeVfx";
 import { hitFx } from "../world/meleeSkills";
-import { meleeFx } from "./meleeView";
+import { meleeFx, setMyMove } from "./meleeView";
 import { toast } from "../ui/dom";
 import { hitMark } from "../ui/weaponHud";
 import { keys } from "../input";
@@ -213,12 +214,17 @@ function finishReload() {
   W.ammo[W.cur] += take; W.reserve[W.cur] -= take;
 }
 /** Đổi súng (phím 1-3 / lăn chuột): thời gian rút súng từ lưng / hông = stow (cất súng cũ) + reach (tay vươn) + draw·0.55 — chưa xong thì chưa bắn / nạp được. Phím 4 = lựu đạn. */
+let meleeMode = LOADOUT.melee;
+function drawMelee(k: number) {
+  MEL.i = LOADOUT.slots[k]; MEL.on = true; MEL.hit = MEL.skill = MEL.skill2 = false; MEL.charge = 0;
+  resetNade(); W.reload = 0; W.ads = false; M.left = M.right = false; sfx.swap();
+}
+function applyLoadout() { meleeMode = LOADOUT.melee; MEL.on = meleeMode; MEL.i = LOADOUT.slots[0]; MEL.charge = 0; }
+onLoadout(applyLoadout); applyLoadout();
 export function selectWeapon(i: number) {
   if (!playing()) return;
-  if (i === GUNS.length + 1) {   // phím 5: rút vũ khí cận chiến, bấm tiếp để đổi loại
-    if (MEL.on) MEL.i = (MEL.i + 1) % MELEE.length;
-    MEL.on = true; MEL.hit = MEL.skill = false; resetNade(); W.reload = 0; W.ads = false; M.left = M.right = false; sfx.swap(); return;
-  }
+  if (i > GUNS.length) return;
+  if (meleeMode && i >= 0 && i < 3) return drawMelee(i);
   MEL.on = false;
   if (i === GUNS.length) return void equipNade(false);
   if (i < 0 || i >= GUNS.length) return;
@@ -230,7 +236,7 @@ export function selectWeapon(i: number) {
   W.cur = i; W.reload = 0; W.swapT = 1; W.ads = false; W.lock = SWAP.stow + SWAP.reach + SWAP.draw * 0.55; sfx.swap();
   equipGun(gunRig(), GUNS[i].id as GunId);
 }
-export const cycleWeapon = (d: number) => selectWeapon((W.cur + d + GUNS.length) % GUNS.length);
+export const cycleWeapon = (d: number) => selectWeapon(((meleeMode ? Math.max(0, LOADOUT.slots.indexOf(MEL.i)) : W.cur) + d + 3) % 3);
 
 /* ───────────── Lựu đạn ─────────────
  * Phím 4: tay phải móc túi hông trái lấy lựu đạn → GIỮ chuột trái: giật chốt (chốt bay ra), người ngả ra sau → THẢ chuột: vung tay ném (giữ lâu sau khi rút chốt = ném xa hơn).
@@ -447,14 +453,15 @@ function meleeSkill(yaw: number) {
 }
 function showMelee(k: number, yaw: number) {
   const m = me(), y = m.y + 1.1;
-  meleeFx(MEL.i, k, m.x, y, m.z, yaw);
+  setMyMove(MEL.i, k); meleeFx(MEL.i, k, m.x, y, m.z, yaw);
   if (k > 0) hooks.shake(0.45);
   if (NET.on) netSend({ t: "ml", i: MEL.i, k, x: m.x, y, z: m.z, yw: yaw });
 }
 function updateMeleeAttack(dt: number, ok: boolean) {
   MEL.cd = Math.max(0, MEL.cd - dt); MEL.chain = Math.max(0, MEL.chain - dt);
-  if (MEL.stop > 0) MEL.stop -= dt; else MEL.swing = Math.max(0, MEL.swing - dt * 4);   // hitstop: khựng nhát vung
+  if (MEL.stop > 0) MEL.stop -= dt; else MEL.swing = Math.max(0, MEL.swing - dt * 3);   // hitstop: khựng nhát vung
   MEL.cd2.forEach((c, i) => (MEL.cd2[i] = Math.max(0, c - dt)));
+  if (meleeMode && !MEL.on && !W.nade) MEL.on = true;
   if (!ok) { later.length = 0; MEL.charge = 0; }
   if (MEL.charge > 0 && !MEL.skill) {
     const before = MEL.charge; MEL.charge = Math.min(1.2, before + dt);
@@ -539,7 +546,7 @@ export function resetRound() {
   Object.assign(GEAR, statsOf(lookOfEntity(G.slot).outfit));
   W.maxHp = baseMaxHp() * (MV.riding ? HORSE.hpMul : 1);
   refillAmmo();
-  MEL.cd = 0; MEL.skillCd.fill(0); MEL.cd2.fill(0); MEL.chain = 0; later.length = 0; MEL.charge = 0; resetCc();
+  MEL.cd = 0; MEL.skillCd.fill(0); MEL.cd2.fill(0); MEL.chain = 0; later.length = 0; resetCc(); applyLoadout();
 }
 
 export function initCombat() {

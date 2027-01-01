@@ -1,3 +1,6 @@
+import { PX } from "../world/vxutil";
+import { buildMelee } from "../world/meleeModel";
+import { MELEE_SLOTS } from "../profile/meleeShapes";
 import * as THREE from "three";
 import { BARE_HAT, lookOf } from "../profile/look";
 import { owns, profile } from "../profile/store";
@@ -39,7 +42,7 @@ export function makeAvatar(L: ReturnType<typeof lookOf>, gid: "pistol" | "rifle"
  * Tự diễn ngẫu nhiên: đứng cầm súng · chạy · chạy + bắn · bắn · nhảy · nạp đạn · lăn. Click vào nhân vật → dừng (về dáng đứng cầm súng); rê chuột ra khỏi → tiếp tục. */
 type K = "idle" | "run" | "shoot" | "runshoot" | "reload" | "roll" | "jump" | "runjump";
 interface Act { k: K; t: number; dur: number }
-interface Live { trail?: number; shot: boolean; g: THREE.Group; s: ReturnType<typeof buildSoldier>; rig: GunRig; gid: GunId; act: Act; last: K; ph: number; spd: number; aim: number; kick: number; cd: number; flash: number; e: Entity; mounted: boolean; vy: number; jumping: boolean }
+interface Live { melee?: boolean; trail?: number; shot: boolean; g: THREE.Group; s: ReturnType<typeof buildSoldier>; rig: GunRig; gid: GunId; act: Act; last: K; ph: number; spd: number; aim: number; kick: number; cd: number; flash: number; e: Entity; mounted: boolean; vy: number; jumping: boolean }
 const HIP = 0.75, JUMP_SCALE = 0.6, REST: Act = { k: "idle", t: 0, dur: 1e9 };   // JUMP_SCALE: nhảy thấp hơn trong ván để đầu không vượt khung hình
 const LOWPTS: [number, number, number][] = [[0, 1.7, 0.1], [0, 0.75, -0.25], [0, 1.3, -0.25]];
 const _v = new THREE.Vector3();
@@ -58,12 +61,21 @@ export function makeLive(L: ReturnType<typeof lookOf>, gid: GunId, mounted = fal
 function pickAct(v: Live): Act {
   const after = v.last === "shoot" || v.last === "runshoot";
   let k: K;
+  if (v.melee) { k = v.last === "idle" ? "run" : "idle"; return { k, t: 0, dur: rnd(1.5, 2.5) }; }
   if (after && Math.random() < 0.45) k = "reload";
   else { const pool: K[] = v.trail != null ? ["shoot", "shoot", "shoot", "runshoot", "runshoot", "run", ...(v.mounted ? [] : ["roll" as K]), "idle"] : ["run", "run", "runshoot", "shoot", "shoot", "jump", "runjump", ...(v.mounted ? [] : ["roll" as K]), "idle"]; do k = pool[Math.floor(Math.random() * pool.length)]; while (k === v.last); }   // có vệt đạn: bắn nhiều hơn để thấy rõ vệt + tia lửa
   v.last = k;
   const rl = Math.min(2.2, GUNS.find((q) => q.id === v.gid)!.reload);
   const dur = k === "idle" ? rnd(0.8, 1.5) : k === "run" ? rnd(2, 3.2) : k === "shoot" ? rnd(1.8, 2.6) : k === "runshoot" ? rnd(2, 3) : k === "reload" ? rl : k === "roll" ? ROLL_T : v.mounted ? 0.615 : 0.8;   // nhảy: 2·5.6/14 = 0,8 s như trong ván
   return { k, t: 0, dur };
+}
+/** Cho nhân vật cầm vũ khí cận chiến (cùng cách gắn như trong ván — gameplay/meleeView.ts). */
+function holdMelee(v: Live, type: number, k: number) {
+  const elbow = v.s.armR.userData.elbow as THREE.Object3D | undefined; if (!elbow) return;
+  v.g.updateMatrixWorld(true);
+  const w = buildMelee(type, k), sc = elbow.getWorldScale(new THREE.Vector3()).x;
+  w.scale.setScalar(1 / sc); w.position.set(0, -5.5 * PX, 0); w.rotation.set(Math.PI / 2, 0, 0); elbow.add(w);
+  v.rig.holder.visible = false; v.melee = true; for (const s of Object.values(v.rig.slung)) s!.visible = false; v.trail = undefined;   // không bắn vệt đạn khi cầm vũ khí cận chiến
 }
 /** Một khung hình: chọn / kết thúc hành động, đặt chân + thân + tay giống animateCrew / poseMe (characters.ts), tay cầm súng qua poseFull. Trả về độ cao nhảy (cho bóng dưới chân). */
 function stepLive(v: Live, dt: number, t: number, paused: boolean): number {
@@ -264,12 +276,15 @@ export function createAvatarView(view: HTMLElement, cv: HTMLCanvasElement, opts:
     const heldGun: GunId = GUN_OF[slot] ?? ([...picks].reverse().map((i) => GUN_OF[i.slot]).find(Boolean) as GunId | undefined) ?? "rifle";
     const wantHorse = !closeUp && picks.some((i) => i.slot === "horse");   // đã chọn thử ngựa thì giữ nhân vật ngồi trên ngựa khi xem mục khác
     const put = (g: THREE.Group, mounted: boolean, lv: Live | null = null, hl: HorseLive | null = null) => { live = lv; horse?.dispose(); horse = hl; shadow.position.z = mounted ? 0.35 : 0; if (avatar) { pivot.remove(avatar); disposeGroup(avatar); } avatar = g; pivot.add(g); frame(mounted); };
-    const standing = () => { const lv = makeLive(L, heldGun); put(lv.g, false, lv); };   // người đứng: dáng + hoạt ảnh góc thứ ba như trong ván
+    // đang ở mục vũ khí cận chiến: cầm món đang xem thử, không thì món đang trang bị (bỏ trang bị = mẫu mặc định)
+    const mi = (MELEE_SLOTS as readonly string[]).indexOf(slot), tried = picks.find((i) => i.slot === slot)?.look;
+    const withMelee = (lv: Live) => { if (mi >= 0) holdMelee(lv, mi, tried?.t === "melee" ? tried.k : L.melee?.[mi] ?? 0); return lv; };
+    const standing = () => { const lv = withMelee(makeLive(L, heldGun)); put(lv.g, false, lv); };   // người đứng: dáng + hoạt ảnh góc thứ ba như trong ván
     if (slot !== "horse" && !wantHorse) { standing(); return; }
     // xem thử ngựa (nguyên con, kể cả bộ giáp): nhân vật NGỒI TRÊN NGỰA THẬT — ngựa phi, nhảy; người cầm súng đúng dáng góc thứ ba, vừa cưỡi vừa bắn
     const mount = (): boolean => {
       const hl = makeHorseLive(L.horse, L.saddle, L.horseSet); if (!hl) return false;
-      const lv = makeLive(L, heldGun, true), root = new THREE.Group(); root.add(hl.root, lv.g);
+      const lv = withMelee(makeLive(L, heldGun, true)), root = new THREE.Group(); root.add(hl.root, lv.g);
       put(root, true, lv, hl); return true;
     };
     if (!mount()) { standing(); void horseRigReady().then((ok) => { if (ok && my === seq) mount(); }); }   // mô hình ngựa chưa nạp xong: hiện tạm người đứng, nạp xong thì lên ngựa
@@ -296,7 +311,7 @@ export function createAvatarView(view: HTMLElement, cv: HTMLCanvasElement, opts:
   cv.addEventListener("pointerleave", (e) => { if (e.pointerType !== "touch" && drag < 0) resume(); });   // rê chuột ra khỏi nhân vật → tiếp tục chạy / nhảy / bắn
   let raf = 0, last = performance.now();
   const loop = (now: number) => { raf = requestAnimationFrame(loop); const dt = Math.min(0.05, (now - last) / 1e3); last = now; idle += dt; if (live) {
-      const jy = stepLive(live, dt, now / 1e3, paused || closeUp || !acting), k = 1 - Math.min(0.45, jy * 0.7);
+      const jy = stepLive(live, dt, now / 1e3, paused || closeUp || !acting), k = 1 - Math.min(0.45, jy * 0.7); if (live.melee) { for (const s of Object.values(live.rig.slung)) s!.visible = false; live.s.armR.rotation.set(-0.5, 0, -0.1); live.s.armL.rotation.set(0, 0, 0.08); for (const [a, x] of [[live.s.armR, -0.5], [live.s.armL, -0.15]] as const) (a.userData.elbow as THREE.Object3D | undefined)?.rotation.set(x, 0, 0); }
       if (stage && live.act.k === "idle") presentPose(live.rig, live.gid, live.s.armL, live.s.armR);
       if (horse && avatar) { live.g.position.y += horse.step(dt, now / 1e3, live.spd, live.jumping, live.vy); avatar.position.y = jy; shadow.scale.set(1.7 * k, 3.6 * k, 1); }   // ngựa theo nhịp phi / nhảy; người ngồi đúng yên
       else shadow.scale.setScalar(k);
