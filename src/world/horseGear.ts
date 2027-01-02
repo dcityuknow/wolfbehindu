@@ -233,7 +233,7 @@ export function buildGear(o: Opts): Gear {
 
   // mắt: ngọc lửa + sprite sáng (sprite dựng ở dưới)
   const eR = mean(eyesR), eL = mean(eyesL);
-  for (const [e, sgn] of [[eR, 1], [eL, -1]] as [V3, number][]) { const pe = vadd(e, [sgn * 3.6, 0.8, 0.5]); D.octa(pe, 1.5, K(PAL.glow, 0.15), FX ? EYE_E : undefined, 0.93); }
+  // (mắt thật + lửa mắt nằm ở horseSkin.buildEyes)
 
   // sừng / gạc / mão / mào (kiểu đầu theo set)
   const hs = S.head, HORN = PAL.horn; let crestFins = false;
@@ -354,6 +354,17 @@ export function buildGear(o: Opts): Gear {
   /* ───── mắt phát sáng + ánh lửa dưới bốn móng (không có vòng sáng) ───── */
   const eyeMat = new THREE.SpriteMaterial({ map: glowTex(), color: S.glow, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }); disposables.push(eyeMat);
   const eyeR = new THREE.Sprite(eyeMat), eyeL = new THREE.Sprite(eyeMat); eyeR.visible = FX && eyesR.length > 0; eyeL.visible = FX && eyesL.length > 0; holder.add(eyeR, eyeL);
+  // mắt rực lửa theo màu bộ giáp (lưới mắt dựng sẵn trong horses.ts)
+  const eyeM = (mesh.getObjectByName("eye") as THREE.Mesh | undefined)?.material as THREE.MeshStandardMaterial | undefined;
+  const fireO = mesh.getObjectByName("eyefire") as THREE.Mesh | undefined, glintO = mesh.getObjectByName("glint");
+  if (FX && eyeM && fireO && glintO) {
+    eyeM.emissive.copy(PAL.glow); eyeM.emissiveIntensity = 2.4; fireO.visible = true; glintO.visible = false;
+    (fireO.material as THREE.MeshBasicMaterial).color.copy(PAL.glow).multiplyScalar(1.5);
+    const lidM = (mesh.getObjectByName("lid") as THREE.Mesh).material as THREE.MeshStandardMaterial, lidC = lidM.color.getHex();
+    lidM.color.setHex(0x17131a);
+    const pop = mesh.userData.eyePop as { value: number }; pop.value = 2.8;
+    disposables.push({ dispose() { pop.value = 0; lidM.color.setHex(lidC); eyeM.emissive.setHex(0); fireO.visible = false; glintO.visible = true; } });
+  }
   const hoofV = hoofAnchors.map((p) => nearest(vadd(p, [0, 2, 0]))), hoofGlow: THREE.Mesh[] = [];
   if (FX) {
     const pg = new THREE.PlaneGeometry(1, 1); pg.rotateX(-Math.PI / 2); disposables.push(pg);

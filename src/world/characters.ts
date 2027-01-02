@@ -1,3 +1,4 @@
+import { bossRadius } from "../gameplay/awakeState";
 import { t } from "../i18n";
 import { silenceHatFx } from "./hatFx";
 import * as THREE from "three";
@@ -22,9 +23,11 @@ import { applyLooks, skinsFor } from "../profile/apply";
 import { tickGhost } from "./ghostFx";
 
 /** Người lính voxel (soldier.ts): quân phục rằn ri riêng cho từng người, băng tay màu nhận diện, nhãn tên phía trên đầu. */
+/** Trong trận không đeo ba lô — ba lô chỉ là trang trí cho cảnh nhảy dù / sảnh. */
+const matchDef = (i: number) => ({ ...defOf(SQUAD[i]), pack: undefined });
 export function makeCrew(i: number) {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
-  const { g, armL, armR, legL, legR, hip, head, face } = buildSoldier(defOf(SQUAD[i]), mat, COLORS[i]);
+  const { g, armL, armR, legL, legR, hip, head, face } = buildSoldier(matchDef(i), mat, COLORS[i]);
   const c = document.createElement("canvas"); c.width = 128; c.height = 32; const x = c.getContext("2d")!;
   x.font = "bold 22px system-ui"; x.textAlign = "center"; x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(4, 3, 120, 26); x.fillStyle = "#fff"; const label = NET.named.has(i) ? NAMES[i] : i === G.slot ? NAMES[0] : i === 0 ? "Alpha" : NAMES[i]; let fs = 22; for (; fs > 11; fs--) { x.font = "bold " + fs + "px system-ui"; if (x.measureText(label).width <= 112) break; } x.fillText(label, 64, 24);   // nhãn: "Bạn" luôn là lính của CHÍNH MÌNH (PvP: slot của tôi có thể ≠ 0)
   const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true })); tag.scale.set(0.95, 0.24, 1); tag.position.y = 2.25; tag.renderOrder = 5; g.add(tag);
@@ -43,7 +46,7 @@ applyLooks();   // ngoại hình từ hồ sơ (khách / ví) + skin Bot ngẫu 
 export const entities: Entity[] = Array.from({ length: PLAYERS }, (_, i) => {
   const g = makeCrew(i); g.visible = false;
   const gid = i === G.slot ? GUNS[W.cur].id : BOT_GUNS[(i - 1 + (i < G.slot ? 1 : 0)) % BOT_GUNS.length]; g.userData.gunId = gid;
-  attachGun(g, gid, true, defOf(SQUAD[i]).pack ? -0.30 : -0.16, skinsFor(i));   // CẢ 11 người dùng giá súng đầy đủ + poseFull (tay phải ôm báng, tay trái đỡ ốp tay) — cùng tư thế như cảnh intro
+  attachGun(g, gid, true, matchDef(i).pack ? -0.30 : -0.16, skinsFor(i));   // CẢ 11 người dùng giá súng đầy đủ + poseFull (tay phải ôm báng, tay trái đỡ ốp tay) — cùng tư thế như cảnh intro
   return { i, g, x: 0, z: 0, rot: 0, vy: 0, y: 0, dead: false, out: false, wait: 0, tx: 0, tz: 0, seat: -1, px: NaN, pz: NaN, hp: COMBAT.botHp, stun: 0, aim: 0, pitch: 0, kick: 0, rel: 0, flash: 0 };
 });
 export const bodies: Body[] = [];
@@ -52,7 +55,7 @@ export function rebuildOne(e: Entity) {
   const old = e.g, vis = old.visible, gid = (old.userData.gunId ?? (e.i === G.slot ? GUNS[W.cur].id : BOT_GUNS[Math.max(0, e.i - 1) % BOT_GUNS.length])) as GunId;
   scene.remove(old);
   const g = makeCrew(e.i); g.visible = vis; g.position.copy(old.position); g.rotation.y = old.rotation.y; g.userData.gunId = gid;
-  attachGun(g, gid, true, defOf(SQUAD[e.i]).pack ? -0.30 : -0.16, skinsFor(e.i));
+  attachGun(g, gid, true, matchDef(e.i).pack ? -0.30 : -0.16, skinsFor(e.i));
   e.g = g;
 }
 export function rebuildCrew() { for (const e of entities) rebuildOne(e); }
@@ -109,7 +112,7 @@ export function ownCorpse(): Body {
   b.x = e.x; b.z = e.z;
   if (b.pose === undefined) { const u = e.g.userData; b.pose = (u.downPose ?? pickPose()) as number; b.yaw = (u.downYaw ?? (Math.random() - 0.5) * 1.2) as number;   // cùng tư thế với lúc avatar gục xuống
     bloodPool(e.x, e.z, e.rot, 1.1); }
-  layDown(b.g, e.x, e.z, e.rot, b.pose, b.yaw!, !!defOf(SQUAD[e.i]).pack);
+  layDown(b.g, e.x, e.z, e.rot, b.pose, b.yaw!, !!matchDef(e.i).pack);
   b.g.userData.face?.(2 + (b.pose % 3));   // mặt người chết: nhắm mắt há miệng / mắt chữ X lè lưỡi / trợn mắt kinh hoàng
   return b;
 }
@@ -117,7 +120,7 @@ export function ownCorpse(): Body {
 export function startOwnDeath() {
   const e = entities[G.slot], u = e.g.userData;
   for (const m of u.mats as THREE.Material[]) { m.transparent = false; m.opacity = 1; }   // (markDead đã làm mờ thành hồn ma — đang diễn cảnh chết thì phải đặc)
-  const r = beginPlayerDying(e, !!defOf(SQUAD[e.i]).pack);
+  const r = beginPlayerDying(e, !!matchDef(e.i).pack);
   const b = bodies.find((x) => x.own); if (b) { b.pose = u.downPose; b.yaw = u.downYaw; }
   return r;
 }
@@ -129,7 +132,7 @@ export function restoreAvatar() {
 /** Ngã xuống (ngất / chết): chọn tư thế ngẫu nhiên, bỏ súng. Gọi mỗi khung hình khi còn ngất để giữ đúng chỗ. */
 export function layEntity(e: Entity) {
   const u = e.g.userData; if (u.downPose === undefined) { u.downPose = pickPose(); u.downYaw = (Math.random() - 0.5) * 1.2; }
-  layDown(e.g, e.x, e.z, e.rot, u.downPose, u.downYaw, !!defOf(SQUAD[e.i]).pack);
+  layDown(e.g, e.x, e.z, e.rot, u.downPose, u.downYaw, !!matchDef(e.i).pack);
   u.face?.(e.dead ? 2 + (u.downPose % 3) : 5);   // chết: biểu cảm chết · ngất: nhắm mắt
 }
 /** Hết ngất: đứng dậy. */
@@ -148,7 +151,7 @@ export function markDead(i: number, toast: (m: string) => void) {
     if (G.phase === "play" && e.g.visible && e.seat < 0) {   // đang giao tranh và có người nhìn thấy: giật theo vùng trúng → khuỵu quỳ → gục (ngửa / sấp / nghiêng), súng rời tay, rồi máu loang
       const info = lh && performance.now() - lh.at < 600 ? lh.info : defaultHit(e, me());
       u.tag.visible = false;
-      beginDying(e.g, { x: e.x, y: e.y, z: e.z, rot: e.rot, pack: !!defOf(SQUAD[e.i]).pack, info, land: () => bloodPool(e.x, e.z, e.rot, 1), done: () => gray(e.g) });
+      beginDying(e.g, { x: e.x, y: e.y, z: e.z, rot: e.rot, pack: !!matchDef(e.i).pack, info, land: () => bloodPool(e.x, e.z, e.rot, 1), done: () => gray(e.g) });
     } else { layEntity(e); gray(e.g); bloodPool(e.x, e.z, e.rot, 1); }   // chết khi không ai thấy (họp, tải ván…): nằm ngay, không cần diễn
     bodies.push({ x: e.x, z: e.z, g: e.g });
   }
@@ -311,9 +314,10 @@ export function separate() {
       const a = live[i], b = live[j], pa = pinned(a), pb = pinned(b);
       if ((pa && pb) || Math.abs(a.y - b.y) > 1) continue;
       let dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);
-      if (d >= BODY_R) continue;
+      const ra = bossRadius(a.i), rb = bossRadius(b.i), R = BODY_R + ra + rb;   // spy thức tỉnh khổng lồ: đẩy người khác ra, bản thân không bị đẩy
+      if (d >= R) continue;
       if (d < 1e-4) { dx = 1; dz = 0; d = 1; }
-      const p = BODY_R - d, nx = dx / d, nz = dz / d, wa = pa ? 0 : pb ? 1 : 0.5;
+      const p = R - d, nx = dx / d, nz = dz / d, wa = pa ? 0 : pb ? 1 : ra ? 0 : rb ? 1 : 0.5;
       a.x -= nx * p * wa; a.z -= nz * p * wa; b.x += nx * p * (1 - wa); b.z += nz * p * (1 - wa);
     }
     for (const e of live) if (e.seat < 0 && !netDriven(e.i) && !(e.i === G.slot && MV.riding) && !isRiding(e.i)) collide(e);

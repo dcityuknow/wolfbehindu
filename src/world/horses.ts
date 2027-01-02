@@ -25,7 +25,7 @@ import { toast } from "../ui/dom";
 import { locale } from "../i18n";
 import type { HorseCoatLook, HorseSetLook, SaddleLook } from "../profile/types";
 import { buildGear, type Gear } from "./horseGear";
-import { smoothHorse, injectCoat, leatherMap, buildHair } from "./horseSkin";
+import { smoothHorse, injectCoat, leatherMap, buildHair, buildHooves, buildEyes } from "./horseSkin";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
 /**
@@ -37,7 +37,7 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
  * Bộ não: đứng yên → gặm cỏ / đi / nước kiệu / thỉnh thoảng phi, tự tránh nước, cây, nhà, dốc quá 1 khối. Chỉnh ở HORSE và COATS.
  */
 export const HORSE = {
-  count: 22, minGap: 38, roam: 34, walk: 1.5, trot: 3.8, gallop: 8, scale: 0.0115, drawDist: 320,
+  count: 22, minGap: 38, roam: 34, walk: 1.5, trot: 3.8, gallop: 8, scale: 0.0115, size: 1.18, drawDist: 320,
   hp: 140,           // máu ngựa: trúng đạn / lựu đạn mất máu, hết máu thì ngã chết
   bleedDps: 1,       // máu mất mỗi giây khi còn đang chảy máu (vết thương)
   tameTime: 1.6,     // giây thu phục (bấm E gần ngựa hoang)
@@ -132,11 +132,11 @@ function paint(geo: THREE.BufferGeometry, R: Rig, c: Coat, seed: number) {
     else if (c.dapple) t.lerp(t2.setHex(c.dapple), THREE.MathUtils.smoothstep(vn(x / 9, y / 9, z / 9, seed), 0.52, 0.72));   // đốm tròn nhỏ
     else if (((c.body >> 8) & 255) > 180) t.multiplyScalar(1 - 0.22 * THREE.MathUtils.smoothstep(vn(x / 11, y / 11, z / 11, seed), 0.5, 0.75));
     if (c.legs !== undefined) t.lerp(t2.setHex(c.legs), low);
-    const hex = [0, c.hoof, c.muzzle, c.mane, c.light, 0x050505];
+    const hex = [0, c.hoof, c.muzzle, c.mane, c.light, new THREE.Color(c.body).multiplyScalar(0.55).getHex()];   // quanh mắt: da sẫm, mắt là lưới riêng
     let r = 0, g = 0, b = 0, sum = 0;
     for (let k = 0; k < 6; k++) {
       const w = Wt[i * 6 + k] ** 3; if (!w) continue;
-      const q = k === 0 ? t : t2.setHex(hex[k]);
+      const q = k === 0 ? t : t2.setHex(k === 4 && geo.attributes.aRest.getZ(i) < -95 ? c.mane : hex[k]);   // chóp đuôi cùng màu đuôi
       r += q.r * w; g += q.g * w; b += q.b * w; sum += w;
     }
     const j = (1 + (vn(x / 16, y / 16, z / 16, seed + 4) - 0.5) * 0.14) / sum;   // loang sáng tối nhẹ
@@ -148,6 +148,21 @@ function paint(geo: THREE.BufferGeometry, R: Rig, c: Coat, seed: number) {
 // độ lệch chạm đất theo biên độ a (đo sẵn: trung bình đáy mô hình qua 15 khung; đơn vị mô hình)
 const YOFF_A = [0, 0.2, 0.4, 0.55, 0.7, 1], YOFF_V = [24.1, 22.5, 19.0, 16.3, 13.6, 7.5];
 function yOff(a: number) { for (let i = 1; i < YOFF_A.length; i++) if (a <= YOFF_A[i]) return THREE.MathUtils.lerp(YOFF_V[i - 1], YOFF_V[i], (a - YOFF_A[i - 1]) / (YOFF_A[i] - YOFF_A[i - 1])); return YOFF_V[YOFF_V.length - 1]; }
+
+/** Lưng ngựa chỗ đặt yên cao / thấp hơn lúc đứng bao nhiêu (m) ở đúng khung hình này — yên + người cưỡi bám theo, không lún vào thân. */
+let backCache: { v: number[]; stand: number } | null = null;
+function backLift(mesh: THREE.Mesh) {
+  const g = RIG!.geo, P = g.attributes.position, MP = g.morphAttributes.position, inf = mesh.morphTargetInfluences!;
+  if (!backCache) {   // các đỉnh sống lưng dưới yên (yên ở z = 0 của gốc ⇔ z = -25 trên mô hình)
+    const R = g.attributes.aRest, near: number[] = [];
+    for (let i = 0; i < R.count; i++) if (Math.abs(R.getX(i)) < 9 && Math.abs(R.getZ(i) + 25) < 22 && R.getY(i) > 70) near.push(i);
+    const top = Math.max(...near.map((i) => R.getY(i))), v = near.filter((i) => R.getY(i) > top - 7);
+    backCache = { v, stand: (v.reduce((t, i) => t + R.getY(i), 0) / v.length) * HORSE.scale - yOff(0) * HORSE.scale };
+  }
+  let sum = 0;
+  for (const i of backCache.v) { let y = P.getY(i); for (let k = 0; k < MP.length; k++) if (inf[k]) y += inf[k] * MP[k].getY(i); sum += y; }
+  return (sum / backCache.v.length) * HORSE.scale + mesh.position.y - backCache.stand;
+}
 
 function makeHorse(R: Rig, c: Coat, seed: number) {
   const geo = R.geo.clone(); paint(geo, R, c, seed);
@@ -164,7 +179,7 @@ function makeHorse(R: Rig, c: Coat, seed: number) {
   };
   m.customProgramCacheKey = () => "horseCoatFrost2";
   const mesh = new THREE.Mesh(geo, m); mesh.castShadow = true; mesh.receiveShadow = true; mesh.scale.setScalar(HORSE.scale); mesh.frustumCulled = false;   // morph + shader làm bounding sphere sai → tắt culling (chỉ 11 con)
-  const root = new THREE.Group(); root.rotation.order = "YXZ"; root.add(mesh);
+  const root = new THREE.Group(); root.rotation.order = "YXZ"; root.add(mesh); root.scale.setScalar(HORSE.size);   // lưng ≈ 1,65 m cho cân với người
   const hm = new THREE.MeshStandardMaterial({ color: c.mane, vertexColors: true, roughness: 0.45, side: THREE.DoubleSide });
   hm.onBeforeCompile = (sh) => {
     sh.uniforms.uGraze = uGraze;
@@ -176,6 +191,33 @@ function makeHorse(R: Rig, c: Coat, seed: number) {
   hm.customProgramCacheKey = () => "horseHair1";
   const hair = new THREE.Mesh(buildHair(R.geo, R.cat), hm); hair.name = "hair"; hair.frustumCulled = false;
   hair.morphTargetInfluences = mesh.morphTargetInfluences; hair.morphTargetDictionary = mesh.morphTargetDictionary; mesh.add(hair);
+  const EG = buildEyes(R.geo, R.cat), uT = { value: 0 }, uPop = { value: 0 }, DS = THREE.DoubleSide;
+  mesh.userData.eyePop = uPop;   // giáp đầu dày: đẩy mắt nổi ra
+  for (const [name, g, m] of [
+    ["eye", EG.eye, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.08, side: DS })],
+    ["lid", EG.lid, new THREE.MeshStandardMaterial({ vertexColors: true, color: c.body, roughness: 0.6, side: DS })],
+    ["glint", EG.glint, new THREE.MeshBasicMaterial({ color: 0xffffff, side: DS })],
+    ["eyefire", EG.fire, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: DS })],
+  ] as const) {
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uGraze = uGraze; sh.uniforms.uT = uT; sh.uniforms.uPop = uPop;
+      sh.vertexShader = "uniform float uGraze, uT, uPop;\n" + sh.vertexShader.replace("#include <morphtarget_vertex>", `#include <morphtarget_vertex>
+        transformed.x += sign(position.x) * uPop;
+        ${name === "eyefire" ? "{ float k = 1.0 - color.r / 0.55; transformed.y += sin(uT * 11.0 + transformed.z * 0.45 + transformed.x) * 1.8 * k; transformed.z += sin(uT * 7.0 + transformed.y * 0.6) * k; }" : ""}
+        { float w = smoothstep(40.0, 95.0, transformed.z) * smoothstep(112.0, 128.0, transformed.y), cs = cos(uGraze * w), sn = sin(uGraze * w);
+          vec2 d = vec2(transformed.y - 125.0, transformed.z - 45.0);
+          transformed.y = 125.0 + d.x * cs - d.y * sn; transformed.z = 45.0 + d.x * sn + d.y * cs; }`);
+    };
+    m.customProgramCacheKey = () => "horseEye-" + name;
+    const e = new THREE.Mesh(g, m); e.name = name; e.frustumCulled = false; e.visible = name !== "eyefire";
+    if (name === "eyefire") e.onBeforeRender = () => { uT.value = performance.now() / 1000; };
+    e.morphTargetInfluences = mesh.morphTargetInfluences; e.morphTargetDictionary = mesh.morphTargetDictionary; mesh.add(e);
+  }
+  const HG = buildHooves(R.geo, R.cat);
+  for (const [name, g, color, rough] of [["hoof", HG.hoof, c.hoof, 0.32], ["feather", HG.feather, c.legs ?? c.body, 0.55]] as const) {
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: new THREE.Color(color).lerp(new THREE.Color(0x8a7a68), name === "hoof" ? 0.45 : 0), vertexColors: true, roughness: rough, side: THREE.DoubleSide }));
+    m.name = name; m.frustumCulled = false; m.morphTargetInfluences = mesh.morphTargetInfluences; m.morphTargetDictionary = mesh.morphTargetDictionary; mesh.add(m);
+  }
   // yên ngựa (chỉ hiện sau khi thu phục): đệm đỏ + yên da + bàn đạp
   const saddle = new THREE.Group(), sm = (c: number) => { const mt = new THREE.MeshStandardMaterial({ color: c, roughness: 0.62, map: leatherMap, bumpMap: leatherMap, bumpScale: 0.6 }); mt.onBeforeCompile = (sh) => injectFrost(sh, uF, 14, 0.4); mt.customProgramCacheKey = () => "saddleFrost1"; return mt; };
   const sb = (w: number, h: number, d: number, x: number, y: number, z: number, c: number) => { const b = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 3, Math.min(w, h, d) * 0.45), sm(c)); b.userData.orig = c;
@@ -333,7 +375,7 @@ const V = new THREE.Vector3(), V2 = new THREE.Vector3(), AMP = [0, 0, 0.4, 0.72,
 const ease = (u: number) => u * u * (3 - 2 * u);
 const lerpN = THREE.MathUtils.lerp, clampN = THREE.MathUtils.clamp;
 const vi = () => locale.lang === "vi";
-export const RIDE_Y = 0.9;   // người chơi (gốc ở chân) ngồi TRÊN yên: hông cao hơn lưng ngựa (đã đo: lưng ≈ 1,4 m) để chân vắt ra ngoài thân, không lẫn vào ngựa
+export const RIDE_Y = 0.9 + 1.4 * (HORSE.size - 1);   // người chơi (gốc ở chân) ngồi TRÊN yên: hông cao hơn lưng ngựa (đã đo: lưng ≈ 1,4 m) để chân vắt ra ngoài thân, không lẫn vào ngựa
 const near60 = (h: Horse) => { const m = me(); return Math.hypot(m.x - h.x, m.z - h.z) < 60; };
 
 
@@ -394,7 +436,7 @@ export function horseRay(o: THREE.Vector3, d: THREE.Vector3, max: number): { t: 
     if (h.dead || !h.root.visible || h.rider) continue;
     const sn = Math.sin(h.rot), cs = Math.cos(h.rot);
     BODY_SPH.forEach(([f, y, r], k) => {
-      const t = raySphere(o, d, h.x + sn * f, h.y + y, h.z + cs * f, r, best ? best.t : max);
+      const K = HORSE.size, t = raySphere(o, d, h.x + sn * f * K, h.y + y * K, h.z + cs * f * K, r * K, best ? best.t : max);
       if (t >= 0 && (!best || t < best.t)) best = { t, h, head: k >= 4 };
     });
   }
@@ -412,6 +454,19 @@ export function hitHorse(h: Horse, dmg: number, p: THREE.Vector3) {
   if (h.hp <= 0) return void killHorse(h);
   if (h.neighCd <= 0) { say(h, Math.random() < 0.7 ? "squeal" : "whinny", 1); h.neighCd = 1.2; }   // trúng đạn: hí thét đau
   if (!h.tamed && !h.rider) panic(h);
+}
+/** Các con ngựa nằm trong tầm chém `reach`, góc `arc` (cos) quanh hướng `yaw` từ người ở (x, y, z). Như đạn: không tính con đang có người cưỡi. */
+export function meleeHorses(x: number, y: number, z: number, yaw: number, reach: number, arc: number): { h: Horse; p: THREE.Vector3 }[] {
+  const out: { h: Horse; p: THREE.Vector3 }[] = [], K = HORSE.size, fx = Math.sin(yaw), fz = Math.cos(yaw);
+  for (const h of HORSES) {
+    if (h.dead || h.rider || !h.root.visible || Math.abs(h.y - y) > 2.2) continue;
+    for (const a of [-0.65 * K, 0, 0.65 * K]) {   // đầu / thân / mông: trúng phần nào trong tầm cũng tính (một lần mỗi con)
+      const px = h.x + Math.sin(h.rot) * a, pz = h.z + Math.cos(h.rot) * a, dx = px - x, dz = pz - z, d = Math.hypot(dx, dz);
+      if (d - 0.42 * K > reach || (d > 0.9 && (dx * fx + dz * fz) / d < arc)) continue;
+      out.push({ h, p: new THREE.Vector3(px, h.y + 1.1 * K, pz) }); break;
+    }
+  }
+  return out;
 }
 /** Lựu đạn nổ: ngựa trong bán kính mất máu theo khoảng cách (như người), bị hất ra. */
 export function blastHorses(p: THREE.Vector3, radius: number, dmgMax: number) {
@@ -483,6 +538,9 @@ function styleWith(h: Horse, L: LookData) {
   else if (orig && RIG) paint(h.mesh.geometry as THREE.BufferGeometry, RIG, orig, h.seed);
   (h.mesh.geometry.attributes.color as THREE.BufferAttribute).needsUpdate = true;
   ((h.mesh.getObjectByName("hair") as THREE.Mesh).material as THREE.MeshStandardMaterial).color.setHex(L.horse?.mane ?? orig?.mane ?? 0x15100c);
+  const tint = (n: string, v: number) => ((h.mesh.getObjectByName(n) as THREE.Mesh).material as THREE.MeshStandardMaterial).color.setHex(v);
+  tint("hoof", new THREE.Color(L.horse?.hoof ?? orig?.hoof ?? 0x2a2018).lerp(new THREE.Color(0x8a7a68), 0.45).getHex()); tint("feather", L.horse?.legs ?? L.horse?.body ?? orig?.legs ?? orig?.body ?? 0x3a2a1c);
+  tint("lid", L.horse?.body ?? orig?.body ?? 0x6a4a30);
   paintSaddle(h.saddle, L.saddle);
   if (h.gear) { h.gear.dispose(); h.gear = undefined; }   // bộ giáp ngựa (đầu / ngực / lưng / chân + yên + hào quang) — chỉ trên con ngựa bạn thu phục
   if (L.horseSet && RIG) h.gear = buildGear({ geo: RIG.geo, cat: RIG.cat, S: L.horseSet, saddle: h.saddle, uGraze: h.uGraze, mesh: h.mesh, parent: h.root, scale: HORSE.scale });
@@ -577,7 +635,20 @@ function seatRider(g: THREE.Object3D, h: Horse, yaw: number, lift: number) {
   TILTED.add(g);
 }
 /** Ngựa đi từ (h.x,h.z) tới (nx,nz) được không. Đang bay: leo được bậc cao hơn theo độ cao thật, và bay qua vật cản nhỏ khi đã cách mặt đất > 0,4 m. */
+/** Độ lấn vào con ngựa khác (m) nếu h đứng ở (x, z): mỗi con = 3 hình tròn dọc thân. Cao hơn hẳn (đang nhảy qua) thì không tính. */
+function overlap(h: Horse, x: number, z: number) {
+  const K = HORSE.size, R2 = 0.84 * K, F = [-0.65 * K, 0, 0.65 * K];
+  let deep = 0;
+  for (const o of HORSES) {
+    if (o === h || o.dead || Math.abs(o.x - x) > 4 || Math.abs(o.z - z) > 4 || Math.abs(o.y - h.y) > 1.3) continue;
+    for (const a of F) for (const b of F) deep = Math.max(deep, R2 - Math.hypot(x + Math.sin(h.rot) * a - o.x - Math.sin(o.rot) * b, z + Math.cos(h.rot) * a - o.z - Math.cos(o.rot) * b));
+  }
+  return deep;
+}
+/** Bị con khác chặn: chỉ cấm bước LẤN SÂU THÊM — đang chồng sẵn (xoay người, đồng bộ mạng) vẫn lùi ra được. */
+const blockedByHorse = (h: Horse, nx: number, nz: number) => { const d = overlap(h, nx, nz); return d > 0.02 && d > overlap(h, h.x, h.z) + 0.001; };
 const can = (h: Horse, nx: number, nz: number) => {
+  if (blockedByHorse(h, nx, nz)) return false;
   if (!canStep(h.x, h.z, h.air ? h.y : groundAt(h.x, h.z), nx, nz) || H(Math.floor(nx), Math.floor(nz)) < 1) return false;
   const w = wallHit(nx, nz, 1.0);
   return !w || (h.air && h.y - groundAt(nx, nz) > 0.4 && jumpable(w));
@@ -661,7 +732,7 @@ export function rideStep(dt: number, vx: number, vz: number, l: number, yaw: num
   else rs = Math.min(rs, PLAYER_SPEED * 0.4) * 0.6;                                                           // đâm vào vật cản
   h.sp = rs;
   if (!h.air) hoofAcc += rs * dt; if (hoofAcc > 3) { hoofAcc = 0; sfx.hoof(clampN(0.5 + rs / maxV * 0.5, 0.4, 1)); }   // tiếng vó theo nhịp
-  m.x = h.x; m.z = h.z; m.y = h.y + RIDE_Y - 0.1 * h.a; m.vy = 0; m.px = m.x; m.pz = m.z;
+  m.x = h.x; m.z = h.z; m.y = h.y + RIDE_Y + backLift(h.mesh) * HORSE.size; m.vy = 0; m.px = m.x; m.pz = m.z;
   m.rot = yaw; m.legBack = false; m.legRot = m.rot + clampN(wrap(h.rot - m.rot), -1.2, 1.2);   // thân quay theo chuột (ngắm bắn), hông / chân theo hướng ngựa
 }
 
@@ -721,11 +792,11 @@ export function makeHorseLive(coat: HorseCoatLook | undefined, saddle: SaddleLoo
       inf[nT] = lerpN(1 - aa, 0, airK);
       p.uGraze.value = 0.07 * Math.sin(t * 0.8);
       const bob = moving ? Math.abs(Math.sin(clk / R.dur * Math.PI * 2 * 2)) : 0;
-      p.saddle.position.y = SADDLE_Y - 0.1 * a;
       p.root.rotation.set(airP, 0, 0);
       p.mesh.position.set(0, -lerpN(yOff(a), 0, airK) * HORSE.scale + bob * 0.03 * a, 25 * HORSE.scale);
+      const lift = backLift(p.mesh); p.saddle.position.y = SADDLE_Y + lift;
       gear?.update(dt, t, inf, p.uGraze.value);
-      return RIDE_Y - 0.1 * a + bob * 0.04 * a;
+      return RIDE_Y + lift * HORSE.size;
     },
     dispose() { gear?.dispose(); },
   };
@@ -794,7 +865,7 @@ export function updateHorses(dt: number, t: number) {
           h.sp += (want * go - h.sp) * Math.min(1, dt * 2.5);
           const nx = h.x + Math.sin(h.rot) * h.sp * dt, nz = h.z + Math.cos(h.rot) * h.sp * dt;
           const hit = pl && Math.hypot(pl.x - (nx + Math.sin(h.rot) * 1.5), pl.z - (nz + Math.cos(h.rot) * 1.5)) < 1.7;   // người chơi chắn đường → đứng lại
-          if (!hit && canStep(h.x, h.z, groundAt(h.x, h.z), nx, nz) && !wallNear(nx, nz, 1.0) && H(Math.floor(nx), Math.floor(nz)) >= 1) { h.x = nx; h.z = nz; }
+          if (!hit && !blockedByHorse(h, nx, nz) && canStep(h.x, h.z, groundAt(h.x, h.z), nx, nz) && !wallNear(nx, nz, 1.0) && H(Math.floor(nx), Math.floor(nz)) >= 1) { h.x = nx; h.z = nz; }
           else { h.st = 0; h.t = 1 + Math.random() * 2; }
         }
       }
@@ -838,23 +909,23 @@ export function updateHorses(dt: number, t: number) {
     for (let k = 0; k < nT; k++) inf[k] = lerpN(a * (vv[i0 * nT + k] * (1 - f) + vv[(i0 + 1) * nT + k] * f), k === 1 ? 1 : 0, h.airK);   // lúc nhảy: tư thế bốn chân duỗi (morph 1)
     inf[nT] = lerpN(1 - a, 0, h.airK);                                                                                                       // đứng yên = tư thế ĐỨNG (chân thẳng, đuôi cụp); chạy càng nhanh càng chuyển sang chu kỳ phi, đuôi bay lên
     h.uGraze.value = 1.15 * h.graze + 0.07 * Math.sin(t * 0.8 + h.seed) * (1 - h.graze) + 0.06 * h.graze * Math.sin(t * 4.5 + h.seed) + h.kick * 0.45;   // đứng: đầu gật nhẹ · gặm: cúi + nhai · trúng đạn: hất đầu
-    h.saddle.position.y = SADDLE_Y - 0.1 * h.a;
     // ── đặt mô hình: đáy chân chạm đất theo biên độ hiện tại ──
     h.root.position.set(h.x, h.y + Math.sin(h.kick * Math.PI) * 0.05, h.z); h.root.rotation.set(h.pitch + h.airP - h.kick * 0.1, h.rot, 0);
     h.mesh.position.set(0, -lerpN(yOff(h.a), 0, h.airK) * HORSE.scale + (moving ? Math.abs(Math.sin(h.clk / R.dur * Math.PI * 2 * 2)) * 0.03 * h.a : 0), 25 * HORSE.scale);
+    const lift = backLift(h.mesh); h.saddle.position.y = SADDLE_Y + lift;
     h.gear?.update(dt, t, inf, h.uGraze.value);   // giáp bám theo morph vừa tính + hạt hào quang
     // ── người cưỡi bám theo yên (mesh người đã được main.ts đặt trước đó → cập nhật lại độ cao) ──
-    if (h === ride && h.mt >= 1 && pl) { pl.y = h.y + RIDE_Y - 0.1 * h.a + (moving ? Math.abs(Math.sin(h.clk / R.dur * Math.PI * 2 * 2)) * 0.04 * h.a : 0); if (!pl.g.userData.posed) seatRider(pl.g, h, pl.g.rotation.y, pl.y - h.y); }
+    if (h === ride && h.mt >= 1 && pl) { pl.y = h.y + RIDE_Y + lift * HORSE.size; if (!pl.g.userData.posed) seatRider(pl.g, h, pl.g.rotation.y, pl.y - h.y); }
     // ── lính khác (bot máy này / bot + người máy khác) ngồi trên yên: ghi vào RID (characters.ts vẽ tư thế cưỡi) và bám theo ngựa ──
     { const rb = h === ride ? G.slot : pup ? (HTGT.get(hidx)?.[13] ?? -1) : h.bot;
       if (h.rider && rb >= 0 && rb !== G.slot) {
         RID.set(rb, h);
         const e = entities[rb];
         if (e && h.mt >= 1 && !isHuman(rb) && !e.dead && !e.out) {   // người thật máy khác: vị trí do bản tin của họ quyết định, chỉ bot mới bị ghim lên yên
-          e.x = h.x; e.z = h.z; e.y = h.y + RIDE_Y - 0.1 * h.a + (moving ? Math.abs(Math.sin(h.clk / R.dur * Math.PI * 2 * 2)) * 0.04 * h.a : 0); e.vy = 0; e.px = e.x; e.pz = e.z; e.rot = h.rot; e.legRot = h.rot;
+          e.x = h.x; e.z = h.z; e.y = h.y + RIDE_Y + lift * HORSE.size; e.vy = 0; e.px = e.x; e.pz = e.z; e.rot = h.rot; e.legRot = h.rot;
           seatRider(e.g, h, e.rot, e.y - h.y);   // main.ts đã đồng bộ mesh trước khi ngựa di chuyển ở khung này → đặt lại cho khớp
         }
-        else if (e && h.mt >= 1 && !e.dead && !e.out && !e.g.userData.posed) seatRider(e.g, h, e.g.rotation.y, RIDE_Y - 0.1 * h.a);   // người chơi khác
+        else if (e && h.mt >= 1 && !e.dead && !e.out && !e.g.userData.posed) seatRider(e.g, h, e.g.rotation.y, RIDE_Y + lift * HORSE.size);   // người chơi khác
       } else if (h === ride) RID.set(G.slot, h);
     }
   }
@@ -942,7 +1013,7 @@ export function botRideStep(e: Entity, h: Horse, dt: number, tx: number, tz: num
   }
   h.sp = rs;
   h.stk = go && !h.air && rs < PLAYER_SPEED * 0.5 ? h.stk + dt : Math.max(0, h.stk - dt * 2);
-  e.x = h.x; e.z = h.z; e.y = h.y + RIDE_Y - 0.1 * h.a; e.vy = 0; e.px = e.x; e.pz = e.z; e.rot = h.rot; e.legRot = h.rot; e.legBack = false;
+  e.x = h.x; e.z = h.z; e.y = h.y + RIDE_Y + backLift(h.mesh) * HORSE.size; e.vy = 0; e.px = e.x; e.pz = e.z; e.rot = h.rot; e.legRot = h.rot; e.legBack = false;
   if (!h.air) h.hf += rs * dt;
   if (h.hf > 3) { h.hf = 0; const d = Math.hypot(h.x - camera.position.x, h.z - camera.position.z); if (d < 45) sfx.hoof(clampN(0.5 + rs / maxV * 0.5, 0.4, 1) * clampN(1 - d / 45, 0.1, 1)); }   // tiếng vó nhỏ dần theo khoảng cách
 }

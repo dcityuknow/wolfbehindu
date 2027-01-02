@@ -77,7 +77,19 @@ const GUARD = [
   [[0, 0], [0.08, 0.04], [0.19, -0.03], [0.22, -0.1]], [[0, -0.02], [0.13, 0], [0.11, 0.1], [0.17, 0.18]],
 ];
 
-export function buildMelee(t: number, k = 0): THREE.Group {
+/** Dao găm (loại 3) là SONG DAO: trả về chuôi tay chính, kèm chuôi thứ hai là con tên "twin". Mặc định hai lưỡi bắt chéo chữ X (ảnh item);
+ *  khi cầm trên người thì MeleeAnimator / FpHand đặt "twin" vào tay trái. `single` = chỉ một lưỡi (đeo hông, kiếm khí bay). */
+export function buildMelee(t: number, k = 0, single = false): THREE.Group {
+  const g = buildBlade(t, k);
+  if (t === 3 && !single) {
+    const twin = buildBlade(t, k); twin.name = "twin";
+    twin.rotation.z = -TWIN_CROSS; twin.position.set(-Math.sin(TWIN_CROSS) * 0.24, 0.24 * (1 - Math.cos(TWIN_CROSS)), 0.04);   // xoay quanh điểm giữa lưỡi
+    g.add(twin);
+  }
+  return g;
+}
+export const TWIN_CROSS = 1.0;
+function buildBlade(t: number, k: number): THREE.Group {
   const [sc, gc, jc, lc] = PAL[(k + t * 3) % 8], g = new THREE.Group(), v = k % 4;
   const S = mat(sc, steel(k % 2 === 1), 1, 0.24), G = mat(gc, engrave(), 1, 0.34), L = mat(lc, wrap(), 0.1, 0.8);
   const J = mat(jc, null, 0.3, 0.08); J.emissive.set(jc); J.emissiveIntensity = k >= 6 ? 0.5 : 0.15;

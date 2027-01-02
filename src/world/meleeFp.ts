@@ -12,11 +12,12 @@ export class FpHand {
   private arm: THREE.Mesh;
   private socket = new THREE.Vector3();
   private time = 0;
-  constructor(host: THREE.Object3D, private type: number) {
+  /** `side` -1 = tay trái (dao thứ hai của song dao): gương của tay phải qua giữa màn hình. */
+  constructor(host: THREE.Object3D, private type: number, private side: 1 | -1 = 1) {
     const glove = new THREE.MeshStandardMaterial({ color: 0x343d2d, roughness: 0.75 });
     const dark = new THREE.MeshStandardMaterial({ color: 0x1b211a, roughness: 0.9 });
     const lph = buildLowPolyHand({ palm: glove, finger: glove, joint: dark, ring: dark });
-    frameHand(lph, new THREE.Vector3(0, 1, 0), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, 1), 0.092, true);
+    frameHand(lph, new THREE.Vector3(0, 1, 0), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, 1), 0.092, side > 0);
     lph.curl(0.85, 0.8);
     lph.root.updateMatrix();
     this.socket.set(0, 1.75, 0.6).applyMatrix4(lph.root.matrix);
@@ -33,6 +34,7 @@ export class FpHand {
     // hệ thân (+z trước) → hệ camera (-z trước); vũ khí nằm bên phải màn hình như súng
     G.set(G.x * 0.75 + 0.05, (G.y - 1.46) * 0.7 + Math.sin(this.time * 2) * 0.008 * Math.min(1, speed), -G.z * 0.7 - 0.34);
     A.z = -A.z; A.z -= 0.15; A.normalize();
+    G.x *= this.side; A.x *= this.side;
     X.set(0, -0.3, -1).addScaledVector(A, -(A.y * -0.3 + A.z * -1)).normalize();
     Z.crossVectors(X, A);
     w.quaternion.setFromRotationMatrix(M.makeBasis(X, A, Z));
@@ -42,7 +44,7 @@ export class FpHand {
     this.hand.quaternion.copy(w.quaternion); this.hand.scale.setScalar(S);
     this.hand.position.copy(G).sub(W.copy(this.socket).multiplyScalar(S).applyQuaternion(w.quaternion));
     this.arm.position.copy(this.hand.position);
-    W.copy(ELBOW).sub(this.hand.position); const len = W.length();
+    W.copy(ELBOW); W.x *= this.side; W.sub(this.hand.position); const len = W.length();
     this.arm.quaternion.setFromUnitVectors(UP, W.divideScalar(len)); this.arm.scale.set(1, len, 1);
   }
   dispose() {

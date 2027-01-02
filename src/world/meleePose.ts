@@ -400,7 +400,10 @@ export class MeleeAnimator {
     const armR = u.armR as THREE.Object3D, armL = u.armL as THREE.Object3D;
     undoBody(g);
     if (i.stowed) {   // lăn / bơi: đeo chéo sau lưng
-      w.position.set(0.18, 0.85, -0.2); w.quaternion.setFromEuler(_eu.set(0, 0, 0.55)); this.swinging = false; return;
+      w.position.set(0.18, 0.85, -0.2); w.quaternion.setFromEuler(_eu.set(0, 0, 0.55)); this.swinging = false;
+      const t2 = this.type === 3 ? w.getObjectByName("twin") : undefined;
+      if (t2) placeTwin(w, t2, _G.set(-0.18, 0.85, -0.2), _A.set(0.52, 0.85, 0), _v.set(0, 0, 1), grip.main);   // song dao: đeo chéo chữ X
+      return;
     }
     // trọng số phần thân dưới: đang ra đòn = đầy đủ, đang chạy thì để chân chạy
     const act = this.clip || (i.charge ?? 0) > 0 ? 1 : this.readyW;
@@ -428,6 +431,14 @@ export class MeleeAnimator {
 
     // hai tay nắm cán
     placeHand(armR, SH.r, G, _A, 1);
+    const twin = this.type === 3 ? w.getObjectByName("twin") : undefined;
+    if (twin) {   // SONG DAO: tay trái cầm dao thứ hai, đối xứng gương với tay phải (chém thành chữ X)
+      const G2 = _off.set(Math.min(-0.2, -G.x), G.y - 0.04, G.z), A2 = _free.set(-_A.x, _A.y, _A.z);
+      clampReach(G2, SH.l, REACH_MAX);
+      placeTwin(w, twin, G2, A2, _v.set(-this.edge.x, this.edge.y, this.edge.z), grip.main);
+      placeHand(armL, SH.l, G2, A2, 1);
+      return;
+    }
     const offPt = _off.copy(G).addScaledVector(_A, grip.off);
     const tooFar = THREE.MathUtils.clamp((offPt.distanceTo(SH.l) - 0.68) / 0.1, 0, 1), two = p.two * (1 - tooFar);
     const free = _free.set(-0.4, 0.98 - this.walkW * 0.12, 0.2 + Math.sin(this.ph) * 0.26 * this.walkW - p.tw * 0.16);
@@ -463,6 +474,12 @@ function orient(w: THREE.Object3D, G: THREE.Vector3, A: THREE.Vector3, edge: THR
   _x.normalize(); _z.crossVectors(_x, _y);
   w.quaternion.setFromRotationMatrix(_m.makeBasis(_x, _y, _z));
   w.position.copy(G).addScaledVector(A, -main);
+}
+/** Đặt dao tay trái (con của `w`) theo điểm nắm + hướng lưỡi trong hệ THÂN. */
+const _tw = new THREE.Object3D(), _inv = new THREE.Matrix4();
+function placeTwin(w: THREE.Object3D, twin: THREE.Object3D, G: THREE.Vector3, A: THREE.Vector3, edge: THREE.Vector3, main: number) {
+  orient(_tw, G, A, edge, main); _tw.updateMatrix(); w.updateMatrix();
+  _inv.copy(w.matrix).invert().multiply(_tw.matrix).decompose(twin.position, twin.quaternion, twin.scale);
 }
 const _want = V(), _got = V(), _aim = V(), _fa = V(), _face = V();
 /** IK: đưa ĐIỂM NẮM trong lòng bàn tay (không phải cổ tay) tới `at`, cổ tay thẳng theo cẳng tay, ngón quấn quanh trục `axis`. */

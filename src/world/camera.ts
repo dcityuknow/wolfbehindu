@@ -1,3 +1,4 @@
+import { bossRadius } from "../gameplay/awakeState";
 import { buildLowPolyHand, frameHand } from "./lowPolyHand";
 import { applyGloveSkin } from "./gloveSkin";
 import { t } from "../i18n";
@@ -375,19 +376,20 @@ export function updateCamera(dt: number, t: number, shake: number) {
     me().g.visible = false;
   } else {
     me().g.visible = true;
-    const px = m.x, py = m.y + 1.6 + PV.dy * 0.5 - 0.5 * MV.swimK - 0.55 * rollK, pz = m.z;
+    const px = m.x, big = bossRadius(G.slot) > 0, py = m.y + (big ? 8 : 1.6) + PV.dy * 0.5 - 0.5 * MV.swimK - 0.55 * rollK, pz = m.z;
     const rx = -Math.cos(rig.yaw) * 0.55, rz = Math.sin(rig.yaw) * 0.55;               // lệch qua vai phải
     const ox = px + rx, oz = pz + rz;
     // Camera sau lưng bị vách/đồi chắn → thay vì dí sát vào nhân vật, nâng camera lên cao dần (nhìn từ trên xuống) cho tới khi thoáng.
     const probe = (extra: number) => {
       const p = Math.min(1.45, rig.pitch + extra), cp = Math.cos(p), l = CL.set(Math.sin(rig.yaw) * cp, -Math.sin(p), Math.cos(rig.yaw) * cp);
-      let d = rig.dist;
+      const far = big ? rig.dist + 12 : rig.dist;   // spy thức tỉnh: lùi xa để thấy trọn thân
+      let d = far;
       ray.set(tgt.set(ox, py, oz), CB.copy(l).negate()); ray.far = d + 0.4;           // camera không xuyên tường
       const hit = intersectWalls(ray)[0]; if (hit) d = Math.max(1.6, hit.distance - 0.35);
       const th = terrainRay(ox, py, oz, -l.x, -l.y, -l.z, d + 0.4, 0.3); if (th >= 0) d = Math.max(1.2, Math.min(d, th - 0.35));   // camera không chui vào đồi
       return { d, p };
     };
-    const want = Math.min(rig.dist, 3.4);
+    const want = big ? rig.dist + 10 : Math.min(rig.dist, 3.4);
     let best = probe(0), bestExtra = 0;
     for (let ex = 0.2; ex <= 1.0 && best.d < want; ex += 0.2) { const r = probe(ex); if (r.d > best.d + 0.05) { best = r; bestExtra = ex; } }
     lift += (bestExtra - lift) * Math.min(1, dt * 7);                                  // làm mượt để camera không giật

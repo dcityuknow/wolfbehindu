@@ -13,7 +13,7 @@ export function useShape(type: number, k = 0) {
   const key = type + ":" + k;
   let geo = cache.get(key);
   if (!geo) {
-    const g = buildMelee(type, k), parts: THREE.BufferGeometry[] = [];
+    const g = buildMelee(type, k, true), parts: THREE.BufferGeometry[] = [];
     for (const c of g.children as THREE.Mesh[]) {
       if (!c.isMesh) continue;
       c.updateMatrix();
