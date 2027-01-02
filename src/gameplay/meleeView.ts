@@ -22,12 +22,13 @@ import { normalFx, skillFx, skill2Fx, ARC } from "../world/meleeSkills";
 
 let shown: THREE.Group | null = null, key = "", hud: HTMLDivElement | null = null;
 let trail: ReturnType<typeof makeTrail> | null = null;
-let myAnim: MeleeAnimator | null = null, fpRig: FpHand | null = null;
+let myAnim: MeleeAnimator | null = null, fpRig: FpHand | null = null, fpRig2: FpHand | null = null;
+const twinDummy = new THREE.Object3D(), twinInv = new THREE.Matrix4();
 const lastPos = new Map<number, { x: number; z: number; v: number }>();
 
 const free = (g: THREE.Object3D) => { g.removeFromParent(); g.traverse((o: any) => { o.geometry?.dispose(); o.material?.dispose?.(); }); };
 function drop() {
-  if (shown) free(shown); shown = null; key = ""; trail?.dispose(); trail = null; fpRig?.dispose(); fpRig = null;
+  if (shown) free(shown); shown = null; key = ""; trail?.dispose(); trail = null; fpRig?.dispose(); fpRig = null; fpRig2?.dispose(); fpRig2 = null;
   const g = entities[G.slot]?.g; if (g) resetMeleeBody(g);
 }
 /** Tốc độ trên mặt đất (đã làm mượt) để chọn dáng đứng / đi / chạy. */
@@ -112,7 +113,7 @@ function updatePeers(dt: number, playing: boolean) {
     const e = entities[slot], u = e.g.userData;
     if (!playing || e.dead || e.out || u.dying) { dropPeer(slot); continue; }
     const skin = lookOfEntity(slot).melee, want = `${p.i}:${e.g.uuid}:${JSON.stringify(skin)}`;
-    if (want !== p.key) { if (p.g) free(p.g); p.g = buildMelee(p.i, skin?.[p.i]); addAura(p.g, p.i, MELEE[p.i].color); p.tr?.dispose(); p.tr = makeTrail(p.i, MELEE[p.i].color); p.anim = new MeleeAnimator(p.i); p.key = want; e.g.add(p.g); }
+    if (want !== p.key) { if (p.g) free(p.g); p.g = buildMelee(p.i, skin?.[p.i]); addAura(p.g, p.i, MELEE[p.i].color); const t2 = p.g.getObjectByName("twin"); if (t2) addAura(t2 as THREE.Group, p.i, MELEE[p.i].color); p.tr?.dispose(); p.tr = makeTrail(p.i, MELEE[p.i].color); p.anim = new MeleeAnimator(p.i); p.key = want; e.g.add(p.g); }
     if (p.play !== undefined) { p.anim!.play(p.play); p.play = undefined; }
     const h = holderOf(slot); if (h) h.visible = false;
     for (const s of Object.values((u.gunRig as GunRig).slung)) s!.visible = false;
@@ -139,14 +140,21 @@ export function updateMelee(dt: number, playing: boolean) {
   const want = `${MEL.i}:${first}:${host.uuid}:${JSON.stringify(lookOfEntity(G.slot).melee)}`;
   if (want !== key) {
     drop(); shown = buildMelee(MEL.i, lookOfEntity(G.slot).melee?.[MEL.i]); key = want; host.add(shown);
-    addAura(shown!, MEL.i, MELEE[MEL.i].color); trail = makeTrail(MEL.i, MELEE[MEL.i].color);
-    if (first) { fpRig = new FpHand(host, MEL.i); shown.traverse((o) => { o.layers.mask = fp.layers.mask; }); fpRig.setLayers(fp.layers.mask); }
+    addAura(shown!, MEL.i, MELEE[MEL.i].color); const t2 = shown!.getObjectByName("twin"); if (t2) addAura(t2 as THREE.Group, MEL.i, MELEE[MEL.i].color); trail = makeTrail(MEL.i, MELEE[MEL.i].color);
+    if (first) { fpRig = new FpHand(host, MEL.i); shown.traverse((o) => { o.layers.mask = fp.layers.mask; }); fpRig.setLayers(fp.layers.mask); if (t2) { fpRig2 = new FpHand(host, MEL.i, -1); fpRig2.setLayers(fp.layers.mask); } }
   }
   if (!myAnim || myAnim.type !== MEL.i) myAnim = new MeleeAnimator(MEL.i);
   const g = shown!, input = { dt, speed: speedOf(G.slot, dt), charge: MEL.charge, frozen: MEL.stop > 0, legs: !MV.riding, stowed: MV.roll > 0 || MV.swimK > 0.5 };
   if (first) {
     resetMeleeBody(m.g);
-    fpRig!.update(g, myAnim.type, myAnim.step({ ...input, ready: true }), input.speed);
+    const pose = myAnim.step({ ...input, ready: true });
+    fpRig!.update(g, myAnim.type, pose, input.speed);
+    const twin = fpRig2 && g.getObjectByName("twin");
+    if (twin) {   // song dao: tay trái đối xứng; "twin" là con của dao phải nên đổi về toạ độ cục bộ
+      fpRig2!.update(twinDummy, myAnim.type, pose, input.speed);
+      twinDummy.updateMatrix(); g.updateMatrix();
+      twinInv.copy(g.matrix).invert().multiply(twinDummy.matrix).decompose(twin.position, twin.quaternion, twin.scale);
+    }
     trail!.update(g, myAnim.attacking ? 1 : 0, dt, fp.layers.mask);
   } else {
     g.scale.setScalar(1);

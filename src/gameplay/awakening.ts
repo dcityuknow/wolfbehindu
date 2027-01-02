@@ -1,10 +1,12 @@
+import { morph, unmorph, updateAwakenLook, awakenStrike, loadAwaken, BOSS_H } from "../world/awakenLook";
+import { rig } from "../world/camera";
 import * as THREE from "three";
 import { G } from "../state";
 import { NET, isHuman, isMaster, aiHere } from "../net/state";
 import { netSend } from "../net/net";
 import { AW } from "./awakeState";
 import { entities, bodies, me, markDead, reviveEntity, restoreAvatar, ownCorpse, deathHooks, suitMat } from "../world/characters";
-import { getRoom, getMatch, revealSpy, awaken, expireAwakening, reportBoss, expireMatch, reportBotDeath, checkpointOnChain } from "../web3/chain";
+import { getRoom, getMatch, revealSpy, awaken, expireAwakening, reportBoss, driveSpyDeath, expireMatch, reportBotDeath, checkpointOnChain } from "../web3/chain";
 import { clearCombat } from "./combat";
 import { hurtPlayer } from "./hostile";
 import { finish } from "./round";
@@ -25,7 +27,7 @@ import type { Entity } from "../types";
  * The CHAIN decides the phase (Alarm / Boss / Finished); the fight itself is simulated here: the boss's health lives on the
  * spy's machine (bot spy: the PvP master / the solo player), bot soldiers are run by the master, players own their health.
  */
-const MATCH_SECONDS = 600, PRESS_SECONDS = 10, BOSS_SCALE = 2.2;
+const MATCH_SECONDS = 600, PRESS_SECONDS = 10;
 const L = (vi: string, en: string) => (locale.lang === "vi" ? vi : en);
 
 let live = false, deadline = 0, spyShown = -1, pressLeft = 0, pressed = false, busy = false, pollT = 0, alarmAt = 0, expiredAt = 0;
@@ -54,8 +56,8 @@ const SKILLS = [["punch", "KeyQ", "Q", () => L("Đấm", "Punch"), 1.2], ["wave"
 
 /* ───────── match life cycle ───────── */
 export function beginMatch() {
-  live = true; deadline = Date.now() / 1e3 + MATCH_SECONDS; spyShown = -1; pressed = false; busy = false; pollT = 0; expiredAt = 0; over = null; reported = false; alarmAt = 0;
-  AW.mode = "none"; AW.boss = -1;
+  void loadAwaken(); live = true; deadline = Date.now() / 1e3 + MATCH_SECONDS; spyShown = -1; pressed = false; busy = false; pollT = 0; expiredAt = 0; over = null; reported = false; alarmAt = 0;
+  AW.mode = "none"; AW.boss = -1; early = false; giveUp = null;
 }
 function stop() {
   live = false; AW.mode = "none";
@@ -79,7 +81,7 @@ const myTurn = (since: number) => driver() || Date.now() - since > 12000 + G.slo
 
 export async function sync() {
   // Solo: the new room exists only once the role is dealt. Before that ctx.roomId is 0 or the PREVIOUS match (deadline already passed).
-  if (busy || !live || NET.offline || (!NET.on && G.role === null)) return;
+  if (early || busy || !live || NET.offline || (!NET.on && G.role === null)) return;
   busy = true;
   try {
     const r = await getRoom(), phase = Number(r.phase), m: any = await getMatch();
@@ -104,6 +106,22 @@ export async function sync() {
   finally { busy = false; }
 }
 
+/* ───────── SOLO: spy bị bắn gục → báo động + phím E NGAY, chuỗi chạy ngầm phía sau ───────── */
+let early = false;                          // true = máy này đang đi trước chuỗi (sync() đứng ngoài)
+let giveUp: (() => void) | null = null;     // không bấm E kịp → màn chết (hostile.ts)
+export function spyShotDown(onGiveUp: () => void) {
+  silentDeath(); early = true; giveUp = onGiveUp;
+  showAlarm(G.slot);
+  void catchUp("alarm");
+}
+/** Đẩy chuỗi theo kịp, lỗi thì tự thử lại. Tới "boss" thì trả quyền cho sync(). */
+async function catchUp(to: "alarm" | "boss") {
+  for (let n = 0; n < 3 && live; n++) {
+    try { await driveSpyDeath(to); if (to === "boss") early = false; return; }
+    catch (e: any) { if (n === 2) { if (to === "boss") early = false; toast("✗ " + (e.shortMessage || e.message || e)); } else await new Promise((r) => setTimeout(r, 3000)); }
+  }
+}
+
 /* ───────── red alert ───────── */
 export function showAlarm(spy: number) {
   if (AW.mode !== "none" || !entities[spy]) return;
@@ -117,6 +135,7 @@ export function showAlarm(spy: number) {
 }
 async function pressE() {
   if (AW.mode !== "alarm" || AW.boss !== G.slot || pressed || pressLeft <= 0) return;
+  if (early) { pressed = true; startBoss(G.slot); void catchUp("boss"); return; }   // thức tỉnh ngay, giao dịch awaken gửi ngầm
   pressed = true; const b = $q<HTMLButtonElement>("#awkGo"); if (b) { b.disabled = true; b.textContent = L("Đang thức tỉnh…", "Awakening…"); }
   if (NET.offline) return void startBoss(G.slot);
   try { await awaken(); startBoss(G.slot); } catch (e: any) { pressed = false; if (b) b.disabled = false; toast("✗ " + (e.shortMessage || e.message || e)); }
@@ -126,6 +145,7 @@ function updateAlarm(dt: number) {
   const before = Math.ceil(pressLeft); pressLeft = Math.max(0, pressLeft - dt);
   const n = $q(".al .n"); if (n) n.textContent = String(Math.ceil(pressLeft));
   if (Math.ceil(pressLeft) !== before && pressLeft > 0) cineSfx.heart();
+  if (pressLeft <= 0 && !pressed && early && giveUp) { const lose = giveUp; giveUp = null; return void lose(); }
   if (pressLeft <= 0 && !pressed && AW.boss === G.slot) { const b = $q("#awkGo"); if (b) { b.remove(); toast(L("Bạn đã không thức tỉnh.", "You did not awaken.")); } }
   if (!isHuman(AW.boss) && pressLeft < PRESS_SECONDS - 3 && driver() && !botAwaking) {   // a bot spy awakens on its own
     if (NET.offline) return void startBoss(AW.boss);
@@ -134,11 +154,6 @@ function updateAlarm(dt: number) {
 }
 
 /* ───────── the awakened spy ───────── */
-const aura = new THREE.PointLight(0x9b30ff, 40, 22);
-const ring = new THREE.Mesh(new THREE.TorusGeometry(0.9, 0.09, 8, 32), new THREE.MeshBasicMaterial({ color: 0xc04bff }));
-ring.rotation.x = Math.PI / 2;
-function morph(e: Entity) { e.g.scale.setScalar(BOSS_SCALE); aura.position.set(0, 1.4, 0); ring.position.set(0, 0.1, 0); e.g.add(aura, ring); }
-function unmorph(e: Entity) { e.g.scale.setScalar(1); e.g.remove(aura, ring); }
 const commandos = () => entities.filter((e) => e.i !== AW.boss);
 const fallen = (e: Entity) => e.dead || e.out || G.dead.has(e.i) || (isHuman(e.i) && NET.gone.has(e.i));
 /** Boss health lives on exactly one machine. */
@@ -156,7 +171,8 @@ export function startBoss(spy: number) {
   suitMat(e.g).color.setHex(0xffffff); suitMat(e.g).opacity = 1;   // a body had been greyed out
   for (const c of entities) { botHorseLost(c); if (c.i !== spy) c.hp = Math.max(c.hp, 100); }
   maxHp = hp = 1800 + 120 * commandos().filter((c) => !fallen(c)).length;
-  morph(e); sfx.siren();
+  morph(e, spy === G.slot); sfx.siren();
+  if (spy === G.slot) { rig.mode = "third"; rig.pitch = 0.32; }
   for (const k in cd) cd[k as keyof typeof cd] = 4;   // both sides get a moment to spread out
   botCd.length = 0;
   const sk = $q(".sk"); sk.hidden = spy !== G.slot;
@@ -188,6 +204,7 @@ AW.selfDown = () => {
   if (AW.mode !== "boss" || G.ghost) return;
   if (AW.boss === G.slot) return void end(false);
   silentDeath(); netSend({ t: "bx", k: "dead", v: G.slot });
+  if (!NET.on) return void end(true);   // solo: chết là hết ván, không làm hồn ma xem Bot đánh tiếp
   toast(L("☠ Bạn đã ngã xuống trong trận quyết chiến.", "☠ You fell in the final fight."));
 };
 /** Become a ghost without the normal death flow (no proof, no end screen). */
@@ -212,6 +229,7 @@ async function report(spyWon: boolean) {
   const mine = AW.boss === G.slot, soloSquadless = mine && spyWon && (!NET.on || NET.humanCount === 1);
   if (mine && spyWon && !soloSquadless) return;   // the squad has to admit it
   reported = true;
+  if (early) await catchUp("boss");   // trận xong trước khi awaken kịp vào khối
   for (let k = 0; k < 3; k++) {
     try { await reportBoss(spyWon); return void sync(); }
     catch { if (Number((await getRoom()).phase) !== 7) return; await new Promise((r) => setTimeout(r, 3000)); }
@@ -235,7 +253,7 @@ const dist = (a: Entity, b: Entity) => Math.hypot(a.x - b.x, a.z - b.z);
 const targets = (range: number) => commandos().filter((c) => !fallen(c) && dist(c, entities[AW.boss]) <= range).sort((a, b) => dist(a, entities[AW.boss]) - dist(b, entities[AW.boss]));
 function drawBolt(a: number, b: number) {
   const s = entities[a], t = entities[b]; if (!s || !t) return;
-  tracer(V0.set(s.x, s.y + (a === AW.boss ? 2.8 : 1.3), s.z), V1.set(t.x, t.y + 1.1, t.z));
+  tracer(V0.set(s.x, s.y + (a === AW.boss ? BOSS_H * 0.75 : 1.3), s.z), V1.set(t.x, t.y + (b === AW.boss ? BOSS_H * 0.55 : 1.1), t.z));
 }
 const bolt = (a: number, b: number) => { drawBolt(a, b); netSend({ t: "bx", k: "fx", a, b }); };
 /** One boss skill (used by the human spy's keys and by the bot spy's AI). Returns false if nothing was in reach. */
@@ -246,7 +264,7 @@ function use(id: keyof typeof cd): boolean {
     const yaw = AW.boss === G.slot ? boss.rot : Math.atan2(far!.x - boss.x, far!.z - boss.z);
     boss.x += Math.sin(yaw) * 9; boss.z += Math.cos(yaw) * 9; sfx.roll(); return true;
   }
-  const [range, dmg, max] = id === "punch" ? [5, 70, 3] : id === "wave" ? [11, 55, 10] : [32, 32, 3];
+  const [range, dmg, max] = id === "punch" ? [8, 70, 3] : id === "wave" ? [16, 55, 10] : [32, 32, 3];
   const hit = targets(range).slice(0, max); if (!hit.length && AW.boss !== G.slot) return false;
   if (id === "wave") splash(V0.set(boss.x, boss.y + 0.4, boss.z), 3.5);
   for (const t of hit) { if (id === "bolt") bolt(AW.boss, t.i); AW.damage(t.i, dmg, AW.boss); }
@@ -254,7 +272,7 @@ function use(id: keyof typeof cd): boolean {
 }
 function cast(id: keyof typeof cd) {
   if (AW.mode !== "boss" || AW.boss !== G.slot || G.ghost || over !== null || cd[id] > 0) return;
-  cd[id] = SKILLS.find((s) => s[0] === id)![4]; use(id);
+  cd[id] = SKILLS.find((s) => s[0] === id)![4]; if (use(id)) awakenStrike();
 }
 addEventListener("keydown", (e) => {
   if (!live || (e.target as HTMLElement).tagName === "INPUT" || e.repeat) return;
@@ -265,7 +283,8 @@ addEventListener("keydown", (e) => {
 function updateBoss(dt: number) {
   const boss = entities[AW.boss];
   if (over !== null) return;
-  boss.g.scale.setScalar(BOSS_SCALE); boss.g.visible = true; ring.rotation.z += dt * 3;
+  boss.g.visible = true; updateAwakenLook(boss, dt);
+  if (AW.boss === G.slot) rig.mode = "third";   // thức tỉnh luôn nhìn góc 3 để thấy mình khổng lồ
   for (const e of entities) if (!fallen(e)) e.g.visible = true;
   for (const k in cd) cd[k as keyof typeof cd] = Math.max(0, cd[k as keyof typeof cd] - dt);
   if (AW.boss === G.slot) ui.querySelectorAll<HTMLButtonElement>(".sk button").forEach((b) => (b.disabled = cd[b.dataset.s as keyof typeof cd] > 0));
@@ -275,7 +294,7 @@ function updateBoss(dt: number) {
     if (t) {
       if (dist(boss, t) > 3.5) walkTo(boss, t.x, t.z, dt, BOT_SPEED * 1.5, 3);
       boss.rot = Math.atan2(t.x - boss.x, t.z - boss.z); boss.aim = 1;
-      for (const [id, , , , wait] of SKILLS) if (cd[id] <= 0 && (id !== "dash" || dist(boss, t) > 14) && use(id)) cd[id] = wait + 0.8;
+      for (const [id, , , , wait] of SKILLS) if (cd[id] <= 0 && (id !== "dash" || dist(boss, t) > 14) && use(id)) { cd[id] = wait + 0.8; awakenStrike(); }
     }
   }
   // soldiers run by this machine: keep their distance and shoot the boss

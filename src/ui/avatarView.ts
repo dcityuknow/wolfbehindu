@@ -43,7 +43,7 @@ export function makeAvatar(L: ReturnType<typeof lookOf>, gid: "pistol" | "rifle"
  * Tự diễn ngẫu nhiên: đứng cầm súng · chạy · chạy + bắn · bắn · nhảy · nạp đạn · lăn. Click vào nhân vật → dừng (về dáng đứng cầm súng); rê chuột ra khỏi → tiếp tục. */
 type K = "slash" | "idle" | "run" | "shoot" | "runshoot" | "reload" | "roll" | "jump" | "runjump";
 interface Act { k: K; t: number; dur: number }
-interface Live { melee?: { w: THREE.Group; anim: MeleeAnimator; step: number }; trail?: number; shot: boolean; g: THREE.Group; s: ReturnType<typeof buildSoldier>; rig: GunRig; gid: GunId; act: Act; last: K; ph: number; spd: number; aim: number; kick: number; cd: number; flash: number; e: Entity; mounted: boolean; vy: number; jumping: boolean }
+interface Live { /** xem ba lô: không mang vũ khí, đứng yên, tay buông */ bare?: boolean; melee?: { w: THREE.Group; anim: MeleeAnimator; step: number }; trail?: number; shot: boolean; g: THREE.Group; s: ReturnType<typeof buildSoldier>; rig: GunRig; gid: GunId; act: Act; last: K; ph: number; spd: number; aim: number; kick: number; cd: number; flash: number; e: Entity; mounted: boolean; vy: number; jumping: boolean }
 const HIP = 0.75, JUMP_SCALE = 0.6, REST: Act = { k: "idle", t: 0, dur: 1e9 };   // JUMP_SCALE: nhảy thấp hơn trong ván để đầu không vượt khung hình
 const LOWPTS: [number, number, number][] = [[0, 1.7, 0.1], [0, 0.75, -0.25], [0, 1.3, -0.25]];
 const _v = new THREE.Vector3();
@@ -79,6 +79,22 @@ function holdMelee(v: Live, type: number, k: number) {
   const w = buildMelee(type, k); v.g.add(w);
   const { armL, armR, legL, legR, hip, head } = v.s; Object.assign(v.g.userData, { armL, armR, legL, legR, hip, head });   // MeleeAnimator tìm khớp tay / chân ở đây (như characters.ts) — thiếu là lỗi, khung hình đứng im
   v.rig.holder.visible = false; v.melee = { w, anim: new MeleeAnimator(type), step: 0 }; for (const s of Object.values(v.rig.slung)) s!.visible = false; v.trail = undefined;   // không bắn vệt đạn khi cầm vũ khí cận chiến
+}
+/** Vũ khí lạnh đeo trên người khi xem mục CẬN CHIẾN: đại kiếm · thương · lưỡi hái sau lưng, song dao hai bên hông. Món đang cầm trên tay thì không đeo nữa. */
+const BACK_CARRY: { type: number; x: number; y: number; z: number; rz: number }[] = [
+  { type: 5, x: 0.02, y: 1.06, z: -0.23, rz: Math.PI - 0.62 },   // đại kiếm: chuôi trên vai phải, mũi chúc sang trái
+  { type: 4, x: 0, y: 1.14, z: -0.31, rz: 0.62 },                // thương: bắt chéo, mũi lên phía vai trái
+  { type: 2, x: -0.04, y: 1.12, z: -0.38, rz: -0.12 },           // lưỡi hái: gần thẳng đứng ngoài cùng
+];
+function wearMelee(g: THREE.Group, held: number, skins: Record<number, number> | undefined) {
+  const add = (type: number, x: number, y: number, z: number, rz: number, ry: number, scale: number) => {
+    const w = buildMelee(type, skins?.[type] ?? 0, true), mid = new THREE.Box3().setFromObject(w).getCenter(new THREE.Vector3());
+    const inner = new THREE.Group(), outer = new THREE.Group();
+    w.position.y = -mid.y; w.rotation.y = ry; inner.add(w); inner.scale.setScalar(scale); inner.rotation.z = rz;
+    outer.add(inner); outer.position.set(x, y, z); g.add(outer);
+  };
+  for (const c of BACK_CARRY) if (c.type !== held) add(c.type, c.x, c.y, c.z, c.rz, 0, 0.85);
+  if (held !== 3) for (const s of [1, -1]) add(3, s * 0.29, 0.66, -0.03, Math.PI + s * 0.22, Math.PI / 2, 0.85);
 }
 /** Một khung hình: chọn / kết thúc hành động, đặt chân + thân + tay giống animateCrew / poseMe (characters.ts), tay cầm súng qua poseFull. Trả về độ cao nhảy (cho bóng dưới chân). */
 function stepLive(v: Live, dt: number, t: number, paused: boolean): number {
@@ -130,7 +146,12 @@ function stepLive(v: Live, dt: number, t: number, paused: boolean): number {
   }
   if (v.melee) {   // cầm vũ khí cận chiến đúng dáng như trong ván
     v.melee.anim.apply(g, v.melee.w, { dt, speed: v.spd, legs: !v.mounted, stowed: rolling });
-    v.rig.holder.visible = false;
+    v.rig.pivot.visible = false;   // cận chiến: cất HẾT đồ súng (súng đeo lưng, bao súng, túi đạn, lựu đạn)
+  } else if (v.bare) {   // xem ba lô: không vũ khí, hai tay buông xuôi
+    v.rig.pivot.visible = false;
+    for (const [arm, sx] of [[s.armL, -1], [s.armR, 1]] as const) {
+      arm.rotation.set(0, 0, sx * 0.08); arm.userData.elbow.rotation.x = -0.12; (arm.userData.hand as THREE.Object3D).quaternion.identity(); curlArm(arm, 0.4, 0.4);
+    }
   }
   return jy;
 }
@@ -255,6 +276,7 @@ export function createAvatarView(view: HTMLElement, cv: HTMLCanvasElement, opts:
       p.v.y -= 4.5 * dt; p.m.position.addScaledVector(p.v, dt); p.m.scale.setScalar(p.s * (0.4 + 0.6 * p.t / p.t0)); (p.m.material as THREE.MeshBasicMaterial).opacity = Math.min(1, p.t / p.t0 * 1.6); }
   };
 
+  let backView = false;
   let mountedNow = false, seq = 0, closeUp = false, faceAnim: FaceAnim | null = null;   // closeUp: xem thử MẮT → camera cận mặt, nhân vật đứng yên
   /** Khung hình theo chế độ: đứng (chỉ người) hay cưỡi ngựa (ngựa + người → camera lùi xa hơn, sàn rộng hơn). Đổi chế độ thì đặt lại góc xoay cho thấy rõ cả ngựa lẫn người. */
   const frame = (mounted: boolean) => {
@@ -279,13 +301,21 @@ export function createAvatarView(view: HTMLElement, cv: HTMLCanvasElement, opts:
     const picks = sel ? (Array.isArray(sel) ? sel : [sel]) : [];
     const L = lookOf(profile().equipped, owns, picks.map((i) => ({ slot: i.slot, id: i.id })));   // món chưa sở hữu: chỉ XEM THỬ, không ghi vào hồ sơ
     if (slot === "hair") L.def.hat = { ...BARE_HAT };   // xem tóc: luôn bỏ mũ (chỉ trong khung xem)
+    // ba lô chỉ để trang trí cảnh nhảy dù: chỉ hiện khi đang ở mục Ba lô (phòng thay đồ) hoặc đang xem thử một chiếc ba lô (chợ)
+    const bare = slot === "back";
+    if (!bare && !picks.some((i) => i.slot === "back")) L.def.pack = null;
     // súng cầm trên tay: mục súng đang xem; không thì khẩu súng chọn thử gần nhất (để skin súng đã chọn không biến mất khi sang mục khác)
     const heldGun: GunId = GUN_OF[slot] ?? ([...picks].reverse().map((i) => GUN_OF[i.slot]).find(Boolean) as GunId | undefined) ?? "rifle";
     const wantHorse = !closeUp && picks.some((i) => i.slot === "horse");   // đã chọn thử ngựa thì giữ nhân vật ngồi trên ngựa khi xem mục khác
     const put = (g: THREE.Group, mounted: boolean, lv: Live | null = null, hl: HorseLive | null = null) => { live = lv; horse?.dispose(); horse = hl; shadow.position.z = mounted ? 0.35 : 0; if (avatar) { pivot.remove(avatar); disposeGroup(avatar); } avatar = g; pivot.add(g); frame(mounted); };
     // đang ở mục vũ khí cận chiến: cầm món đang xem thử, không thì món đang trang bị (bỏ trang bị = mẫu mặc định)
     const mi = (MELEE_SLOTS as readonly string[]).indexOf(slot), tried = picks.find((i) => i.slot === slot)?.look;
-    const withMelee = (lv: Live) => { if (mi >= 0) holdMelee(lv, mi, tried?.t === "melee" ? tried.k : L.melee?.[mi] ?? 0); return lv; };
+    const withMelee = (lv: Live) => {
+      lv.bare = bare;
+      if (mi >= 0) { holdMelee(lv, mi, tried?.t === "melee" ? tried.k : L.melee?.[mi] ?? 0); wearMelee(lv.g, mi, L.melee); }
+      return lv;
+    };
+    if (bare !== backView) { backView = bare; yaw = bare ? Math.PI + 0.5 : 0.5; vel = 0; idle = 0; }
     const standing = () => { const lv = withMelee(makeLive(L, heldGun)); put(lv.g, false, lv); };   // người đứng: dáng + hoạt ảnh góc thứ ba như trong ván
     if (slot !== "horse" && !wantHorse) { standing(); return; }
     // xem thử ngựa (nguyên con, kể cả bộ giáp): nhân vật NGỒI TRÊN NGỰA THẬT — ngựa phi, nhảy; người cầm súng đúng dáng góc thứ ba, vừa cưỡi vừa bắn
@@ -318,7 +348,7 @@ export function createAvatarView(view: HTMLElement, cv: HTMLCanvasElement, opts:
   cv.addEventListener("pointerleave", (e) => { if (e.pointerType !== "touch" && drag < 0) resume(); });   // rê chuột ra khỏi nhân vật → tiếp tục chạy / nhảy / bắn
   let raf = 0, last = performance.now();
   const loop = (now: number) => { raf = requestAnimationFrame(loop); const dt = Math.min(0.05, (now - last) / 1e3); last = now; idle += dt; if (live) {
-      const jy = stepLive(live, dt, now / 1e3, paused || closeUp || !acting), k = 1 - Math.min(0.45, jy * 0.7); 
+      const jy = stepLive(live, dt, now / 1e3, paused || closeUp || !acting || !!live.bare), k = 1 - Math.min(0.45, jy * 0.7); 
       if (stage && !live.melee && live.act.k === "idle") presentPose(live.rig, live.gid, live.s.armL, live.s.armR);
       if (horse && avatar) { live.g.position.y += horse.step(dt, now / 1e3, live.spd, live.jumping, live.vy); avatar.position.y = jy; shadow.scale.set(1.7 * k, 3.6 * k, 1); }   // ngựa theo nhịp phi / nhảy; người ngồi đúng yên
       else shadow.scale.setScalar(k);

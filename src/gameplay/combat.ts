@@ -41,9 +41,9 @@ import { keys } from "../input";
 import { onFriendlyHit, hostileReset, hurtPlayer, onPlayerShot } from "./hostile";
 import { NET, netDriven, isHuman, aiHere, isMaster } from "../net/state";
 import { netFire, netSend } from "../net/net";
-import { AW } from "./awakeState";
+import { AW, bossRadius } from "./awakeState";
 import { classifyHit, classifyBlast, reactHit, type HitInfo } from "../world/hitreact";
-import { horseRay, hitHorse, blastHorses } from "../world/horses";
+import { horseRay, hitHorse, blastHorses, meleeHorses } from "../world/horses";
 import type { Entity } from "../types";
 
 /**
@@ -77,9 +77,9 @@ function aimRay(spread: number) {
 /** Giao tia với hình trụ (người): bán kính 0.42, cao 1.85. Trả về khoảng cách t hoặc null. */
 function cyl(e: Entity): number | null {
   const ox = O.x - e.x, oz = O.z - e.z, a = D.x * D.x + D.z * D.z; if (a < 1e-8) return null;
-  const b = 2 * (ox * D.x + oz * D.z), c = ox * ox + oz * oz - 0.42 * 0.42, disc = b * b - 4 * a * c; if (disc < 0) return null;
+  const b = 2 * (ox * D.x + oz * D.z), c = ox * ox + oz * oz - (bossRadius(e.i) || 0.42) ** 2, disc = b * b - 4 * a * c; if (disc < 0) return null;
   const sq = Math.sqrt(disc); let t = (-b - sq) / (2 * a); if (t < 0) t = (-b + sq) / (2 * a); if (t < 0) return null;
-  const y = O.y + D.y * t; return y >= e.y && y <= e.y + 1.85 ? t : null;
+  const y = O.y + D.y * t; return y >= e.y && y <= e.y + (bossRadius(e.i) ? 8.5 : 1.85) ? t : null;
 }
 interface Hit { t: number; e: Entity | null; head: boolean; kind: "air" | "wall" | "ground" | "water" | "ent" | "horse"; horse?: import("../world/horses").HorseT; mat?: "stone" | "metal" | "wood" | "leaf"; tree?: TreeRec; tbox?: TreeBox; brk?: BreakHit }
 const O0 = new THREE.Vector3();   // gốc tia ban đầu (đạn xuyên kính thì tạm dời O)
@@ -99,7 +99,7 @@ function trace(range: number): Hit {
   for (const e of entities) {
     if (e.i === G.slot || e.dead || e.out || e.stun > 0 || !e.g.visible) continue;   // chỉ trúng người đang nhìn thấy
     const t = cyl(e);
-    if (t !== null && t < h.t) { h.t = t; h.e = e; h.kind = "ent"; h.head = O.y + D.y * t - e.y > 1.5; }
+    if (t !== null && t < h.t) { h.t = t; h.e = e; h.kind = "ent"; h.head = O.y + D.y * t - e.y > (bossRadius(e.i) ? 6.5 : 1.5); }
   }
   { const hh = horseRay(O, D, h.t); if (hh) { h.t = hh.t; h.e = null; h.kind = "horse"; h.horse = hh.h; h.head = hh.head; h.tree = undefined; h.tbox = undefined; } }   // ngựa (trúng đạn = chảy máu, mất máu)
   return h;
@@ -158,6 +158,7 @@ function damageEntity(e: Entity, dmg: number, head: boolean, hit: HitInfo | null
 /** Chơi đơn: chưa chia vai xong thì cấm bắn và ném lựu đạn (vẫn đi lại, đổi súng, ngắm bình thường). */
 let lockHintT = 0;
 function disarmed() {
+  if (AW.mode === "boss" && AW.boss === G.slot) return true;   // đang là quái thú: chỉ dùng chiêu Q / F / C / X
   if (G.role !== null) return false;
   if (performance.now() - lockHintT > 2000) { lockHintT = performance.now(); toast(locale.lang === "vi" ? "🔒 Đang chia vai: chưa được bắn / ném lựu đạn" : "🔒 Dealing roles: no shooting or grenades yet"); }
   return true;
@@ -345,7 +346,7 @@ function explode(p: THREE.Vector3, water = false, bot = false, remote = false) {
   }
   if (!bot && !remote) for (const e of entities) {   // lựu đạn của bot không làm đồng đội bị thương
     if (e.i === G.slot || e.dead || e.out || e.stun > 0 || (NET.on && isHuman(e.i))) continue;   // PvP: người chơi khác tự tính sát thương lựu đạn trên máy họ
-    const d = T.set(e.x, e.y + 0.9, e.z).distanceTo(p); if (d > GRENADE.radius) continue;
+    const d = Math.max(0, T.set(e.x, e.y + 0.9, e.z).distanceTo(p) - bossRadius(e.i)); if (d > GRENADE.radius) continue;
     let dmg = GRENADE.dmg * Math.pow(1 - d / GRENADE.radius, 1.3);
     U.copy(T).sub(p).normalize(); rc.set(p, U); rc.far = d;
     if (intersectWalls(rc).length) dmg *= 0.25;             // có vật chắn: giảm mạnh
@@ -404,7 +405,7 @@ function strike(yaw: number, reach: number, arc: number, dmg: number, pull = fal
   for (const e of entities) {
     if (e.i === G.slot || e.dead || e.out || e.stun > 0) continue;
     const dx = e.x - m.x, dz = e.z - m.z, d = Math.hypot(dx, dz);
-    if (d > reach || Math.abs(e.y - m.y) > 2.2 || (d > 0.5 && (dx * fx + dz * fz) / d < arc)) continue;
+    if (d - bossRadius(e.i) > reach || Math.abs(e.y - m.y) > 2.2 || (d > 0.5 && (dx * fx + dz * fz) / d < arc)) continue;
     T.set(m.x, m.y + 1.2, m.z); U.set(dx, e.y - m.y, dz).normalize(); rc.set(T, U); rc.far = d;
     if (intersectWalls(rc).length) continue;
     if (pull && d > 1.6) { const x = m.x + (dx / d) * 1.4, z = m.z + (dz / d) * 1.4; if (walkable(x, z)) { e.x = x; e.z = z; if (NET.on) netSend({ t: "mp", v: e.i, x, z }); } }
@@ -415,13 +416,21 @@ function strike(yaw: number, reach: number, arc: number, dmg: number, pull = fal
     hooks.shake(heavy ? 0.3 : 0.1); MEL.stop = heavy ? 0.1 : 0.05; sfx.meleeHit(MEL.i, heavy, AW.mode === "boss" || (lookOfEntity(e.i).def.hat as { kind?: string } | undefined)?.kind === "item");
     impact(P.set(e.x, e.y + 1.2, e.z), "blood"); damageEntity(e, dmg, false, classifyHit(e, P, U, false, dmg));
   }
+  for (const { h, p } of meleeHorses(m.x, m.y, m.z, yaw, reach, arc)) {   // chém trúng ngựa
+    T.set(m.x, m.y + 1.2, m.z); U.copy(p).sub(T); rc.far = U.length(); rc.set(T, U.normalize());
+    if (intersectWalls(rc).length) continue;
+    total += Math.min(dmg, Math.max(0, h.hp));
+    const heavy = dmg >= 55; hitFx(P.copy(p), MELEE[MEL.i].color);
+    hooks.shake(heavy ? 0.3 : 0.1); MEL.stop = heavy ? 0.1 : 0.05; sfx.meleeHit(MEL.i, heavy, false); hitMark(1);
+    impact(P.copy(p), "blood"); hitHorse(h, dmg, P.copy(p));
+  }
   return total;
 }
 /* đòn nhiều nhịp + chảy máu: hàng đợi theo thời gian game */
 const later: { t: number; fn: () => void }[] = [];
 const after = (t: number, fn: () => void) => later.push({ t, fn });
 function bleed(yaw: number, r: number, ticks: number, dmg: number) {
-  const m = me(), hurt = entities.filter((e) => e.i !== G.slot && !e.dead && !e.out && e.stun <= 0 && Math.hypot(e.x - m.x, e.z - m.z) <= r && Math.abs(e.y - m.y) <= 2.2);
+  const m = me(), hurt = entities.filter((e) => e.i !== G.slot && !e.dead && !e.out && e.stun <= 0 && Math.hypot(e.x - m.x, e.z - m.z) - bossRadius(e.i) <= r && Math.abs(e.y - m.y) <= 2.2);
   for (let k = 1; k <= ticks; k++) after(k * 0.6, () => { for (const e of hurt) if (!e.dead && !e.out && e.stun <= 0) { impact(P.set(e.x, e.y + 1.2, e.z), "blood"); damageEntity(e, dmg, false, null); } });
 }
 function meleeSkill2(yaw: number) {

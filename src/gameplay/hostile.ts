@@ -2,7 +2,7 @@ import { ccStunned } from "../world/meleeCc";
 import { NET, aiHere, isMaster, isHuman } from "../net/state";
 import { netSend } from "../net/net";
 import { AW } from "./awakeState";
-import { silentDeath } from "./awakening";
+import { silentDeath, spyShotDown } from "./awakening";
 import { hitPlayer } from "../world/hitreact";
 import { emit } from "../events";
 import { playBark } from "../meetVoice";
@@ -25,7 +25,7 @@ import { flashRed } from "../ui/hud";
 
 import { $, toast } from "../ui/dom";
 import { UI, ENDING } from "../story";
-import { reportExecution, getRoom } from "../web3/chain";
+import { reportExecution, driveSpyDeath, getRoom } from "../web3/chain";
 import { equipGun, type GunRig } from "../world/guns";
 import type { Entity } from "../types";
 
@@ -334,6 +334,17 @@ export function hurtPlayer(d: number, from: { x: number; z: number } | null = nu
 }
 /** Out of health: the squad executes you. Game over right now; the death is written to the contract. */
 function executed(S: { title: string; crew: string; spy: string; over: string } = ENDING.shot) {
+  if (G.role === 1 && !NET.on) {   // SOLO: phím E hiện ngay để thức tỉnh; không bấm kịp thì thua
+    wanted.style.display = "none";
+    spyShotDown(() => {
+      G.phase = "end"; G.call = null; clearTimeout(G.scheduleTimer); document.exitPointerLock?.();
+      void deathFlow({
+        title: S.title, desc: S.spy + `<br><br><b>${S.over}</b>`, fall: false,
+        record: () => driveSpyDeath("end"), recording: UI.chainRecording, done: (h) => UI.chainDone(h), doneRadio: false, fail: UI.chainFail, retry: UI.retry,
+      });
+    });
+    return;
+  }
   if (G.role === 1) {   // the spy is shot dead: not over yet — the chain raises the alarm and he may awaken
     silentDeath(); wanted.style.display = "none";
     void reportExecution().catch((e: any) => toast("✗ " + (e.shortMessage || e.message || e)));

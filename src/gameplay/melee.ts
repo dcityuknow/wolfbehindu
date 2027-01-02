@@ -5,7 +5,7 @@ export const MELEE = [
   { id: "sword", vi: "Kiếm", skill: "Kiếm khí", dmg: 40, reach: 2.6, arc: 0.6, rate: 2, cd: 6, color: 0x6fd8ff },
   { id: "dao", vi: "Đao", skill: "Toàn phong trảm", dmg: 52, reach: 2.6, arc: 0.45, rate: 1.4, cd: 8, color: 0xffb03a },
   { id: "scythe", vi: "Lưỡi hái", skill: "Gặt hồn", dmg: 48, reach: 3.4, arc: 0.35, rate: 1.1, cd: 10, color: 0xb266ff },
-  { id: "dagger", vi: "Dao găm", skill: "Ám ảnh bộ", dmg: 26, reach: 1.9, arc: 0.65, rate: 3.6, cd: 7, color: 0xff4d6d },
+  { id: "dagger", vi: "Song dao", skill: "Ám ảnh bộ", dmg: 26, reach: 1.9, arc: 0.65, rate: 3.6, cd: 7, color: 0xff4d6d },
   { id: "spear", vi: "Thương", skill: "Xuyên vân", dmg: 36, reach: 3.8, arc: 0.85, rate: 1.7, cd: 7, color: 0x5fe08a },
   { id: "great", vi: "Đại kiếm", skill: "Phá thiên trảm", dmg: 64, reach: 3.0, arc: 0.4, rate: 1.05, cd: 10, color: 0xff7a3a },
 ];
